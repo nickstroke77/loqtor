@@ -29,8 +29,7 @@ iPhone / navegador en la tailnet
 
 La voz "Descripta" cambia un poco en cada generación. Para dejarla fija: generar una frase
 corta, y si gusta, **Guardar esta voz**. Ese audio queda como referencia en "Guardadas" (se
-clona con el modelo Base) y suena igual en todos los textos. Se puede marcar como
-predeterminada para el Atajo.
+clona con el modelo Base) y suena igual en todos los textos.
 
 **Puntuación:** con las voces fijas (De fábrica y Guardadas) el texto se corta en frases
 (después de `. ? ! …` y en cada salto de línea), se genera cada una y se pegan con pausas
@@ -50,10 +49,9 @@ siempre igual, cada pedido usa una semilla fija (`semilla`, 0 por defecto). "+ P
 web suma una versión con la semilla siguiente, sin perder las anteriores; "Leer en voz alta" vuelve a empezar de la versión 1. Lo que gusta se guarda con "Guardar audio".
 
 **Velocidad:** de 0,8× a 1,3×, con `atempo` de ffmpeg (cambia la velocidad sin cambiar el tono).
-Se guarda con la voz del Atajo.
 
 **Pronunciación:** `data/diccionario.json` (lista de `{de, a}`). Antes de generar, reemplaza cada
-palabra entera (sin importar mayúsculas) por cómo se tiene que decir. Vale también para el Atajo.
+palabra entera (sin importar mayúsculas) por cómo se tiene que decir.
 Cada fila tiene ▶ para escuchar cómo queda antes de guardar (`/api/tts` con `sin_diccionario: true`).
 
 **Textos largos:** la web no usa `/api/tts` sino `/api/trabajos`: la Mac genera en segundo plano
@@ -73,7 +71,7 @@ agrega "(2)"). Con el mismo .voz la voz suena idéntica.
 
 **Modelo grande o chico:** en "De fábrica" y en "Guardadas" se elige el modelo grande (1.7B, mejor
 calidad) o el chico (0.6B, más rápido; en Guardadas usa `Qwen3-TTS-12Hz-0.6B-Base-bf16`). La elección
-se guarda con la voz del Atajo (`rapido` en `config.json`). Una frase de 3 s: 4 s con el chico, 6 s
+se recuerda en cada dispositivo. Una frase de 3 s: 4 s con el chico, 6 s
 con el grande.
 
 **Voz guardada con varios tonos:** en "Guardadas" → "Tonos de esta voz" se graba la misma voz
@@ -85,8 +83,8 @@ qué tono usó cada frase (`GET /api/ultimos-tonos`). Los tonos entran en el `.v
 
 ## Datos
 
-- `data/config.json`: voz predeterminada (la que usa el Atajo). Se cambia desde la web con
-  "Usar como predeterminada".
+- `data/config.json`: voz inicial, la que aparece la primera vez en un dispositivo (después cada
+  dispositivo recuerda la última que usó). Se edita a mano.
 - `data/voces/<nombre>/ref.wav` + `ref.txt`: voces guardadas (clonadas).
 - `data/audios/<id>.m4a` + `.json`: "Mis audios", los que se guardaron con "Guardar audio" para
   volver a escucharlos sin generarlos de nuevo.
@@ -95,7 +93,7 @@ qué tono usó cada frase (`GET /api/ultimos-tonos`). Los tonos entran en el `.v
 
 - `POST /api/tts` JSON `{texto, modo?: diseno|preset|clon, voz?, tono?, rapido?, formato?: m4a|wav}`
   → audio m4a. Sin `modo` usa la predeterminada.
-- `GET /api/opciones`, `POST /api/default`, `POST /api/voces` (multipart: nombre, texto, audio),
+- `GET /api/opciones`, `POST /api/voces` (multipart: nombre, texto, audio),
   `DELETE /api/voces/{nombre}`, `GET|POST /api/audios`, `GET|DELETE /api/audios/{id}`.
 - `POST /api/trabajos` (mismo JSON que `/api/tts`) → `{id}`; `GET /api/trabajos/{id}` → `{partes, listo, error}`;
   `GET /api/trabajos/{id}/{n|final}` → audio.
@@ -103,14 +101,6 @@ qué tono usó cada frase (`GET /api/ultimos-tonos`). Los tonos entran en el `.v
   `GET /api/ultimos-tonos`.
 - `GET /api/voces/{nombre}/exportar`, `POST /api/voces/importar` (multipart: archivo).
 - `GET|POST /api/diccionario`.
-- `GET /atajo`: baja el Atajo de iOS.
-
-## Atajo de iOS "Leer en voz"
-
-`atajo/Leer en voz.shortcut`, firmado con `shortcuts sign -m people-who-know-me` (el modo
-`anyone` da error 500 de Apple). Se instala abriendo https://tts.npx.ar/atajo en Safari del
-iPhone. Recibe texto desde Compartir (o lo pide si se corre solo), lo manda a `/api/tts` y
-muestra el audio en Vista rápida (reproducir, guardar, compartir).
 
 ## Operación
 

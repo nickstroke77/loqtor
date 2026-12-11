@@ -34,7 +34,7 @@ details { margin-top: 24px; }
 </head>
 <body>
 <h1>Voz</h1>
-<p style="font-size:13px;opacity:.7;margin-top:-10px">En el iPhone: <a href="/atajo">instalar el Atajo «Leer en voz»</a> · para tenerla como app, en Safari tocá Compartir → «Agregar a inicio».</p>
+<p style="font-size:13px;opacity:.7;margin-top:-10px">En el iPhone, para tenerla como app: en Safari tocá Compartir → «Agregar a inicio».</p>
 
 <label for="texto">Texto</label>
 <textarea id="texto" placeholder="Escribí o pegá el texto…"></textarea>
@@ -86,7 +86,6 @@ details { margin-top: 24px; }
 
 <div class="fila" style="margin-top:16px">
   <button id="generar">Leer en voz alta</button>
-  <button id="guardarDef" class="sec" title="La voz que usa el Atajo del iPhone">Usar esta voz en el Atajo</button>
 </div>
 <div id="estado"></div>
 <audio id="vivo" class="oculto"></audio>
@@ -110,7 +109,7 @@ details { margin-top: 24px; }
 
 <details id="dDicc">
   <summary>Pronunciación</summary>
-  <p style="font-size:14px;opacity:.8">Palabras, siglas o nombres que lee mal: escribí cómo se tienen que decir. Se aplica siempre, también en el Atajo. Ej.: «npx» → «ene pe equis». Con ▶ escuchás cómo queda antes de guardar.</p>
+  <p style="font-size:14px;opacity:.8">Palabras, siglas o nombres que lee mal: escribí cómo se tienen que decir. Se aplica siempre. Ej.: «npx» → «ene pe equis». Con ▶ escuchás cómo queda antes de guardar.</p>
   <div id="dicc"></div>
   <div class="fila" style="margin-top:8px"><button id="dAgregar" class="sec">+ Agregar palabra</button><button id="dGuardar">Guardar</button></div>
 </details>
@@ -399,11 +398,6 @@ async function guardarAudio(v) {
 }
 
 
-$("guardarDef").onclick = async () => {
-  await fetch("/api/default", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ modo, voz: vozActual(), tono: $("tono").value, auto: $("auto").checked, semilla: 0, velocidad: +$("velocidad").value, rapido: !!$("rapido").value }) });
-  $("estado").textContent = "Listo: el Atajo del iPhone usa esta voz.";
-};
 
 async function guardarVoz(v) {
   const nombre = prompt("Nombre para esta voz:");
@@ -415,8 +409,7 @@ async function guardarVoz(v) {
   const j = await r.json();
   if (!r.ok) { $("estado").textContent = "Error: " + j.detail; return; }
   await cargar(); setModo("clon"); $("clon").value = j.voz; $("tono").value = ""; recordar();
-  if (confirm(`Voz «${j.nombre}» guardada. ¿Usarla también en el Atajo del iPhone?`)) $("guardarDef").click();
-  else $("estado").textContent = `Voz «${j.nombre}» guardada en «Guardadas».`;
+  $("estado").textContent = `Voz «${j.nombre}» guardada en «Guardadas».`;
 }
 
 // Grabar desde el micrófono (Safari graba en mp4, Chrome en webm: la Mac convierte cualquiera).

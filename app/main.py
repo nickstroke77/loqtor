@@ -351,13 +351,6 @@ def icono(nombre: str):
     return FileResponse(f, media_type="image/png")
 
 
-@app.get("/atajo")
-def atajo():
-    """Atajo de iOS firmado. Abrirlo desde Safari en el iPhone lo agrega a Atajos."""
-    return FileResponse(BASE / "atajo" / "Leer en voz.shortcut", filename="Leer en voz.shortcut",
-                        media_type="application/octet-stream")
-
-
 def nombre_voz(d: Path) -> str:
     """Nombre como lo escribió la persona, con mayúscula inicial."""
     f = d / "nombre.txt"
@@ -394,7 +387,7 @@ def parametros(payload: dict) -> tuple[tuple, dict, float]:
 @app.post("/api/tts")
 async def tts(payload: dict):
     """JSON: {texto, modo?, voz?, tono?, rapido?, auto?, semilla?, velocidad?, formato?: m4a|wav}.
-    Sin modo usa la voz predeterminada. Devuelve el audio entero (lo usa el Atajo)."""
+    Sin modo usa la voz predeterminada. Devuelve el audio entero."""
     args, kw, vel = parametros(payload)
     audio, sr = await asyncio.to_thread(sintetizar, *args, **kw)
     data, mime = await asyncio.to_thread(codificar, audio, sr, payload.get("formato", "m4a"), vel)
@@ -476,13 +469,6 @@ def guardar_diccionario(entradas: list[dict]):
               for e in entradas if str(e.get("de", "")).strip()]
     DICCIONARIO.write_text(json.dumps(limpio, ensure_ascii=False, indent=1))
     return limpio
-
-
-@app.post("/api/default")
-def set_default(payload: dict):
-    d = {k: payload.get(k, v) for k, v in cfg().items()}
-    CONFIG.write_text(json.dumps(d, ensure_ascii=False, indent=1))
-    return d
 
 
 @app.post("/api/voces")
@@ -651,7 +637,7 @@ def borrar_voz(nombre: str):
     if not d.exists():
         raise HTTPException(404)
     shutil.rmtree(d)
-    # Si era la predeterminada (la del Atajo), vuelve a la de fábrica.
+    # Si era la voz inicial, vuelve a la de fábrica.
     c = cfg()
     if c["modo"] == "clon" and slug(c["voz"]) == d.name:
         CONFIG.write_text(json.dumps({**DEFAULT, "auto": c.get("auto", True)}, ensure_ascii=False, indent=1))
