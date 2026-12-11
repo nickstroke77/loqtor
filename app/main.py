@@ -294,6 +294,10 @@ def borrar_voz(nombre: str):
     for f in d.iterdir():
         f.unlink()
     d.rmdir()
+    # Si era la predeterminada (la del Atajo), vuelve a la de fábrica.
+    c = cfg()
+    if c["modo"] == "clon" and slug(c["voz"]) == d.name:
+        CONFIG.write_text(json.dumps({**DEFAULT, "auto": c.get("auto", True)}, ensure_ascii=False, indent=1))
     return {"ok": True}
 
 

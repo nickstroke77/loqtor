@@ -52,7 +52,7 @@ details { margin-top: 24px; }
 </div>
 <div id="p-clon" class="oculto">
   <label for="clon">Voz guardada</label>
-  <select id="clon"></select>
+  <div class="fila"><select id="clon" style="flex:3"></select><button id="cBorrar" class="sec" style="flex:1">Eliminar</button></div>
 </div>
 
 <div id="p-tono"><label for="tono">Tono (opcional)</label>
@@ -78,7 +78,7 @@ details { margin-top: 24px; }
   <label for="cNombre">Nombre</label><input id="cNombre">
   <label for="cAudio">Audio</label><input id="cAudio" type="file" accept="audio/*,video/*">
   <label for="cTexto">Lo que dice el audio</label><textarea id="cTexto" rows="3"></textarea>
-  <div class="fila" style="margin-top:12px"><button id="cSubir">Guardar voz</button><button id="cBorrar" class="sec">Borrar la elegida</button></div>
+  <div class="fila" style="margin-top:12px"><button id="cSubir">Guardar voz</button></div>
 </details>
 
 <script>
@@ -186,8 +186,10 @@ $("cSubir").onclick = async () => {
   await cargar(); if (r.ok) { setModo("clon"); $("clon").value = j.voz; }
 };
 $("cBorrar").onclick = async () => {
-  const v = $("clon").value; if (!v || !confirm(`¿Borrar la voz «${v}»?`)) return;
-  await fetch("/api/voces/" + encodeURIComponent(v), { method: "DELETE" }); cargar();
+  const v = $("clon").value; if (!v || !confirm(`¿Eliminar la voz «${v}»? No se puede deshacer.`)) return;
+  const r = await fetch("/api/voces/" + encodeURIComponent(v), { method: "DELETE" });
+  await cargar(); setModo("clon"); recordar();
+  $("estado").textContent = r.ok ? `Voz «${v}» eliminada.` : "No se pudo eliminar.";
 };
 cargar(true);
 document.addEventListener("change", e => { if (!e.target.closest("details")) recordar(); });
