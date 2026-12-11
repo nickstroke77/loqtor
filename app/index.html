@@ -125,13 +125,17 @@ function vozActual() {
 }
 
 let versiones = [];
+const MAX_VERSIONES = 5;
+let proxima = 0; // próxima semilla y número de versión
 
 // Lee el texto. nueva = false: arranca de cero (versión 1). nueva = true: suma otra versión a la lista.
 async function leer(nueva) {
   const texto = $("texto").value.trim();
   if (!texto) return;
   recordar();
-  if (!nueva) { versiones = []; semilla = 0; } else semilla = versiones.length;
+  if (!nueva) { versiones = []; proxima = 0; }
+  if (versiones.length >= MAX_VERSIONES) return;
+  semilla = proxima++;
   $("generar").disabled = $("otra").disabled = true;
   const t0 = Date.now();
   $("estado").textContent = "Leyendo… (la primera vez carga el modelo, puede tardar)";
@@ -140,12 +144,13 @@ async function leer(nueva) {
       body: JSON.stringify({ texto, modo, voz: vozActual(), tono: $("tono").value, rapido: !!$("rapido").value, auto: $("auto").checked, semilla }) });
     if (!r.ok) throw new Error((await r.json()).detail || r.status);
     const blob = await r.blob();
-    versiones.push({ n: versiones.length + 1, blob, url: URL.createObjectURL(blob), texto, modo,
+    versiones.push({ n: semilla + 1, blob, url: URL.createObjectURL(blob), texto, modo,
       voz: modo === "diseno" ? "Descripta" : modo === "clon" ? $("clon").selectedOptions[0]?.text : vozActual() });
     mostrarVersiones(true);
     $("estado").textContent = `Listo en ${((Date.now() - t0) / 1000).toFixed(1)} s`;
   } catch (e) { $("estado").textContent = "Error: " + e.message; }
-  $("generar").disabled = $("otra").disabled = false;
+  $("generar").disabled = false;
+  $("otra").disabled = versiones.length >= MAX_VERSIONES;
 }
 
 function mostrarVersiones(reproducirUltima) {
@@ -173,11 +178,20 @@ function mostrarVersiones(reproducirUltima) {
     const b = document.createElement("a"); b.href = v.url; b.download = `voz-${v.n}.m4a`; b.textContent = "Descargar";
     b.style.cssText = "text-align:center;padding:8px;border-radius:10px;background:#8883;color:inherit;text-decoration:none";
     fila.append(b);
+    if (versiones.length > 1) {
+      const q = document.createElement("button"); q.className = "sec"; q.style.padding = "8px"; q.textContent = "Quitar";
+      q.onclick = () => { versiones = versiones.filter(x => x !== v); URL.revokeObjectURL(v.url); mostrarVersiones(false); };
+      fila.append(q);
+    }
     d.append(h, au, fila);
     c.append(d);
     if (reproducirUltima && v === versiones[versiones.length - 1]) au.play();
   }
+  const lleno = versiones.length >= MAX_VERSIONES;
   $("otra").classList.toggle("oculto", !versiones.length);
+  $("otra").disabled = lleno;
+  $("otra").textContent = lleno ? `Máximo ${MAX_VERSIONES} versiones: quitá alguna para probar otra`
+    : `+ Probar otra versión (${versiones.length} de ${MAX_VERSIONES})`;
   $("ayudaGuardar").classList.toggle("oculto", !versiones.some(v => v.modo === "diseno"));
 }
 
