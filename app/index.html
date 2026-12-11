@@ -125,7 +125,14 @@ body:has(#lector:not(.oculto)) main { padding-bottom: calc(var(--reproductor) + 
   background: var(--texto); color: var(--bg); padding: 11px 16px; border-radius: 12px; font-size: 14px; font-weight: 500; box-shadow: 0 8px 28px #0004; }
 body:has(#lector:not(.oculto)) #estado { bottom: calc(var(--abajo) + var(--reproductor) + 14px); }
 #estado:empty { display: none; }
-.version { background: var(--panel); border: 1px solid var(--linea); border-radius: 14px; padding: 14px; margin-top: 12px; }
+.v-tit { font-size: 13px; font-weight: 650; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; margin: 14px 2px 6px; }
+.version { display: flex; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--linea); border-radius: 12px; padding: 8px 10px; margin-top: 6px; }
+.version .v-play { flex: 0 0 auto; width: 38px; height: 38px; padding: 0; border-radius: 50%; display: grid; place-items: center; }
+.version .v-play .ico { margin: 0; }
+.version .v-info { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 14px; }
+.version .v-info .ayuda { margin: 0; font-size: 12px; }
+.version .chico { flex: 0 0 auto; }
+.version .v-ico { width: 34px; padding: 0; display: grid; place-items: center; }
 
 /* Biblioteca y Mis audios */
 #libros, #audios, #exportes { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
@@ -184,10 +191,10 @@ dialog#dlgVoz::backdrop { background: #0006; backdrop-filter: blur(3px); -webkit
   #pg-leer:not(.oculto) { max-width: none; display: grid; grid-template-columns: minmax(400px, 36%) 1fr; grid-template-rows: 1fr auto;
     grid-template-areas: "form lector" "extra lector"; column-gap: 28px; height: calc(100vh - 60px); }
   body:has(#lector:not(.oculto)) #pg-leer:not(.oculto) { height: calc(100vh - 60px - var(--reproductor)); }
-  .l-form { grid-area: form; display: flex; flex-direction: column; min-height: 0; }
+  .l-form { grid-area: form; display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
   .l-form > .tarjeta:last-child { flex: 1; display: flex; flex-direction: column; min-height: 0; }
   textarea#texto { flex: 1; min-height: 140px; resize: none; }
-  .l-extra { grid-area: extra; overflow-y: auto; max-height: 40vh; }
+  .l-extra { grid-area: extra; overflow-y: auto; max-height: 34vh; min-height: 0; }
   .l-lector { grid-area: lector; display: flex; flex-direction: column; min-height: 0; }
   #lector { flex: 1; display: flex; flex-direction: column; min-height: 0; margin: 0; }
   #lector.oculto { display: none !important; }
@@ -860,37 +867,51 @@ async function listoTodo() {
 let versiones = [];
 const MAX_VERSIONES = 5;
 let proxima = 0;
+// Un solo reproductor para todas las versiones: cada fila tiene su ▶ / ❚❚.
+const oirVersion = new Audio();
+const marcarVersiones = () => document.querySelectorAll("#versiones .v-play").forEach(b => {
+  const suena = oirVersion.dataset.n === b.dataset.n && !oirVersion.paused;
+  b.innerHTML = suena ? ICO_PAUSA : ICO_PLAY; b.title = suena ? "Pausa" : "Escuchar";
+});
+["play", "pause", "ended"].forEach(ev => oirVersion.addEventListener(ev, marcarVersiones));
+oirVersion.addEventListener("error", () => { if (oirVersion.src) avisar("No se pudo reproducir esa versión. Probá generarla de nuevo."); });
+const mmss = s => { if (!isFinite(s)) return ""; s = Math.max(1, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 function mostrarVersiones() {
   const c = $("versiones");
   c.innerHTML = "";
+  if (versiones.length) {
+    const h = document.createElement("div"); h.className = "v-tit";
+    h.textContent = versiones.length > 1 ? "Versiones" : "Audio entero";
+    c.append(h);
+  }
   for (const v of versiones) {
     const d = document.createElement("div"); d.className = "version";
-    const h = document.createElement("div");
-    h.style.cssText = "font-size:14px;font-weight:600";
-    h.textContent = versiones.length > 1 ? `Versión ${v.n}` : "Audio entero";
-    const au = document.createElement("audio");
-    au.controls = true; au.src = v.url; au.style.marginTop = "6px";
-    au.onplay = () => { vivo.pause(); L.sonando = false; if (L.frases.length) actualizarBarra(); c.querySelectorAll("audio").forEach(x => x !== au && x.pause()); };
-    const fila = document.createElement("div"); fila.className = "fila"; fila.style.marginTop = "6px";
-    const g = document.createElement("button"); g.className = "chico";
-    g.textContent = v.guardado ? "Guardado ✓" : "Guardar en Mis audios"; g.disabled = !!v.guardado;
-    g.onclick = () => guardarAudio(v);
-    fila.append(g);
-    if (v.modo === "diseno") {
-      const gv = document.createElement("button"); gv.className = "sec chico";
-      gv.textContent = "Guardar como voz"; gv.onclick = () => guardarVoz(v);
-      fila.append(gv);
+    const nombre = `${(libro?.titulo || v.texto.slice(0, 40)).replace(/[\\/:*?"<>|]/g, "").trim() || "Loqtor"}${versiones.length > 1 ? " " + v.n : ""}.m4a`;
+    d.innerHTML = `<button class="v-play" data-n="${v.n}" title="Escuchar">${ICO_PLAY}</button>
+      <div class="v-info"><b>${versiones.length > 1 ? "Versión " + v.n : "Audio entero"}</b><span class="ayuda">${mmss(v.dur)}</span></div>
+      <button class="sec chico v-guardar" ${v.guardado ? "disabled" : ""} title="Guardar en Mis audios (MP3)">${v.guardado ? "Guardado ✓" : "Guardar"}</button>
+      ${v.modo === "diseno" ? '<button class="sec chico v-voz" title="Guardar como voz fija">Como voz</button>' : ""}
+      <a class="boton sec chico v-ico" href="${v.url}" download="${esc(nombre)}" title="Descargar (m4a)">↓</a>
+      ${versiones.length > 1 ? '<button class="sec chico v-ico v-quitar" title="Quitar">✕</button>' : ""}`;
+    d.querySelector(".v-play").onclick = () => {
+      if (oirVersion.dataset.n === String(v.n) && !oirVersion.paused) { oirVersion.pause(); return; }
+      vivo.pause(); L.sonando = false; if (L.frases.length) actualizarBarra();
+      if (oirVersion.dataset.n !== String(v.n)) { oirVersion.src = v.url; oirVersion.dataset.n = v.n; }
+      oirVersion.play().catch(e => avisar("No se pudo reproducir: " + e.message));
+    };
+    d.querySelector(".v-guardar").onclick = () => guardarAudio(v);
+    d.querySelector(".v-voz")?.addEventListener("click", () => guardarVoz(v));
+    d.querySelector(".v-quitar")?.addEventListener("click", () => {
+      if (oirVersion.dataset.n === String(v.n)) { oirVersion.pause(); oirVersion.removeAttribute("src"); delete oirVersion.dataset.n; }
+      versiones = versiones.filter(x => x !== v); URL.revokeObjectURL(v.url); mostrarVersiones();
+    });
+    if (v.dur == null) {  // la duración se lee una vez
+      const a = new Audio(); a.preload = "metadata"; a.src = v.url;
+      a.onloadedmetadata = () => { v.dur = a.duration; d.querySelector(".v-info .ayuda").textContent = mmss(v.dur); };
     }
-    const b = document.createElement("a"); b.href = v.url; b.download = `${(libro?.titulo || v.texto.slice(0, 40)).replace(/[\\/:*?"<>|]/g, "").trim() || "Loqtor"}${versiones.length > 1 ? " " + v.n : ""}.m4a`; b.textContent = "Descargar"; b.className = "boton sec chico"; b.title = "Baja este audio (m4a)";
-    fila.append(b);
-    if (versiones.length > 1) {
-      const q = document.createElement("button"); q.className = "sec chico"; q.textContent = "Quitar";
-      q.onclick = () => { versiones = versiones.filter(x => x !== v); URL.revokeObjectURL(v.url); mostrarVersiones(); };
-      fila.append(q);
-    }
-    d.append(h, au, fila);
     c.append(d);
   }
+  marcarVersiones();
   const lleno = versiones.length >= MAX_VERSIONES;
   $("otra").classList.toggle("oculto", !versiones.length);
   $("otra").disabled = lleno;
