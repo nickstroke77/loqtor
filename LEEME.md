@@ -32,6 +32,12 @@ corta, y si gusta, **Guardar esta voz**. Ese audio queda como referencia en "Gua
 clona con el modelo Base) y suena igual en todos los textos. Se puede marcar como
 predeterminada para el Atajo.
 
+**Puntuación:** con las voces fijas (De fábrica y Guardadas) el texto se corta en frases
+(después de `. ? ! …` y en cada salto de línea), se genera cada una y se pegan con pausas
+medidas: 0,45 s después de punto, 0,55 s después de `…`, 0,7 s entre párrafos. Las comas
+las maneja el modelo. La "Descripta" se genera de un solo pase, porque si se corta, la voz
+cambia entre frases. Las tildes las lee el modelo tal cual: la pronunciación depende de la voz.
+
 ## Datos
 
 - `data/config.json`: voz predeterminada (la que usa el Atajo). Se cambia desde la web con

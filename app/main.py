@@ -106,8 +106,7 @@ def sintetizar(texto: str, modo: str, voz: str, tono: str, rapido: bool) -> tupl
         if voz.lower() not in PRESETS:
             raise HTTPException(400, f"Voz desconocida: {voz}")
         kw["voice"] = voz.lower()
-        if tono:
-            kw["instruct"] = tono
+        kw["instruct"] = f"Habla en español rioplatense, con pausas naturales en las comas. {tono}".strip()
     elif modo == "clon":
         key = "clon"
         d = VOCES / slug(voz)
@@ -119,9 +118,58 @@ def sintetizar(texto: str, modo: str, voz: str, tono: str, rapido: bool) -> tupl
         raise HTTPException(400, "modo: diseno | preset | clon")
     with _lock:
         m = get_model(key)
-        partes = [np.array(r.audio) for r in m.generate(**kw)]
+        sr = m.sample_rate
+        if modo == "diseno":
+            # Un solo pase: si se corta en frases, la voz inventada cambia entre una y otra.
+            partes = [np.array(r.audio) for r in m.generate(**kw, split_pattern="")]
+            audio = recortar(np.concatenate(partes), sr)
+        else:
+            # Voz fija: frase por frase, con pausas medidas según la puntuación.
+            trozos = []
+            for frase, pausa in frases(texto):
+                kw["text"] = frase
+                a = np.concatenate([np.array(r.audio) for r in m.generate(**kw, split_pattern="")])
+                trozos += [recortar(a, sr), np.zeros(int(sr * pausa), dtype=np.float32)]
+            audio = np.concatenate(trozos[:-1])
         _model["last"] = time.time()
-        return np.concatenate(partes), m.sample_rate
+        return audio, sr
+
+
+# Pausa (en segundos) después de cada signo que cierra una frase.
+PAUSAS = {"\n": 0.7, ".": 0.45, "…": 0.55, "?": 0.45, "!": 0.45, ";": 0.3, ":": 0.3}
+# Corta después de . ? ! … si sigue espacio, o en cada salto de línea.
+_CORTE = re.compile(r"(?<=[.?!…])[\"»”)]*\s+|\n+")
+
+
+def frases(texto: str) -> list[tuple[str, float]]:
+    out = []
+    pos = 0
+    for mt in _CORTE.finditer(texto):
+        trozo = texto[pos:mt.end()].strip()
+        pos = mt.end()
+        if not trozo:
+            continue
+        signo = "\n" if "\n" in mt.group() else trozo.rstrip("\"»”) ")[-1:]
+        out.append((trozo, PAUSAS.get(signo, 0.35)))
+    if texto[pos:].strip():
+        out.append((texto[pos:].strip(), 0.0))
+    # Junta frases muy cortas con la siguiente ("Sí." suele salir raro solo).
+    juntas = []
+    for f, p in out:
+        if juntas and len(juntas[-1][0]) < 12 and juntas[-1][1] < 0.6:
+            juntas[-1] = (juntas[-1][0] + " " + f, p)
+        else:
+            juntas.append((f, p))
+    return juntas
+
+
+def recortar(a: np.ndarray, sr: int, umbral: float = 0.01) -> np.ndarray:
+    """Saca el silencio del principio y del final, dejando 40 ms."""
+    idx = np.where(np.abs(a) > umbral)[0]
+    if not len(idx):
+        return a
+    m = int(sr * 0.04)
+    return a[max(0, idx[0] - m): idx[-1] + m]
 
 
 def codificar(audio: np.ndarray, sr: int, fmt: str) -> tuple[bytes, str]:
