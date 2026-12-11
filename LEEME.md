@@ -90,8 +90,10 @@ inicio" se abre a pantalla completa como una app.
 `ref.wav`, `ref.txt` y `nombre.txt`); "Importar" la vuelve a cargar (si el nombre ya existe, le
 agrega "(2)"). Con el mismo .voz la voz suena idéntica.
 
-**Normal o rápido:** en "De fábrica" y en "Guardadas" se elige Normal (1.7B de 8 bits, mejor
-calidad) o Rápido (1.7B de 4 bits). La elección se recuerda en cada dispositivo. Los modelos 0.6B
+**Calidad:** en "De fábrica" y en "Guardadas" se elige Máxima (1.7B original, bf16: la mejor, pero
+genera más lento de lo que se habla y puede pausar entre frases), Normal (1.7B de 8 bits, fluida) o
+Rápida (1.7B de 4 bits). En la API es `rapido`: `"max"`, `false` o `true`. La elección se recuerda en
+cada dispositivo. Los modelos 0.6B
 se dejaron: a veces devolvían audio vacío. Muestras para comparar: `muestras/calidad-*.m4a`.
 
 **Voz guardada con varios tonos:** en "Guardadas" → "Tonos de esta voz" se graba la misma voz

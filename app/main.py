@@ -40,6 +40,10 @@ MODELOS = {
     "preset-rapido": "mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-4bit",
     "clon": "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit",
     "clon-rapido": "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-4bit",
+    # «Máxima»: la original sin comprimir. Suena apenas mejor, pero genera más lento de lo que se habla
+    # (1,3 veces), así que en textos largos puede haber pausas entre frases.
+    "preset-max": "mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-bf16",
+    "clon-max": "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16",
 }
 PRESETS = ["ryan", "aiden", "vivian", "serena", "uncle_fu", "dylan", "eric", "ono_anna", "sohee"]
 IDLE_MIN = 15
@@ -190,13 +194,13 @@ def preparar(texto: str, modo: str, voz: str, tono: str, rapido: bool) -> tuple[
         desc = voz or DEFAULT["voz"]
         kw["instruct"] = f"{desc} {tono}".strip()
     elif modo == "preset":
-        key = "preset-rapido" if rapido else "preset"
+        key = "preset-max" if rapido == "max" else "preset-rapido" if rapido else "preset"
         if voz.lower() not in PRESETS:
             raise HTTPException(400, f"Voz desconocida: {voz}")
         kw["voice"] = voz.lower()
         kw["instruct"] = f"Habla en español rioplatense, con pausas naturales en las comas. {tono}".strip()
     elif modo == "clon":
-        key = "clon-rapido" if rapido else "clon"
+        key = "clon-max" if rapido == "max" else "clon-rapido" if rapido else "clon"
         d = VOCES / slug(voz)
         if not (d / "ref.wav").exists():
             raise HTTPException(404, f"No existe la voz guardada: {voz}")
@@ -389,7 +393,8 @@ def parametros(payload: dict) -> tuple[tuple, dict, float]:
             raise HTTPException(400, "frases: de 1 a 40")
         lista = [(str(f.get("t", "")).strip(), float(f.get("p", 0.35))) for f in lista]
     texto = payload.get("texto") or " ".join(t for t, _ in lista or [])
-    args = (texto, modo, voz or "", tono, bool(payload.get("rapido", d.get("rapido", False))))
+    r = payload.get("rapido", d.get("rapido", False))  # False normal, True rápido, "max" máxima
+    args = (texto, modo, voz or "", tono, "max" if r == "max" else bool(r))
     kw = dict(
         lista=lista,
         desde=int(payload.get("desde") or 0),

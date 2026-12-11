@@ -280,8 +280,8 @@ body:has(#lector.oculto) #barra { display: none; }
       <p class="ayuda">«Exportar» baja la voz (con sus tonos) en un archivo .voz para guardarla donde quieras. Con «Importar» la volvés a tener.</p>
     </div>
     <div id="p-modelo" class="oculto">
-      <label for="rapido">Modelo</label>
-      <select id="rapido"><option value="">Normal: mejor calidad</option><option value="1">Rápido: algo menos de calidad</option></select>
+      <label for="rapido">Calidad</label>
+      <select id="rapido"><option value="max">Máxima: la mejor, puede pausar entre frases</option><option value="">Normal: muy buena y fluida</option><option value="1">Rápida: algo menos de calidad</option></select>
     </div>
   </div>
 
@@ -375,7 +375,7 @@ function resumenVoz() {
   $("rvInicial").textContent = (nombreVoz()[0] || "·").toUpperCase();
   const tipo = { diseno: "", preset: "· de fábrica", clon: "· guardada" }[modo];
   const n = tonosVoz().length;
-  $("rvTipo").textContent = tipo + (modo === "clon" && n ? ` · ${n + 1} tonos` : "") + (modo !== "diseno" && $("rapido").value ? " · modelo chico" : "");
+  $("rvTipo").textContent = tipo + (modo === "clon" && n ? ` · ${n + 1} tonos` : "") + (modo !== "diseno" && $("rapido").value ? ($("rapido").value === "max" ? " · calidad máxima" : " · rápida") : "");
 }
 function ajustarAuto() {
   const n = tonosVoz().length;
@@ -410,7 +410,7 @@ async function cargar(restaurar = false) {
   $("tono").value = d.tono || "";
   $("auto").checked = d.auto !== false;
   $("velocidad").value = String(d.velocidad || 1);
-  $("rapido").value = d.rapido ? "1" : "";
+  $("rapido").value = d.rapido === "max" ? "max" : d.rapido ? "1" : "";
   // Vuelve a lo último que se usó en este dispositivo.
   const u = restaurar && JSON.parse(localStorage.getItem("voz-ultima") || "null");
   if (u && !(u.modo === "clon" && !o.clones.some(c => c.id === u.voz))) {
@@ -421,19 +421,19 @@ async function cargar(restaurar = false) {
     $("tono").value = u.tono || "";
     $("auto").checked = u.auto !== false;
     if (u.velocidad) $("velocidad").value = String(u.velocidad);
-    if (u.rapido !== undefined) $("rapido").value = u.rapido ? "1" : "";
+    if (u.rapido !== undefined) $("rapido").value = u.rapido === "max" ? "max" : u.rapido ? "1" : "";
   }
   pintarTonos();
 }
 function recordar() {
-  localStorage.setItem("voz-ultima", JSON.stringify({ modo, voz: vozActual(), desc: $("desc").value, tono: $("tono").value, auto: $("auto").checked, velocidad: +$("velocidad").value, rapido: !!$("rapido").value }));
+  localStorage.setItem("voz-ultima", JSON.stringify({ modo, voz: vozActual(), desc: $("desc").value, tono: $("tono").value, auto: $("auto").checked, velocidad: +$("velocidad").value, rapido: $("rapido").value === "max" ? "max" : !!$("rapido").value }));
   resumenVoz();
 }
 function vozActual() {
   return modo === "diseno" ? $("desc").value : modo === "preset" ? $("preset").value : $("clon").value;
 }
 function pedidoVoz() {
-  return { modo, voz: vozActual(), tono: modo === "clon" ? "" : $("tono").value, rapido: !!$("rapido").value,
+  return { modo, voz: vozActual(), tono: modo === "clon" ? "" : $("tono").value, rapido: $("rapido").value === "max" ? "max" : !!$("rapido").value,
     auto: $("auto").checked, velocidad: +$("velocidad").value };
 }
 
