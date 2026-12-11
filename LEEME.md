@@ -56,8 +56,11 @@ web suma una versión con la semilla siguiente, sin perder las anteriores; "Leer
 palabra entera (sin importar mayúsculas) por cómo se tiene que decir.
 Cada fila tiene ▶ para escuchar cómo queda antes de guardar (`/api/tts` con `sin_diccionario: true`).
 
-**Pantalla:** tres pestañas. **Leer** (texto escrito, un PDF o un link), **Voces** (elegir la voz,
-tonos, clonar, exportar/importar, pronunciación) y **Mis audios**.
+**Pantalla:** cuatro secciones: **Leer** (texto escrito, un PDF o un link), **Biblioteca**, **Voces**
+(elegir la voz, tonos, clonar, exportar/importar, pronunciación) y **Mis audios**. En la compu el menú
+va al costado y el texto se lee en una hoja a la derecha; en el celular el menú va abajo, como en una
+app. El reproductor (anterior, pausa, siguiente y avance) queda fijo abajo en todas las secciones.
+Modo claro y oscuro según el sistema. El texto que se lee usa una letra de libro (Iowan/Charter).
 
 **Lector (textos largos, PDF, páginas web):** la web pide a `/api/dividir` las frases del texto y
 las muestra; la frase que suena queda resaltada y la pantalla la sigue. Tocar una frase salta ahí;
