@@ -574,7 +574,7 @@ $("bGuardarLibro").onclick = async () => {
   if (libro) avisar("Guardado en la Biblioteca.");
 };
 // Si se cambia el texto, deja de ser el de la Biblioteca (no se pisa el guardado).
-$("texto").addEventListener("input", () => { if (libro && $("texto").value.trim() !== libro.texto) { libro = null; mostrarLibro(); $("origen").classList.add("oculto"); } });
+$("texto").addEventListener("input", () => { botonLeer(); if (libro && $("texto").value.trim() !== libro.texto) { libro = null; mostrarLibro(); $("origen").classList.add("oculto"); } });
 let relojPos;
 function guardarPos(pos) {
   if (!libro) return;
@@ -672,9 +672,12 @@ async function leer(nueva) {
   if (!nueva) { versiones = []; proxima = 0; mostrarVersiones(); }
   if (versiones.length >= MAX_VERSIONES) return;
   semilla = proxima++;
+  preparando = true; botonLeer();
   const r = await fetch("/api/dividir", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto }) });
-  if (!r.ok) { avisar("Error: " + (await r.json()).detail); return; }
+  preparando = false;
+  if (!r.ok) { botonLeer(); avisar("Error: " + (await r.json()).detail); return; }
   const lista = await r.json();
+  L.texto = texto;
   if (L.trabajo) fetch("/api/trabajos/" + L.trabajo.id, { method: "DELETE" });
   // Un texto de la Biblioteca sigue desde donde quedó.
   const inicio = libro && libro.texto === texto && libro.pos < lista.length ? libro.pos : 0;
@@ -702,12 +705,21 @@ function pintarLector() {
   c.append(p);
 }
 
+// «Leer en voz alta»: mientras ese mismo texto se está leyendo, hace de pausa y seguir.
+let preparando = false;
+const leyendoEste = () => !$("lector").classList.contains("oculto") && L.texto === $("texto").value.trim() && L.cur < L.frases.length;
+function botonLeer() {
+  const b = $("generar");
+  b.disabled = preparando;
+  b.innerHTML = preparando ? "Preparando…" : leyendoEste() ? (L.sonando ? ICO_PAUSA + "Pausar lectura" : ICO_PLAY + "Seguir leyendo") : ICO_PLAY + "Leer en voz alta";
+}
 function actualizarBarra() {
   const n = L.frases.length, hechas = L.frases.filter(f => f.url).length;
   const f = L.frases[L.cur];
   $("lInfo").textContent = L.cur >= n ? "Terminó" : `Frase ${L.cur + 1} de ${n}` + (f?.tono && f.tono !== "neutral" ? ` · ${TONOS[f.tono]?.[0].split(",")[0].toLowerCase() || f.tono}` : "");
   $("lGen").textContent = hechas < n ? (L.esperando && L.sonando ? "Generando… (la primera vez carga el modelo)" : L.completo ? `Generadas ${hechas} de ${n}` : "") : "Todo generado";
   $("bPlay").innerHTML = L.sonando ? ICO_PAUSA : ICO_PLAY; $("bPlay").title = L.sonando ? "Pausa" : "Seguir";
+  botonLeer();
   $("lProg").firstChild.style.width = (n ? Math.min(100, 100 * (L.cur + 1) / n) : 0) + "%";
   $("bAnt").disabled = L.cur <= 0; $("bSig").disabled = L.cur >= n - 1;
   L.frases.forEach((x, i) => { x.el.classList.toggle("act", i === L.cur); x.el.classList.toggle("pend", !x.url); });
@@ -752,7 +764,7 @@ $("bCerrar").onclick = () => {
   if (L.trabajo) fetch("/api/trabajos/" + L.trabajo.id, { method: "DELETE" });
   L.trabajo = null; L.sesion++;
   $("lector").classList.add("oculto");
-  $("generar").disabled = false; $("otra").disabled = versiones.length >= MAX_VERSIONES;
+  $("otra").disabled = versiones.length >= MAX_VERSIONES; botonLeer();
 };
 if ("mediaSession" in navigator) {
   navigator.mediaSession.setActionHandler("play", () => { if (!L.sonando) $("bPlay").click(); });
@@ -824,7 +836,6 @@ async function listoTodo() {
   const r = await fetch("/api/unir", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ partes: L.frases.map(f => f.parte) }) });
   if (sesion !== L.sesion) return;
-  $("generar").disabled = false;
   if (!r.ok) { avisar("No pude armar el audio entero: " + ((await r.json()).detail || r.status)); return; }
   const blob = await r.blob();
   versiones.push({ n: semilla + 1, blob, url: URL.createObjectURL(blob), texto: $("texto").value.trim(), modo, voz: nombreVoz() });
@@ -875,7 +886,11 @@ function mostrarVersiones() {
     : `+ Probar otra versión (${versiones.length} de ${MAX_VERSIONES})`;
   $("ayudaGuardar").classList.toggle("oculto", !versiones.some(v => v.modo === "diseno"));
 }
-$("generar").onclick = () => leer(false);
+$("generar").onclick = () => {
+  if (preparando) return;
+  if (leyendoEste()) { $("bPlay").click(); return; }
+  leer(false);
+};
 $("otra").onclick = () => leer(true);
 
 // ---------- Mis audios ----------
