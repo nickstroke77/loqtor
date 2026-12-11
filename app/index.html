@@ -58,7 +58,14 @@ details { margin-top: 24px; }
 </div>
 <div id="p-clon" class="oculto">
   <label for="clon">Voz guardada</label>
-  <div class="fila"><select id="clon" style="flex:3"></select><button id="cBorrar" class="sec" style="flex:1">Eliminar</button></div>
+  <select id="clon"></select>
+  <div class="fila" style="margin-top:8px">
+    <button id="cExportar" class="sec" style="padding:8px">Exportar</button>
+    <button id="cImportar" class="sec" style="padding:8px">Importar</button>
+    <button id="cBorrar" class="sec" style="padding:8px">Eliminar</button>
+  </div>
+  <input id="cArchivoVoz" type="file" accept=".voz,.zip,application/zip" class="oculto">
+  <p style="font-size:12px;opacity:.6;margin:6px 0 0">«Exportar» baja la voz en un archivo .voz para guardarla donde quieras. Con «Importar» la volvés a tener.</p>
 </div>
 
 <div id="p-tono"><label for="tono">Tono (opcional)</label>
@@ -345,6 +352,21 @@ $("cSubir").onclick = async () => {
   const j = await r.json();
   $("estado").textContent = r.ok ? `Voz «${j.nombre}» guardada` : "Error: " + j.detail;
   await cargar(); if (r.ok) { setModo("clon"); $("clon").value = j.voz; }
+};
+$("cExportar").onclick = () => {
+  const v = $("clon").value; if (!v) return;
+  location.href = "/api/voces/" + encodeURIComponent(v) + "/exportar";
+};
+$("cImportar").onclick = () => $("cArchivoVoz").click();
+$("cArchivoVoz").onchange = async () => {
+  const a = $("cArchivoVoz").files[0]; if (!a) return;
+  const f = new FormData(); f.append("archivo", a);
+  const r = await fetch("/api/voces/importar", { method: "POST", body: f });
+  const j = await r.json();
+  $("cArchivoVoz").value = "";
+  if (!r.ok) { $("estado").textContent = "Error: " + j.detail; return; }
+  await cargar(); setModo("clon"); $("clon").value = j.voz; recordar();
+  $("estado").textContent = `Voz «${j.nombre}» importada.`;
 };
 $("cBorrar").onclick = async () => {
   const v = $("clon").value, n = $("clon").selectedOptions[0]?.text;

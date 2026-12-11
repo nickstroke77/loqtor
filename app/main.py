@@ -10,6 +10,8 @@ import tempfile
 import threading
 import time
 import uuid
+import io
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -432,6 +434,53 @@ async def nueva_voz(nombre: str = Form(...), texto: str = Form(...), audio: Uplo
     (d / "ref.txt").write_text(texto.strip())
     n = nombre.strip()
     (d / "nombre.txt").write_text(n[:1].upper() + n[1:])
+    return {"ok": True, "voz": s, "nombre": nombre_voz(d)}
+
+
+@app.get("/api/voces/{nombre}/exportar")
+def exportar_voz(nombre: str):
+    """Baja la voz guardada como un archivo .voz (un zip con el audio de referencia, su texto y su nombre)."""
+    d = VOCES / slug(nombre)
+    if not (d / "ref.wav").exists():
+        raise HTTPException(404)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.write(d / "ref.wav", "ref.wav")
+        z.writestr("ref.txt", (d / "ref.txt").read_text())
+        z.writestr("nombre.txt", nombre_voz(d))
+        z.writestr("LEEME.txt", "Voz guardada de https://tts.npx.ar. Se importa desde «Guardadas» → Importar.\n")
+    from urllib.parse import quote
+    return Response(buf.getvalue(), media_type="application/zip",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(nombre_voz(d))}.voz"})
+
+
+@app.post("/api/voces/importar")
+async def importar_voz(archivo: UploadFile = File(...)):
+    try:
+        z = zipfile.ZipFile(io.BytesIO(await archivo.read()))
+        nombres = set(z.namelist())
+        if not {"ref.wav", "ref.txt"} <= nombres:
+            raise ValueError
+        nombre = z.read("nombre.txt").decode().strip() if "nombre.txt" in nombres else Path(archivo.filename or "voz").stem
+        ref_wav, ref_txt = z.read("ref.wav"), z.read("ref.txt").decode()
+    except (zipfile.BadZipFile, ValueError, KeyError, UnicodeDecodeError):
+        raise HTTPException(400, "Ese archivo no es una voz exportada (.voz)")
+    s = slug(nombre)
+    if (VOCES / s).exists():
+        n = 2
+        while (VOCES / f"{s}-{n}").exists():
+            n += 1
+        s, nombre = f"{s}-{n}", f"{nombre} ({n})"
+    d = VOCES / s
+    d.mkdir(parents=True)
+    raw = d / "subida.wav"
+    raw.write_bytes(ref_wav)
+    try:
+        await asyncio.to_thread(a_wav24, raw, d / "ref.wav")
+    finally:
+        raw.unlink(missing_ok=True)
+    (d / "ref.txt").write_text(ref_txt.strip())
+    (d / "nombre.txt").write_text(nombre[:1].upper() + nombre[1:])
     return {"ok": True, "voz": s, "nombre": nombre_voz(d)}
 
 

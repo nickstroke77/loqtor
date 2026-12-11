@@ -66,6 +66,10 @@ graba mp4 y Chrome webm, y ffmpeg convierte cualquiera). Trae de ejemplo un text
 **App en el iPhone:** tiene manifest e íconos (`app/iconos/`), así que con Compartir → "Agregar a
 inicio" se abre a pantalla completa como una app.
 
+**Exportar e importar voces:** en "Guardadas", "Exportar" baja la voz como `<Nombre>.voz` (un zip con
+`ref.wav`, `ref.txt` y `nombre.txt`); "Importar" la vuelve a cargar (si el nombre ya existe, le
+agrega "(2)"). Con el mismo .voz la voz suena idéntica.
+
 ## Datos
 
 - `data/config.json`: voz predeterminada (la que usa el Atajo). Se cambia desde la web con
@@ -82,6 +86,7 @@ inicio" se abre a pantalla completa como una app.
   `DELETE /api/voces/{nombre}`, `GET|POST /api/audios`, `GET|DELETE /api/audios/{id}`.
 - `POST /api/trabajos` (mismo JSON que `/api/tts`) → `{id}`; `GET /api/trabajos/{id}` → `{partes, listo, error}`;
   `GET /api/trabajos/{id}/{n|final}` → audio.
+- `GET /api/voces/{nombre}/exportar`, `POST /api/voces/importar` (multipart: archivo).
 - `GET|POST /api/diccionario`.
 - `GET /atajo`: baja el Atajo de iOS.
 
