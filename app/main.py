@@ -213,18 +213,22 @@ def preparar(texto: str, modo: str, voz: str, tono: str, rapido: bool) -> tuple[
         kw["ref_text"] = (d / "ref.txt").read_text().strip()
     else:
         raise HTTPException(400, "modo: diseno | preset | clon")
-    if modo != "diseno":
-        # Voces fijas: menos azar que el de fábrica (0,9 y top_k 50). Con tanto azar, en una lectura
-        # larga a veces se le escapa otra tonada (por ejemplo, aspirar la «r» o la «s»).
-        kw.update(temperature=0.65, top_p=0.85, top_k=30, repetition_penalty=1.05)
     return key, kw, desc
 
+
+# «Expresión»: cuánto azar usa el modelo al generar. El de fábrica (0,9) es «Expresiva»: suena más viva,
+# pero en una lectura larga a veces se le escapa otra tonada (aspirar la «r» o la «s»).
+EXPRESION = {
+    "estable": dict(temperature=0.5, top_p=0.8, top_k=20),
+    "normal": dict(temperature=0.65, top_p=0.85, top_k=30),
+    "expresiva": dict(temperature=0.9, top_p=1.0, top_k=50),
+}
 
 ultimo_tono: list[str] = []  # tonos elegidos en la última lectura con una voz guardada
 
 
 def segmentos(texto: str, modo: str, voz: str, tono: str, rapido: bool, auto: bool = False, semilla: int = 0,
-              diccionario: bool = True, lista: list | None = None, desde: int = 0):
+              diccionario: bool = True, lista: list | None = None, desde: int = 0, expresion: str = "normal"):
     """Genera el audio de a partes (una por frase con las voces fijas). Cada parte trae su pausa al final.
     Con `lista` (frases ya cortadas, como las muestra el lector) genera exactamente esas, una por parte."""
     import mlx.core as mx
@@ -236,6 +240,7 @@ def segmentos(texto: str, modo: str, voz: str, tono: str, rapido: bool, auto: bo
     elif diccionario:
         texto = pronunciar(texto)
     key, kw, desc = preparar(texto, modo, voz, tono, rapido)
+    kw.update(EXPRESION.get(expresion, EXPRESION["normal"]), repetition_penalty=1.05)
     with _lock:
         if not por_frase:
             lista = frases(texto)
@@ -428,6 +433,7 @@ def parametros(payload: dict) -> tuple[tuple, dict, float]:
         auto=bool(payload.get("auto", d.get("auto", True))),
         semilla=int(payload.get("semilla") if payload.get("semilla") is not None else d.get("semilla", 0)),
         diccionario=not payload.get("sin_diccionario"),
+        expresion=str(payload.get("expresion") or d.get("expresion", "normal")),
     )
     vel = float(payload.get("velocidad") or d.get("velocidad", 1.0))
     preparar(pronunciar(args[0]), *args[1:])  # valida antes de encolar

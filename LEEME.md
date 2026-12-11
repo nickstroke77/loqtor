@@ -102,6 +102,10 @@ guardarla (`EMPAREJAR`: mismo volumen y sin el retumbe grave de hablar pegado al
 generada se lleva al mismo volumen (`igualar`), así no salta al cambiar de tono. Las grabaciones que ya
 estaban se emparejaron el 2026-12-11; la original quedó al lado como `ref.orig.wav`.
 
+**Expresión:** en «Leer», al lado de la calidad: cuánto azar usa el modelo al generar (`EXPRESION` en
+`main.py`). Estable (0,5), Normal (0,65, la predeterminada) o Expresiva (0,9, la de fábrica). Con Expresiva suena
+más viva, pero en lecturas largas a veces se le escapa otra tonada.
+
 **Calidad:** se elige en «Leer», al lado de la velocidad, y vale para los tres tipos de voz: Máxima (1.7B original, bf16: la mejor, pero
 genera más lento de lo que se habla y puede pausar entre frases), Normal (1.7B de 8 bits, fluida) o
 Rápida (1.7B de 4 bits). En la API es `rapido`: `"max"`, `false` o `true`. La elección se recuerda en

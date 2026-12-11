@@ -260,6 +260,8 @@ dialog#dlgVoz::backdrop { background: #0006; backdrop-filter: blur(3px); -webkit
         </select></div>
       <div><label for="rapido">Calidad</label>
         <select id="rapido"><option value="max">Máxima</option><option value="">Normal</option><option value="1">Rápida</option></select></div>
+      <div><label for="expresion">Expresión</label>
+        <select id="expresion"><option value="estable">Estable</option><option value="normal" selected>Normal</option><option value="expresiva">Expresiva</option></select></div>
     </div>
     <p class="ayuda" id="calidadAyuda" style="margin:6px 0 0"></p>
     <div id="p-tono"><label for="tono">Tono (opcional)</label><input id="tono" placeholder="Ej.: como contando un chisme"></div>
@@ -476,12 +478,13 @@ async function cargar(restaurar = false) {
     $("tono").value = u.tono || "";
     $("auto").checked = u.auto !== false;
     if (u.velocidad) $("velocidad").value = String(u.velocidad);
+    if (u.expresion) $("expresion").value = u.expresion;
     if (u.rapido !== undefined) $("rapido").value = u.rapido === "max" ? "max" : u.rapido ? "1" : "";
   }
   pintarTonos();
 }
 function recordar() {
-  localStorage.setItem("voz-ultima", JSON.stringify({ modo, voz: vozActual(), desc: $("desc").value, tono: $("tono").value, auto: $("auto").checked, velocidad: +$("velocidad").value, rapido: $("rapido").value === "max" ? "max" : !!$("rapido").value }));
+  localStorage.setItem("voz-ultima", JSON.stringify({ modo, voz: vozActual(), desc: $("desc").value, tono: $("tono").value, auto: $("auto").checked, velocidad: +$("velocidad").value, rapido: $("rapido").value === "max" ? "max" : !!$("rapido").value, expresion: $("expresion").value }));
   resumenVoz();
 }
 function vozActual() {
@@ -489,7 +492,7 @@ function vozActual() {
 }
 function pedidoVoz() {
   return { modo, voz: vozActual(), tono: modo === "clon" ? "" : $("tono").value, rapido: $("rapido").value === "max" ? "max" : !!$("rapido").value,
-    auto: $("auto").checked, velocidad: +$("velocidad").value };
+    auto: $("auto").checked, velocidad: +$("velocidad").value, expresion: $("expresion").value };
 }
 
 // ---------- Tonos de una voz guardada ----------
@@ -981,7 +984,7 @@ $("cSubir").onclick = async () => {
 $("nvOir").onclick = async () => {
   $("nvOir").disabled = true; $("nvOir").textContent = "Generando… (la primera vez tarda un poco)";
   const r = await fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ texto: $("nvPrueba").value, modo: "clon", voz: nvVoz, auto: false, rapido: $("rapido").value === "max" ? "max" : !!$("rapido").value }) });
+    body: JSON.stringify({ texto: $("nvPrueba").value, modo: "clon", voz: nvVoz, auto: false, rapido: $("rapido").value === "max" ? "max" : !!$("rapido").value, expresion: $("expresion").value }) });
   $("nvOir").disabled = false; $("nvOir").textContent = "▶ Escuchar de nuevo";
   if (!r.ok) { avisar("No se pudo generar: " + (await r.json()).detail); return; }
   $("nvAudio").src = URL.createObjectURL(await r.blob()); $("nvAudio").classList.remove("oculto"); $("nvAudio").play();
@@ -1114,9 +1117,11 @@ $("bMp3").onclick = async () => {
 listarExportes();
 
 $("cAudio").onchange = () => { const f = $("cAudio").files[0]; $("cAudioEt").textContent = f ? "📎 " + f.name : "Subir un audio…"; };
-const AYUDA_CALIDAD = { max: "Máxima: la mejor; puede hacer pausas entre frases.", "": "Normal: muy buena y fluida.", "1": "Rápida: algo menos de calidad, genera más rápido." };
-const ayudaCalidad = () => $("calidadAyuda").textContent = AYUDA_CALIDAD[$("rapido").value];
+const AYUDA_CALIDAD = { max: "Calidad máxima: la mejor; puede hacer pausas entre frases.", "": "Calidad normal: muy buena y fluida.", "1": "Calidad rápida: algo menos de calidad, genera más rápido." };
+const AYUDA_EXPRESION = { estable: "Expresión estable: más pareja, siempre con la misma tonada.", normal: "Expresión normal: natural y sin sorpresas.", expresiva: "Expresión expresiva: más viva, pero en lecturas largas a veces cambia la tonada." };
+const ayudaCalidad = () => $("calidadAyuda").textContent = `${AYUDA_CALIDAD[$("rapido").value]} ${AYUDA_EXPRESION[$("expresion").value]}`;
 $("rapido").addEventListener("change", () => { resumenVoz(); ayudaCalidad(); });
+$("expresion").addEventListener("change", () => { ayudaCalidad(); recordar(); });
 $("bNuevaVoz").onclick = () => {
   $("cNombre").value = ""; $("cAudio").value = ""; $("cAudioEt").textContent = "Subir un audio…"; grabado = null;
   $("cGrabacion").classList.add("oculto"); $("cGrabar").textContent = "● Grabar ahora"; $("nvAudio").classList.add("oculto");
