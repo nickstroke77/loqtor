@@ -4,6 +4,7 @@ Un solo modelo cargado a la vez. Se descarga de memoria después de IDLE_MIN min
 """
 import asyncio
 import json
+import os
 import re
 import subprocess
 import tempfile
@@ -60,6 +61,25 @@ DEFAULT = {
 }
 
 app = FastAPI(title="Loqtor")
+
+# Solo responde a sus propios nombres, y solo acepta cambios pedidos desde su propia página.
+# Así una página cualquiera abierta en el navegador no puede usar Loqtor por detrás
+# (pedidos a 127.0.0.1 desde otro sitio, o un nombre falso que apunte a 127.0.0.1).
+NOMBRES = {"127.0.0.1", "localhost", "loqtor.npx.ar", "tts.npx.ar"} | {
+    n.strip() for n in os.environ.get("LOQTOR_NOMBRES", "").split(",") if n.strip()}
+
+
+@app.middleware("http")
+async def solo_propio(request, call_next):
+    host = request.headers.get("host", "").rsplit(":", 1)[0].strip("[]").lower()
+    if host not in NOMBRES:
+        return JSONResponse({"detail": "Nombre no permitido"}, status_code=403)
+    origen = request.headers.get("origin")
+    if request.method not in ("GET", "HEAD", "OPTIONS") and origen:
+        o = origen.split("://", 1)[-1].split("/", 1)[0].rsplit(":", 1)[0].strip("[]").lower()
+        if o not in NOMBRES:
+            return JSONResponse({"detail": "Pedido de otro sitio"}, status_code=403)
+    return await call_next(request)
 _lock = threading.Lock()
 _model = {"key": None, "obj": None, "last": 0.0}
 LLM = "mlx-community/Qwen3-4B-Instruct-2507-4bit"

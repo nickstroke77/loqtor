@@ -169,3 +169,11 @@ En la otra Mac (chip de Apple, unos 10 GB libres) se descomprime y se hace doble
 `ar.loqtor` (puerto 18086, solo en esa Mac) y la app «Loqtor» en `~/Applications`, que abre el
 navegador. Volver a correrlo actualiza sin tocar los datos. `desinstalar.command` lo quita.
 Las instrucciones para quien lo instala están en `instalador/Leeme.txt`.
+
+## Seguridad
+
+No tiene usuario ni contraseña. Acá solo se llega por Tailscale (solo mis equipos), y en una Mac
+instalada con el instalador escucha solo en `127.0.0.1` (solo esa Mac). Para que una página cualquiera
+abierta en el navegador no la use por detrás, responde solo a sus propios nombres (`127.0.0.1`,
+`localhost`, `loqtor.npx.ar`, `tts.npx.ar`; se agregan con la variable `LOQTOR_NOMBRES`) y rechaza
+cambios (POST, PUT, DELETE) pedidos desde otro sitio.
