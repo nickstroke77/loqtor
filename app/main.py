@@ -537,6 +537,14 @@ def guardar_libro(payload: dict):
         raise HTTPException(400, "Texto demasiado largo")
     ahora = time.strftime("%Y-%m-%d %H:%M")
     lid = payload.get("id")
+    if not lid:
+        # El mismo texto (por ejemplo, el mismo link traído dos veces) no se duplica:
+        # se usa el que ya está, con la frase donde quedó.
+        for f in LIBROS.glob("*.json"):
+            viejo = json.loads(f.read_text())
+            if viejo.get("texto") == texto:
+                lid = viejo["id"]
+                break
     d = json.loads(_libro(lid).read_text()) if lid else {"id": uuid.uuid4().hex, "pos": 0, "creado": ahora}
     d.update(titulo=(str(payload.get("titulo") or "").strip() or texto[:60])[:200],
              origen=str(payload.get("origen", d.get("origen", ""))), texto=texto,

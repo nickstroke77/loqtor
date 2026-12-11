@@ -71,6 +71,8 @@ details > summary::-webkit-details-marker { display: none; }
 .chk input:checked { background: var(--acc); }
 .chk input:checked::after { left: 19px; }
 .chk input:disabled { opacity: .5; }
+.chk input:disabled:checked { background: var(--linea); }
+.chk input:disabled:checked::after { left: 3px; }  /* si no se puede usar, se ve apagado */
 .ico { width: 20px; height: 20px; flex: 0 0 auto; }
 
 /* Marco: menú al costado en la compu, abajo en el celular */
@@ -217,7 +219,7 @@ dialog#dlgVoz::backdrop { background: #0006; backdrop-filter: blur(3px); -webkit
  <div class="l-form">
   <div class="tarjeta" id="resumenVoz">
     <div class="avatar" id="rvInicial">·</div>
-    <div class="quien"><small>Voz</small><b id="rvNombre">…</b> <span id="rvTipo" class="ayuda"></span></div>
+    <div class="quien"><small>Voz</small><b id="rvNombre">…</b> <span id="rvTipo" class="ayuda" style="display:block;margin:2px 0 0"></span></div>
     <button class="sec chico" id="rvCambiar">Cambiar</button>
   </div>
 
@@ -422,7 +424,7 @@ function nombreVoz() {
 function resumenVoz() {
   $("rvNombre").textContent = nombreVoz() + ` (${{ max: "Máxima", "1": "Rápida" }[$("rapido").value] || "Normal"})`;
   $("rvInicial").textContent = (nombreVoz()[0] || "·").toUpperCase();
-  const tipo = { diseno: "", preset: "· de fábrica", clon: "· guardada" }[modo];
+  const tipo = { diseno: "Descripta", preset: "De fábrica", clon: "Guardada" }[modo];
   const n = tonosVoz().length;
   $("rvTipo").textContent = tipo + (modo === "clon" && n ? ` · ${n + 1} tonos` : "");
 }
@@ -568,7 +570,7 @@ document.querySelectorAll("#fuentes button").forEach(b => b.onclick = () => fuen
 let libro = null; // {id, titulo, pos, total, texto}
 function mostrarLibro() {
   $("enBiblio").textContent = libro ? `En la Biblioteca: «${libro.titulo}». Recuerda dónde quedaste.` : "";
-  $("bGuardarLibro").classList.toggle("oculto", !!libro);
+  $("bGuardarLibro").classList.toggle("oculto", !!libro); $("bGuardarLibro").disabled = !$("texto").value.trim();
 }
 async function guardarLibro(titulo, origen, texto) {
   const r = await fetch("/api/libros", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ titulo, origen, texto }) });
@@ -584,7 +586,7 @@ $("bGuardarLibro").onclick = async () => {
   if (libro) avisar("Guardado en la Biblioteca.");
 };
 // Si se cambia el texto, deja de ser el de la Biblioteca (no se pisa el guardado).
-$("texto").addEventListener("input", () => { botonLeer(); if (libro && $("texto").value.trim() !== libro.texto) { libro = null; mostrarLibro(); $("origen").classList.add("oculto"); } });
+$("texto").addEventListener("input", () => { botonLeer(); $("bGuardarLibro").disabled = !$("texto").value.trim(); if (libro && $("texto").value.trim() !== libro.texto) { libro = null; mostrarLibro(); $("origen").classList.add("oculto"); } });
 let relojPos;
 function guardarPos(pos) {
   if (!libro) return;
@@ -698,7 +700,9 @@ async function leer(nueva) {
   pintarLector();
   $("lector").classList.remove("oculto");
   $("otra").disabled = true;
-  if (inicio) { avisar(`Sigue desde la frase ${inicio + 1} de ${lista.length}.`); L.frases[inicio].el.scrollIntoView({ block: "center" }); }
+  if (inicio) avisar(`Sigue desde la frase ${inicio + 1} de ${lista.length}.`);
+  // En el celular el texto que se lee está debajo del formulario: se baja hasta él.
+  if (inicio || matchMedia("(max-width: 999px)").matches) L.frases[inicio].el.scrollIntoView({ block: "center", behavior: "smooth" });
   actualizarBarra();
   bombear();
 }
@@ -727,7 +731,7 @@ function actualizarBarra() {
   const n = L.frases.length, hechas = L.frases.filter(f => f.url).length;
   const f = L.frases[L.cur];
   $("lInfo").textContent = L.cur >= n ? "Terminó" : `Frase ${L.cur + 1} de ${n}` + (f?.tono && f.tono !== "neutral" ? ` · ${TONOS[f.tono]?.[0].split(",")[0].toLowerCase() || f.tono}` : "");
-  $("lGen").textContent = hechas < n ? (L.esperando && L.sonando ? "Generando… (la primera vez carga el modelo)" : L.completo ? `Generadas ${hechas} de ${n}` : "") : "Todo generado";
+  $("lGen").textContent = hechas < n ? (L.esperando && L.sonando ? "Generando…" : L.completo ? `Generadas ${hechas} de ${n}` : "") : "Todo generado";
   $("bPlay").innerHTML = L.sonando ? ICO_PAUSA : ICO_PLAY; $("bPlay").title = L.sonando ? "Pausa" : "Seguir";
   botonLeer();
   $("lProg").firstChild.style.width = (n ? Math.min(100, 100 * (L.cur + 1) / n) : 0) + "%";
@@ -879,7 +883,7 @@ function mostrarVersiones() {
       gv.textContent = "Guardar como voz"; gv.onclick = () => guardarVoz(v);
       fila.append(gv);
     }
-    const b = document.createElement("a"); b.href = v.url; b.download = `voz-${v.n}.m4a`; b.textContent = "Descargar"; b.className = "boton sec chico";
+    const b = document.createElement("a"); b.href = v.url; b.download = `${(libro?.titulo || v.texto.slice(0, 40)).replace(/[\\/:*?"<>|]/g, "").trim() || "Loqtor"}${versiones.length > 1 ? " " + v.n : ""}.m4a`; b.textContent = "Descargar"; b.className = "boton sec chico";
     fila.append(b);
     if (versiones.length > 1) {
       const q = document.createElement("button"); q.className = "sec chico"; q.textContent = "Quitar";
