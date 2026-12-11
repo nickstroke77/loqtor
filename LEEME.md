@@ -54,10 +54,20 @@ web suma una versión con la semilla siguiente, sin perder las anteriores; "Leer
 palabra entera (sin importar mayúsculas) por cómo se tiene que decir.
 Cada fila tiene ▶ para escuchar cómo queda antes de guardar (`/api/tts` con `sin_diccionario: true`).
 
-**Textos largos:** la web no usa `/api/tts` sino `/api/trabajos`: la Mac genera en segundo plano
-y deja cada frase en `tmp/trabajos/<id>/<n>.m4a` apenas sale; la web las reproduce en orden
-mientras genera el resto, y al final baja `final.m4a` entero. Los trabajos de más de una hora se
-borran solos. La voz "Descripta" sale de un solo pase, así que ahí no arranca antes.
+**Pantalla:** tres pestañas. **Leer** (texto escrito, un PDF o un link), **Voces** (elegir la voz,
+tonos, clonar, exportar/importar, pronunciación) y **Mis audios**.
+
+**Lector (textos largos, PDF, páginas web):** la web pide a `/api/dividir` las frases del texto y
+las muestra; la frase que suena queda resaltada y la pantalla la sigue. Tocar una frase salta ahí;
+hay pausa, anterior y siguiente (también desde la pantalla bloqueada del iPhone). La Mac no genera
+todo el texto: la web le pide `/api/trabajos` con tandas de frases (`frases`, `desde`) hasta unas
+10 por delante de la que suena; al saltar, cancela la tanda vieja (`DELETE /api/trabajos/{id}`).
+Cuando están todas, `/api/unir` arma el audio entero para guardarlo o bajarlo. Las partes quedan en
+`tmp/trabajos/` y se borran a las 6 horas. Con frases ya cortadas, "Descripta" genera frase por
+frase (puede cambiar un poco la voz entre frases).
+
+**PDF y link:** `/api/extraer` saca el texto con pypdf (un PDF escaneado no tiene texto) o con
+trafilatura (solo el artículo de la página, sin menús; no anda con páginas que piden login).
 
 **Grabar desde la web:** "Clonar una voz" tiene "Grabar ahora" (micrófono del navegador; Safari
 graba mp4 y Chrome webm, y ffmpeg convierte cualquiera). Trae de ejemplo un texto para leer.
@@ -95,8 +105,11 @@ qué tono usó cada frase (`GET /api/ultimos-tonos`). Los tonos entran en el `.v
   → audio m4a. Sin `modo` usa la predeterminada.
 - `GET /api/opciones`, `POST /api/voces` (multipart: nombre, texto, audio),
   `DELETE /api/voces/{nombre}`, `GET|POST /api/audios`, `GET|DELETE /api/audios/{id}`.
-- `POST /api/trabajos` (mismo JSON que `/api/tts`) → `{id}`; `GET /api/trabajos/{id}` → `{partes, listo, error}`;
-  `GET /api/trabajos/{id}/{n|final}` → audio.
+- `POST /api/trabajos` (mismo JSON que `/api/tts`, o `frases: [{t, p}]` + `desde` en vez de `texto`) → `{id}`;
+  `GET /api/trabajos/{id}` → `{partes, listo, error, tonos}`; `GET /api/trabajos/{id}/{n|final}` → audio;
+  `DELETE /api/trabajos/{id}` la cancela.
+- `POST /api/dividir` `{texto}` → `[{t, p}]`; `POST /api/extraer` (multipart: `archivo` PDF o `url`) → `{titulo, texto}`;
+  `POST /api/unir` `{partes: [[id, n], …]}` → audio entero.
 - `POST /api/voces/{nombre}/tonos` (multipart: emocion, texto, audio), `GET|DELETE /api/voces/{nombre}/tonos/{emocion}`,
   `GET /api/ultimos-tonos`.
 - `GET /api/voces/{nombre}/exportar`, `POST /api/voces/importar` (multipart: archivo).

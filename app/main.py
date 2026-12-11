@@ -207,15 +207,21 @@ ultimo_tono: list[str] = []  # tonos elegidos en la última lectura con una voz 
 
 
 def segmentos(texto: str, modo: str, voz: str, tono: str, rapido: bool, auto: bool = False, semilla: int = 0,
-              diccionario: bool = True):
-    """Genera el audio de a partes (una por frase con las voces fijas). Cada parte trae su pausa al final."""
+              diccionario: bool = True, lista: list | None = None, desde: int = 0):
+    """Genera el audio de a partes (una por frase con las voces fijas). Cada parte trae su pausa al final.
+    Con `lista` (frases ya cortadas, como las muestra el lector) genera exactamente esas, una por parte."""
     import mlx.core as mx
 
-    if diccionario:
+    por_frase = lista is not None
+    if por_frase:
+        lista = [(pronunciar(t) if diccionario else t, float(p)) for t, p in lista]
+        texto = " ".join(t for t, _ in lista)
+    elif diccionario:
         texto = pronunciar(texto)
     key, kw, desc = preparar(texto, modo, voz, tono, rapido)
     with _lock:
-        lista = frases(texto)
+        if not por_frase:
+            lista = frases(texto)
         # El tono automático solo sirve donde el modelo acepta instrucciones (no en las Guardadas).
         general, tonos = dirigir([f for f, _ in lista]) if auto and modo != "clon" else ("", [""] * len(lista))
         # Voz guardada con tonos grabados: cada frase usa la grabación del tono que le corresponde.
@@ -229,7 +235,7 @@ def segmentos(texto: str, modo: str, voz: str, tono: str, rapido: bool, auto: bo
                 tonos = etiquetas
         m = get_model(key)
         sr = m.sample_rate
-        if modo == "diseno":
+        if modo == "diseno" and not por_frase:
             if general:
                 kw["instruct"] = f"{desc} {general} {tono}".strip()
             # Un solo pase: si se corta en frases, la voz inventada cambia entre una y otra.
@@ -245,7 +251,7 @@ def segmentos(texto: str, modo: str, voz: str, tono: str, rapido: bool, auto: bo
         ultimo_tono[:] = tonos if modo == "clon" and any(r is not None for r in refs) else []
         for i, ((frase, pausa), t) in enumerate(zip(lista, tonos)):
             # Semilla fija: el mismo texto sale siempre igual. Otra semilla, otra lectura.
-            mx.random.seed(semilla * 1000 + i)
+            mx.random.seed(semilla * 100000 + desde + i)
             kw["text"] = frase
             if refs[i] is not None:
                 kw["ref_audio"] = str(refs[i] / "ref.wav")
@@ -373,8 +379,16 @@ def parametros(payload: dict) -> tuple[tuple, dict, float]:
     modo = payload.get("modo") or d["modo"]
     voz = payload.get("voz") if payload.get("voz") is not None else (d["voz"] if modo == d["modo"] else "")
     tono = payload.get("tono") or d.get("tono", "")
-    args = (payload.get("texto", ""), modo, voz or "", tono, bool(payload.get("rapido", d.get("rapido", False))))
+    lista = payload.get("frases")
+    if lista is not None:
+        if not isinstance(lista, list) or not lista or len(lista) > 40:
+            raise HTTPException(400, "frases: de 1 a 40")
+        lista = [(str(f.get("t", "")).strip(), float(f.get("p", 0.35))) for f in lista]
+    texto = payload.get("texto") or " ".join(t for t, _ in lista or [])
+    args = (texto, modo, voz or "", tono, bool(payload.get("rapido", d.get("rapido", False))))
     kw = dict(
+        lista=lista,
+        desde=int(payload.get("desde") or 0),
         auto=bool(payload.get("auto", d.get("auto", True))),
         semilla=int(payload.get("semilla") if payload.get("semilla") is not None else d.get("semilla", 0)),
         diccionario=not payload.get("sin_diccionario"),
@@ -406,12 +420,15 @@ def _correr(tid: str, args, kw, vel):
     todo = []
     try:
         for a, sr in segmentos(*args, **kw):
+            if t.get("cancelar"):
+                return
             todo.append(a)
             data, _ = codificar(a, sr, "m4a", vel)
             (d / f"{len(todo) - 1}.m4a").write_bytes(data)
             t["partes"] = len(todo)
         data, _ = codificar(np.concatenate(todo), sr, "m4a", vel)
         (d / "final.m4a").write_bytes(data)
+        t["tonos"] = list(ultimo_tono)
         t["listo"] = True
     except HTTPException as e:
         t["error"] = e.detail
@@ -424,14 +441,14 @@ def nuevo_trabajo(payload: dict):
     args, kw, vel = parametros(payload)
     # Limpia los trabajos de más de una hora.
     for v in list(TRABAJOS.iterdir()):
-        if time.time() - v.stat().st_mtime > 3600:
+        if v.name != "_unir" and time.time() - v.stat().st_mtime > 6 * 3600:
             for f in v.iterdir():
                 f.unlink()
             v.rmdir()
             _trabajos.pop(v.name, None)
     tid = uuid.uuid4().hex
     (TRABAJOS / tid).mkdir()
-    _trabajos[tid] = {"partes": 0, "listo": False, "error": None}
+    _trabajos[tid] = {"partes": 0, "listo": False, "error": None, "tonos": []}
     threading.Thread(target=_correr, args=(tid, args, kw, vel), daemon=True).start()
     return {"id": tid}
 
@@ -440,6 +457,103 @@ def _trabajo(tid: str) -> dict:
     if not re.fullmatch(r"[0-9a-f]{32}", tid) or tid not in _trabajos:
         raise HTTPException(404, "No existe ese trabajo")
     return _trabajos[tid]
+
+
+@app.delete("/api/trabajos/{tid}")
+def cancelar_trabajo(tid: str):
+    """El lector saltó a otra parte del texto: deja de generar este pedazo."""
+    _trabajo(tid)["cancelar"] = True
+    return {"ok": True}
+
+
+@app.post("/api/unir")
+def unir(payload: dict):
+    """Une las frases ya generadas (de uno o varios trabajos) en un solo audio, para guardarlo o bajarlo."""
+    partes = payload.get("partes") or []
+    archivos = []
+    for tid, n in partes:
+        _trabajo(str(tid))
+        f = TRABAJOS / str(tid) / f"{int(n)}.m4a"
+        if not f.exists():
+            raise HTTPException(404, "Falta una parte")
+        archivos.append(f)
+    if not archivos:
+        raise HTTPException(400, "Nada para unir")
+    d = TRABAJOS / "_unir"
+    d.mkdir(exist_ok=True)
+    lst = d / f"{uuid.uuid4().hex}.txt"
+    out = lst.with_suffix(".m4a")
+    lst.write_text("".join(f"file '{a}'\n" for a in archivos))
+    try:
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(lst),
+                        "-c:a", "aac", "-b:a", "96k", str(out)], check=True)
+        return Response(out.read_bytes(), media_type="audio/mp4")
+    finally:
+        lst.unlink(missing_ok=True)
+        out.unlink(missing_ok=True)
+
+
+MAX_LECTURA = 500_000
+
+
+@app.post("/api/dividir")
+def dividir(payload: dict):
+    """Corta el texto en las frases que va a leer el lector (las mismas que se generan)."""
+    texto = str(payload.get("texto", "")).strip()
+    if len(texto) > MAX_LECTURA:
+        raise HTTPException(400, f"Máximo {MAX_LECTURA:,} caracteres".replace(",", "."))
+    return [{"t": t, "p": p} for t, p in frases(texto)]
+
+
+def _limpiar_pdf(texto: str) -> str:
+    """El texto de un PDF trae cortes de línea en medio de las frases: los une y deja los párrafos."""
+    texto = re.sub(r"(\w)-\n(\w)", r"\1\2", texto)
+    lineas = [l.strip() for l in texto.splitlines()]
+    out, par = [], []
+    for l in lineas:
+        if not l:
+            if par:
+                out.append(" ".join(par)); par = []
+            continue
+        par.append(l)
+        if re.search(r"[.?!…:»”\"]$", l):
+            out.append(" ".join(par)); par = []
+    if par:
+        out.append(" ".join(par))
+    return "\n".join(re.sub(r"\s+([,.;:?!])", r"\1", re.sub(r"\s{2,}", " ", p)) for p in out if p)
+
+
+@app.post("/api/extraer")
+async def extraer(archivo: UploadFile | None = File(None), url: str = Form("")):
+    """Saca el texto para leer de un PDF o de una página web."""
+    if archivo is not None:
+        from pypdf import PdfReader
+
+        try:
+            r = PdfReader(io.BytesIO(await archivo.read()))
+            crudo = "\n".join((pg.extract_text() or "") for pg in r.pages)
+        except Exception:  # noqa: BLE001
+            raise HTTPException(400, "No pude abrir ese PDF")
+        texto = _limpiar_pdf(crudo)
+        if len(texto) < 20:
+            raise HTTPException(400, "Ese PDF no tiene texto (puede ser escaneado, una foto de las páginas)")
+        titulo = (r.metadata.title if r.metadata and r.metadata.title else "") or Path(archivo.filename or "PDF").stem
+        return {"titulo": titulo, "texto": texto, "paginas": len(r.pages)}
+    url = url.strip()
+    if not re.match(r"https?://", url):
+        raise HTTPException(400, "Pegá un link que empiece con http:// o https://")
+    import trafilatura
+
+    html = await asyncio.to_thread(trafilatura.fetch_url, url)
+    if not html:
+        raise HTTPException(400, "No pude abrir esa página")
+    texto = await asyncio.to_thread(trafilatura.extract, html, include_comments=False, include_tables=False,
+                                    favor_precision=True)
+    if not texto or len(texto) < 20:
+        raise HTTPException(400, "No encontré texto para leer en esa página")
+    texto = re.sub(r"\[(\d+|cita requerida|nota \d+)\]", "", texto)  # notas al pie de Wikipedia
+    meta = trafilatura.extract_metadata(html)
+    return {"titulo": (meta.title if meta and meta.title else url), "texto": texto.strip()}
 
 
 @app.get("/api/trabajos/{tid}")
