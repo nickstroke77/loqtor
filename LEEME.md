@@ -97,6 +97,11 @@ inicio" se abre a pantalla completa como una app.
 `ref.wav`, `ref.txt` y `nombre.txt`); "Importar" la vuelve a cargar (si el nombre ya existe, le
 agrega "(2)"). Con el mismo .voz la voz suena idéntica.
 
+**Volumen parejo (automático):** cada grabación de una voz (la base y cada tono) se empareja al
+guardarla (`EMPAREJAR`: mismo volumen y sin el retumbe grave de hablar pegado al micrófono), y cada frase
+generada se lleva al mismo volumen (`igualar`), así no salta al cambiar de tono. Las grabaciones que ya
+estaban se emparejaron el 2026-12-11; la original quedó al lado como `ref.orig.wav`.
+
 **Calidad:** se elige en «Leer», al lado de la velocidad, y vale para los tres tipos de voz: Máxima (1.7B original, bf16: la mejor, pero
 genera más lento de lo que se habla y puede pausar entre frases), Normal (1.7B de 8 bits, fluida) o
 Rápida (1.7B de 4 bits). En la API es `rapido`: `"max"`, `false` o `true`. La elección se recuerda en

@@ -173,9 +173,14 @@ def slug(s: str) -> str:
     return s[:40]
 
 
+# Toda grabación de una voz (la base y cada tono) se empareja al guardarla: mismo volumen
+# y sin el retumbe grave de hablar pegado al micrófono. Así no salta al cambiar de tono.
+EMPAREJAR = "highpass=f=80,loudnorm=I=-23:TP=-3:LRA=11"
+
+
 def a_wav24(src: Path, dst: Path):
     subprocess.run(
-        ["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-ac", "1", "-ar", "24000", str(dst)],
+        ["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-af", EMPAREJAR, "-ac", "1", "-ar", "24000", str(dst)],
         check=True,
     )
 
