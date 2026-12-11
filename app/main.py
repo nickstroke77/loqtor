@@ -36,6 +36,8 @@ TRABAJOS.mkdir(parents=True, exist_ok=True)
 # La original (bf16) tardaba 1,3 veces lo que dura cada frase.
 MODELOS = {
     "diseno": "mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-8bit",
+    "diseno-rapido": "mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-4bit",
+    "diseno-max": "mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-bf16",
     "preset": "mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit",
     "preset-rapido": "mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-4bit",
     "clon": "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit",
@@ -190,7 +192,7 @@ def preparar(texto: str, modo: str, voz: str, tono: str, rapido: bool) -> tuple[
     kw = dict(text=texto, lang_code="spanish")
     desc = ""
     if modo == "diseno":
-        key = "diseno"
+        key = "diseno-max" if rapido == "max" else "diseno-rapido" if rapido else "diseno"
         desc = voz or DEFAULT["voz"]
         kw["instruct"] = f"{desc} {tono}".strip()
     elif modo == "preset":

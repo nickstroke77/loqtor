@@ -286,7 +286,7 @@ body:has(#lector.oculto) #barra { display: none; }
       <input id="cArchivoVoz" type="file" accept=".voz,.zip,application/zip" class="oculto">
       <p class="ayuda">«Exportar» baja la voz (con sus tonos) en un archivo .voz para guardarla donde quieras. Con «Importar» la volvés a tener.</p>
     </div>
-    <div id="p-modelo" class="oculto">
+    <div id="p-modelo">
       <label for="rapido">Calidad</label>
       <select id="rapido"><option value="max">Máxima: la mejor, puede pausar entre frases</option><option value="">Normal: muy buena y fluida</option><option value="1">Rápida: algo menos de calidad</option></select>
     </div>
@@ -385,7 +385,7 @@ function resumenVoz() {
   $("rvInicial").textContent = (nombreVoz()[0] || "·").toUpperCase();
   const tipo = { diseno: "", preset: "· de fábrica", clon: "· guardada" }[modo];
   const n = tonosVoz().length;
-  $("rvTipo").textContent = tipo + (modo === "clon" && n ? ` · ${n + 1} tonos` : "") + (modo !== "diseno" && $("rapido").value ? ($("rapido").value === "max" ? " · calidad máxima" : " · rápida") : "");
+  $("rvTipo").textContent = tipo + (modo === "clon" && n ? ` · ${n + 1} tonos` : "") + ($("rapido").value ? ($("rapido").value === "max" ? " · calidad máxima" : " · rápida") : "");
 }
 function ajustarAuto() {
   const n = tonosVoz().length;
@@ -401,7 +401,6 @@ function setModo(m) {
   document.querySelectorAll("#modos button").forEach(b => b.classList.toggle("on", b.dataset.m === m));
   for (const k of ["diseno", "preset", "clon"]) $("p-" + k).classList.toggle("oculto", k !== m);
   $("p-tono").classList.toggle("oculto", m === "clon");
-  $("p-modelo").classList.toggle("oculto", m === "diseno");
   $("tTonos").classList.toggle("oculto", m !== "clon");
   ajustarAuto();
 }
