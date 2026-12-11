@@ -345,7 +345,7 @@ def codificar(audio: np.ndarray, sr: int, fmt: str, velocidad: float = 1.0) -> t
 
 @app.get("/")
 def index():
-    return FileResponse(BASE / "app" / "index.html")
+    return FileResponse(BASE / "app" / "index.html", headers={"Cache-Control": "no-cache"})  # siempre la versión nueva
 
 
 @app.get("/manifest.webmanifest")
