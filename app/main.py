@@ -30,12 +30,14 @@ DICCIONARIO = BASE / "data" / "diccionario.json"
 TRABAJOS = BASE / "tmp" / "trabajos"
 TRABAJOS.mkdir(parents=True, exist_ok=True)
 
+# Versiones comprimidas (8 y 4 bits): generan más rápido de lo que se habla, así la lectura no se corta.
+# La original (bf16) tardaba 1,3 veces lo que dura cada frase.
 MODELOS = {
-    "diseno": "mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-bf16",
-    "preset": "mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-bf16",
-    "preset-rapido": "mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-bf16",
-    "clon": "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16",
-    "clon-rapido": "mlx-community/Qwen3-TTS-12Hz-0.6B-Base-bf16",
+    "diseno": "mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-8bit",
+    "preset": "mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit",
+    "preset-rapido": "mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-4bit",
+    "clon": "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit",
+    "clon-rapido": "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-4bit",
 }
 PRESETS = ["ryan", "aiden", "vivian", "serena", "uncle_fu", "dylan", "eric", "ono_anna", "sohee"]
 IDLE_MIN = 15

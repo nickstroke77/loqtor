@@ -14,13 +14,15 @@ iPhone / navegador en la tailnet
 
 | En la web | Modelo | Qué hace |
 |---|---|---|
-| Descripta | `Qwen3-TTS-12Hz-1.7B-VoiceDesign-bf16` | Inventa una voz a partir de una descripción en texto |
-| De fábrica | `…1.7B-CustomVoice-bf16` (o `0.6B`, más rápido) | 9 voces fijas (ryan, aiden, vivian…) + instrucción de tono |
-| Guardadas | `…1.7B-Base-bf16` | Voces fijas: copia una voz de un audio de 5 a 15 s + su transcripción |
+| Descripta | `Qwen3-TTS-12Hz-1.7B-VoiceDesign-8bit` | Inventa una voz a partir de una descripción en texto |
+| De fábrica | `…1.7B-CustomVoice-8bit` (o `-4bit`, más rápido) | 9 voces fijas (ryan, aiden, vivian…) + instrucción de tono |
+| Guardadas | `…1.7B-Base-8bit` (o `-4bit`, más rápido) | Voces fijas: copia una voz de un audio de 5 a 15 s + su transcripción |
 
 - Todo en español (`lang_code="spanish"`). Las voces de fábrica son chinas/inglesas: hablan
   español con algo de acento. La "Descripta" con acento rioplatense suena mejor.
-- Velocidad en el M4: unos 1,3 s de cómputo por segundo de audio con 1.7B. La primera
+- Se usan las versiones comprimidas de 8 bits: en el M4 generan 1 s de audio en unos 0,85 s
+  (la original, bf16, tardaba 1,3 s y la lectura se cortaba entre frases). Las de 4 bits, 0,65 s.
+  La primera
   vez después de un rato carga el modelo (~10 s).
 - Hay un solo modelo de voz en memoria (≈4 GB), más el de lenguaje del tono automático. Si no se usa por 15 min, se descarga solo.
 - Los modelos están en `~/.cache/huggingface/hub/` (fuera del backup: se vuelven a bajar).
@@ -79,10 +81,9 @@ inicio" se abre a pantalla completa como una app.
 `ref.wav`, `ref.txt` y `nombre.txt`); "Importar" la vuelve a cargar (si el nombre ya existe, le
 agrega "(2)"). Con el mismo .voz la voz suena idéntica.
 
-**Modelo grande o chico:** en "De fábrica" y en "Guardadas" se elige el modelo grande (1.7B, mejor
-calidad) o el chico (0.6B, más rápido; en Guardadas usa `Qwen3-TTS-12Hz-0.6B-Base-bf16`). La elección
-se recuerda en cada dispositivo. Una frase de 3 s: 4 s con el chico, 6 s
-con el grande.
+**Normal o rápido:** en "De fábrica" y en "Guardadas" se elige Normal (1.7B de 8 bits, mejor
+calidad) o Rápido (1.7B de 4 bits). La elección se recuerda en cada dispositivo. Los modelos 0.6B
+se dejaron: a veces devolvían audio vacío. Muestras para comparar: `muestras/calidad-*.m4a`.
 
 **Voz guardada con varios tonos:** en "Guardadas" → "Tonos de esta voz" se graba la misma voz
 diciendo un texto fijo con cada emoción (alegre, triste, enojado, sorprendido, suave). Quedan en

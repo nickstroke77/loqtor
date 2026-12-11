@@ -182,7 +182,7 @@ details > summary { cursor: pointer; font-weight: 600; }
     </div>
     <div id="p-modelo" class="oculto">
       <label for="rapido">Modelo</label>
-      <select id="rapido"><option value="">Grande: mejor calidad (1.7B)</option><option value="1">Chico: más rápido (0.6B)</option></select>
+      <select id="rapido"><option value="">Normal: mejor calidad</option><option value="1">Rápido: algo menos de calidad</option></select>
     </div>
   </div>
 
@@ -512,7 +512,7 @@ $("bSig").onclick = () => saltar(L.cur + 1);
 $("bPlay").onclick = () => {
   if (L.cur >= L.frases.length) { saltar(0); return; }
   L.sonando = !L.sonando;
-  if (L.sonando) { if (vivo.src && vivo.src !== SILENCIO && L.frases[L.cur]?.url === new URL(vivo.src).pathname && !vivo.ended) vivo.play(); else reproducir(); }
+  if (L.sonando) { if (vivo.src && vivo.src !== SILENCIO && L.frases[L.cur]?.url === vivo.src && !vivo.ended) vivo.play(); else reproducir(); }
   else vivo.pause();
   actualizarBarra();
 };
@@ -530,19 +530,31 @@ if ("mediaSession" in navigator) {
   navigator.mediaSession.setActionHandler("previoustrack", () => saltar(L.cur - 1));
 }
 
+// Baja el audio de la frase antes de que le toque: al terminar una, la siguiente suena sin espera.
+async function precargar(f, url, sesion) {
+  try {
+    const b = await (await fetch(url)).blob();
+    if (sesion !== L.sesion) return;
+    f.url = URL.createObjectURL(b);
+  } catch { f.url = url; }
+  f.bajando = false;
+  if (L.esperando && L.sonando && L.frases[L.cur]?.url) reproducir(); else actualizarBarra();
+  if (L.frases.every(x => x.url)) bombear();
+}
+
 // Pide a la Mac las próximas frases que faltan, de a tandas, por delante de la que suena.
 async function bombear() {
   if (L.trabajo) return;
   const n = L.frases.length;
   let i = L.cur;
-  while (i < n && L.frases[i].url) i++;
+  while (i < n && (L.frases[i].url || L.frases[i].bajando)) i++;
   if (i >= n) { // todo lo que sigue ya está; queda lo de atrás si se saltó
-    i = L.frases.findIndex(f => !f.url);
-    if (i < 0) { listoTodo(); return; }
+    i = L.frases.findIndex(f => !f.url && !f.bajando);
+    if (i < 0) { if (L.frases.every(f => f.url)) listoTodo(); return; }
   } else if (i > L.cur + ADELANTE) return;
-  let tam = L.frases.slice(0, i).some(f => f.url) ? 6 : 1; // la primera tanda, de una frase: arranca antes
+  let tam = L.frases.slice(0, i).some(f => f.url || f.bajando) ? 6 : 1; // la primera tanda, de una frase: arranca antes
   let j = i;
-  while (j < n && j - i < tam && !L.frases[j].url) j++;
+  while (j < n && j - i < tam && !L.frases[j].url && !L.frases[j].bajando) j++;
   const sesion = L.sesion;
   const t = { id: null, desde: i, n: j - i };
   L.trabajo = t;
@@ -557,7 +569,7 @@ async function bombear() {
       if (st.error) throw new Error(st.error);
       for (let k = 0; k < st.partes; k++) {
         const f = L.frases[i + k];
-        if (!f.url) { f.url = `/api/trabajos/${t.id}/${k}`; f.parte = [t.id, k]; f.tono = st.tonos?.[k] || ""; }
+        if (!f.url && !f.bajando) { f.bajando = true; f.parte = [t.id, k]; f.tono = st.tonos?.[k] || ""; precargar(f, `/api/trabajos/${t.id}/${k}`, sesion); }
       }
       if (st.listo) { st.tonos?.forEach((x, k) => L.frases[i + k].tono = x); break; }
       if (L.esperando && L.sonando && L.frases[L.cur]?.url) reproducir(); else actualizarBarra();
