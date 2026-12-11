@@ -3,6 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>
+// Instalada como app (pantalla de inicio): sin zoom, como una app nativa.
+if (matchMedia("(display-mode: standalone)").matches || navigator.standalone) {
+  document.querySelector('meta[name=viewport]').content = "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover";
+  for (const ev of ["gesturestart", "gesturechange"]) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
+}
+</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Loqtor">
@@ -33,6 +40,9 @@ h2 { font-size: 15px; margin: 0 0 12px; letter-spacing: -.01em; }
 label { display: block; font-size: 12.5px; font-weight: 600; color: var(--suave); margin: 14px 0 6px; }
 textarea, input, select { width: 100%; font: inherit; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--linea); background: var(--panel-2); color: inherit; outline: none; transition: border-color .15s, box-shadow .15s; }
 textarea:focus, input:focus, select:focus { border-color: var(--acc); box-shadow: 0 0 0 3px var(--acc-suave); }
+/* Sin zoom por doble toque; los campos en 16px para que iOS no haga zoom al escribir. */
+html { touch-action: manipulation; }
+textarea, input, select { font-size: max(16px, 1em); }
 textarea#texto { min-height: 170px; resize: vertical; line-height: 1.55; }
 .fila { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .fila > * { flex: 1; }
