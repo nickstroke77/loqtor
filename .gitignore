@@ -2,3 +2,4 @@ venv/
 logs/
 data/
 __pycache__/
+muestras/
