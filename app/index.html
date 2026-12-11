@@ -126,7 +126,7 @@ body:has(#lector:not(.oculto)) #estado { bottom: calc(var(--abajo) + var(--repro
 .libro-tit { font-weight: 650; font-size: 15.5px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .barrita { height: 5px; border-radius: 3px; background: var(--linea); margin: 10px 0 8px; overflow: hidden; }
 .barrita i { display: block; height: 100%; background: var(--acc); border-radius: 3px; }
-#libros .fila > *, #audios .fila > *, .exp .fila > * { flex: 1 1 auto; white-space: nowrap; }
+#libros .fila > *, #audios .fila > *, .exp .fila > *, #tonos .fila > * { flex: 1 1 auto; white-space: nowrap; }
 body:has(#lector.oculto) #barra { display: none; }
 .cab-pagina { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .cab-pagina button { flex: 0 0 auto; margin-top: 4px; }
@@ -505,6 +505,9 @@ async function subirTono(e, archivo) {
   pintarTonos();
 }
 const oirTono = new Audio();
+// El botón que lo hizo sonar muestra «Detener» mientras suena.
+const marcarTono = () => document.querySelectorAll(".t-oir").forEach(x => x.textContent = x === oirTono.boton && !oirTono.paused ? "■ Detener" : "▶ Escuchar");
+["play", "pause", "ended"].forEach(ev => oirTono.addEventListener(ev, marcarTono));
 function pintarTonos() {
   const v = $("clon").value, tiene = tonosVoz();
   $("tonos").innerHTML = "";
@@ -525,7 +528,12 @@ function pintarTonos() {
     d.querySelector(".t-subir").onclick = () => archivo.click();
     archivo.onchange = () => archivo.files[0] && subirTono(e, archivo.files[0]);
     if (ok) {
-      d.querySelector(".t-oir").onclick = () => { oirTono.src = `/api/voces/${encodeURIComponent(v)}/tonos/${e}?t=${Date.now()}`; oirTono.play(); };
+      d.querySelector(".t-oir").onclick = ev => {
+        const b = ev.currentTarget;
+        if (oirTono.boton === b && !oirTono.paused) { oirTono.pause(); return; }  // segundo toque: detiene
+        oirTono.src = `/api/voces/${encodeURIComponent(v)}/tonos/${e}?t=${Date.now()}`;
+        oirTono.boton = b; oirTono.play();
+      };
       d.querySelector(".t-quitar").onclick = async () => {
         if (!confirm(`¿Quitar el tono «${nombre}» de esta voz?`)) return;
         const j = await (await fetch(`/api/voces/${encodeURIComponent(v)}/tonos/${e}`, { method: "DELETE" })).json();
