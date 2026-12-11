@@ -154,7 +154,7 @@ body:has(#lector.oculto) #barra { display: none; }
   header .pie { margin-top: auto; padding: 0 8px; }
   #barra { left: var(--lateral); padding: 0 28px; }
   main { padding: 30px 40px; min-width: 0; }
-  #pg-leer:not(.oculto) { max-width: none; display: grid; grid-template-columns: minmax(360px, 420px) 1fr; grid-template-rows: 1fr auto;
+  #pg-leer:not(.oculto) { max-width: none; display: grid; grid-template-columns: minmax(400px, 36%) 1fr; grid-template-rows: 1fr auto;
     grid-template-areas: "form lector" "extra lector"; column-gap: 28px; height: calc(100vh - 60px); }
   body:has(#lector:not(.oculto)) #pg-leer:not(.oculto) { height: calc(100vh - 60px - var(--reproductor)); }
   .l-form { grid-area: form; display: flex; flex-direction: column; min-height: 0; }
@@ -169,6 +169,10 @@ body:has(#lector.oculto) #barra { display: none; }
   #lectorVacio { display: flex; flex-direction: column; gap: 14px; flex: 1; align-items: center; justify-content: center; border: 1.5px dashed var(--linea); border-radius: 16px; padding: 24px; text-align: center; color: var(--suave); font-size: 16px; }
   #lectorVacio img { width: 72px; height: 72px; border-radius: 18px; opacity: .9; }
   .l-lector:has(#lector:not(.oculto)) #lectorVacio { display: none; }
+  /* Sin nada leyéndose, el área para escribir ocupa todo el ancho. */
+  #pg-leer:not(.oculto):not(:has(#lector:not(.oculto))) { grid-template-columns: minmax(0, 1280px); grid-template-areas: "form" "extra"; justify-content: center; }
+  #pg-leer:not(:has(#lector:not(.oculto))) .l-lector { display: none; }
+  #pg-leer:not(:has(#lector:not(.oculto))) textarea#texto { font-size: 17px; padding: 16px 18px; }
 }
 </style>
 </head>
