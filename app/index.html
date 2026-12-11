@@ -892,7 +892,7 @@ function mostrarVersiones() {
     c.append(d);
   }
   const lleno = versiones.length >= MAX_VERSIONES;
-  $("otra").classList.toggle("oculto", !versiones.length || modo !== "diseno");
+  $("otra").classList.toggle("oculto", !versiones.length);
   $("otra").disabled = lleno;
   $("otra").textContent = lleno ? `Máximo ${MAX_VERSIONES} versiones: quitá alguna para probar otra`
     : `+ Probar otra versión (${versiones.length} de ${MAX_VERSIONES})`;
