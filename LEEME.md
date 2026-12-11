@@ -158,3 +158,13 @@ qué tono usó cada frase (`GET /api/ultimos-tonos`). Los tonos entran en el `.v
 - Quitar: `launchctl bootout gui/$(id -u)/ar.npx.tts`, borrar el plist, esta carpeta, los
   modelos `models--mlx-community--Qwen3-TTS-*` del cache, el bloque en el Caddyfile y el
   registro A `tts` en Cloudflare.
+
+## Instalar en otra Mac
+
+`sh scripts/empaquetar.sh` arma `dist/Loqtor.zip` (solo el programa, sin datos ni voces de esta Mac).
+En la otra Mac (chip de Apple, unos 10 GB libres) se descomprime y se hace doble clic en
+`instalar.command`: instala Homebrew, Python 3.12 y ffmpeg si faltan, el programa en
+`~/Library/Application Support/Loqtor`, los modelos de calidad Normal y el de tono, el LaunchAgent
+`ar.loqtor` (puerto 18086, solo en esa Mac) y la app «Loqtor» en `~/Applications`, que abre el
+navegador. Volver a correrlo actualiza sin tocar los datos. `desinstalar.command` lo quita.
+Las instrucciones para quien lo instala están en `instalador/Leeme.txt`.

@@ -13,7 +13,7 @@ PLIST="$HOME/Library/LaunchAgents/$ETIQUETA.plist"
 paso() { printf '\n\033[1;35m▸ %s\033[0m\n' "$1"; }
 falla() { printf '\n\033[1;31m✗ %s\033[0m\n\n' "$1"; read -r -p "Tocá Enter para cerrar." _; exit 1; }
 
-clear
+clear 2>/dev/null || true
 echo "Instalador de Loqtor"
 echo "===================="
 echo "Tarda un rato (la primera vez baja unos 10 GB). No cierres esta ventana."
