@@ -1,0 +1,6 @@
+fastapi==0.167.0
+mlx==0.32.5
+mlx-audio==0.6.10
+python-multipart==0.0.34
+soundfile==0.14.0
+uvicorn==0.56.0

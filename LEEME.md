@@ -1,0 +1,58 @@
+# Voz (tts.npx.ar)
+
+Texto a voz con **Qwen3-TTS** (Alibaba, Apache 2.0) corriendo **nativo en la Mac mini** con
+[mlx-audio](https://github.com/Blaizzy/mlx-audio), para usar el chip M4. Solo por Tailscale.
+
+```
+iPhone / navegador en la tailnet
+  → https://tts.npx.ar (Caddy, ver ~/Services/caddy/LEEME.md)
+  → 127.0.0.1:18086 (uvicorn, LaunchAgent ar.npx.tts)
+  → mlx-audio + modelo Qwen3-TTS
+```
+
+## Tres tipos de voz
+
+| En la web | Modelo | Qué hace |
+|---|---|---|
+| Descripta | `Qwen3-TTS-12Hz-1.7B-VoiceDesign-bf16` | Inventa una voz a partir de una descripción en texto |
+| De fábrica | `…1.7B-CustomVoice-bf16` (o `0.6B`, más rápido) | 9 voces fijas (ryan, aiden, vivian…) + instrucción de tono |
+| Clonada | `…1.7B-Base-bf16` | Copia una voz de un audio de 5 a 15 s + su transcripción |
+
+- Todo en español (`lang_code="spanish"`). Las voces de fábrica son chinas/inglesas: hablan
+  español con algo de acento. La "Descripta" con acento rioplatense suena mejor.
+- Velocidad en el M4: unos 1,3 s de cómputo por segundo de audio con 1.7B. La primera
+  vez después de un rato carga el modelo (~10 s).
+- Hay un solo modelo en memoria (≈4 GB). Si no se usa por 15 min, se descarga solo.
+- Los modelos están en `~/.cache/huggingface/hub/` (fuera del backup: se vuelven a bajar).
+  El LaunchAgent corre con `HF_HUB_OFFLINE=1`; para bajar uno nuevo:
+  `venv/bin/python -c "from huggingface_hub import snapshot_download as s; s('mlx-community/…')"`.
+
+## Datos
+
+- `data/config.json`: voz predeterminada (la que usa el Atajo). Se cambia desde la web con
+  "Usar como predeterminada".
+- `data/voces/<nombre>/ref.wav` + `ref.txt`: voces clonadas.
+
+## API
+
+- `POST /api/tts` JSON `{texto, modo?: diseno|preset|clon, voz?, tono?, rapido?, formato?: m4a|wav}`
+  → audio m4a. Sin `modo` usa la predeterminada.
+- `GET /api/opciones`, `POST /api/default`, `POST /api/voces` (multipart: nombre, texto, audio),
+  `DELETE /api/voces/{nombre}`.
+- `GET /atajo`: baja el Atajo de iOS.
+
+## Atajo de iOS "Leer en voz"
+
+`atajo/Leer en voz.shortcut`, firmado con `shortcuts sign -m people-who-know-me` (el modo
+`anyone` da error 500 de Apple). Se instala abriendo https://tts.npx.ar/atajo en Safari del
+iPhone. Recibe texto desde Compartir (o lo pide si se corre solo), lo manda a `/api/tts` y
+muestra el audio en Vista rápida (reproducir, guardar, compartir).
+
+## Operación
+
+- Logs: `logs/tts.log`.
+- Reiniciar: `launchctl kickstart -k gui/$(id -u)/ar.npx.tts`.
+- Actualizar mlx-audio: `venv/bin/pip install -U mlx-audio` y reiniciar.
+- Quitar: `launchctl bootout gui/$(id -u)/ar.npx.tts`, borrar el plist, esta carpeta, los
+  modelos `models--mlx-community--Qwen3-TTS-*` del cache, el bloque en el Caddyfile y el
+  registro A `tts` en Cloudflare.
