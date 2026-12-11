@@ -34,6 +34,7 @@ MODELOS = {
     "preset": "mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-bf16",
     "preset-rapido": "mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-bf16",
     "clon": "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16",
+    "clon-rapido": "mlx-community/Qwen3-TTS-12Hz-0.6B-Base-bf16",
 }
 PRESETS = ["ryan", "aiden", "vivian", "serena", "uncle_fu", "dylan", "eric", "ono_anna", "sohee"]
 IDLE_MIN = 15
@@ -46,6 +47,7 @@ DEFAULT = {
     "auto": True,
     "semilla": 0,
     "velocidad": 1.0,
+    "rapido": False,
 }
 
 app = FastAPI(title="Voz")
@@ -147,7 +149,7 @@ def preparar(texto: str, modo: str, voz: str, tono: str, rapido: bool) -> tuple[
         kw["voice"] = voz.lower()
         kw["instruct"] = f"Habla en español rioplatense, con pausas naturales en las comas. {tono}".strip()
     elif modo == "clon":
-        key = "clon"
+        key = "clon-rapido" if rapido else "clon"
         d = VOCES / slug(voz)
         if not (d / "ref.wav").exists():
             raise HTTPException(404, f"No existe la voz guardada: {voz}")
@@ -314,7 +316,7 @@ def parametros(payload: dict) -> tuple[tuple, dict, float]:
     modo = payload.get("modo") or d["modo"]
     voz = payload.get("voz") if payload.get("voz") is not None else (d["voz"] if modo == d["modo"] else "")
     tono = payload.get("tono") or d.get("tono", "")
-    args = (payload.get("texto", ""), modo, voz or "", tono, bool(payload.get("rapido")))
+    args = (payload.get("texto", ""), modo, voz or "", tono, bool(payload.get("rapido", d.get("rapido", False))))
     kw = dict(
         auto=bool(payload.get("auto", d.get("auto", True))),
         semilla=int(payload.get("semilla") if payload.get("semilla") is not None else d.get("semilla", 0)),

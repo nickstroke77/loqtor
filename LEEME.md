@@ -70,6 +70,11 @@ inicio" se abre a pantalla completa como una app.
 `ref.wav`, `ref.txt` y `nombre.txt`); "Importar" la vuelve a cargar (si el nombre ya existe, le
 agrega "(2)"). Con el mismo .voz la voz suena idéntica.
 
+**Modelo grande o chico:** en "De fábrica" y en "Guardadas" se elige el modelo grande (1.7B, mejor
+calidad) o el chico (0.6B, más rápido; en Guardadas usa `Qwen3-TTS-12Hz-0.6B-Base-bf16`). La elección
+se guarda con la voz del Atajo (`rapido` en `config.json`). Una frase de 3 s: 4 s con el chico, 6 s
+con el grande.
+
 ## Datos
 
 - `data/config.json`: voz predeterminada (la que usa el Atajo). Se cambia desde la web con

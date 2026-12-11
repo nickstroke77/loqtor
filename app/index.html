@@ -51,10 +51,7 @@ details { margin-top: 24px; }
   <textarea id="desc" rows="3"></textarea>
 </div>
 <div id="p-preset" class="oculto">
-  <div class="fila">
-    <div><label for="preset">Voz</label><select id="preset"></select></div>
-    <div><label for="rapido">Modelo</label><select id="rapido"><option value="">1.7B (mejor)</option><option value="1">0.6B (rápido)</option></select></div>
-  </div>
+  <label for="preset">Voz</label><select id="preset"></select>
 </div>
 <div id="p-clon" class="oculto">
   <label for="clon">Voz guardada</label>
@@ -68,6 +65,10 @@ details { margin-top: 24px; }
   <p style="font-size:12px;opacity:.6;margin:6px 0 0">«Exportar» baja la voz en un archivo .voz para guardarla donde quieras. Con «Importar» la volvés a tener.</p>
 </div>
 
+<div id="p-modelo" class="oculto">
+  <label for="rapido">Modelo</label>
+  <select id="rapido"><option value="">Grande: mejor calidad (1.7B)</option><option value="1">Chico: más rápido (0.6B)</option></select>
+</div>
 <div id="p-tono"><label for="tono">Tono (opcional)</label>
 <input id="tono" placeholder="Ej.: entusiasmado, como contando un chisme">
 <label style="display:flex;gap:8px;align-items:center;opacity:1;font-size:15px;margin-top:10px"><input type="checkbox" id="auto" style="width:auto"> Tono automático: lee el texto y decide cómo decir cada frase</label></div>
@@ -118,6 +119,7 @@ function setModo(m) {
   document.querySelectorAll("#modos button").forEach(b => b.classList.toggle("on", b.dataset.m === m));
   for (const k of ["diseno", "preset", "clon"]) $("p-" + k).classList.toggle("oculto", k !== m);
   $("p-tono").classList.toggle("oculto", m === "clon");
+  $("p-modelo").classList.toggle("oculto", m === "diseno");
 }
 document.querySelectorAll("#modos button").forEach(b => b.onclick = () => setModo(b.dataset.m));
 
@@ -133,6 +135,7 @@ async function cargar(restaurar = false) {
   $("tono").value = d.tono || "";
   $("auto").checked = d.auto !== false;
   $("velocidad").value = String(d.velocidad || 1);
+  $("rapido").value = d.rapido ? "1" : "";
   // Vuelve a lo último que se usó en este dispositivo (sobrevive a recargas y reinicios).
   const u = restaurar && JSON.parse(localStorage.getItem("voz-ultima") || "null");
   if (u) {
@@ -144,11 +147,12 @@ async function cargar(restaurar = false) {
     $("tono").value = u.tono || "";
     $("auto").checked = u.auto !== false;
     if (u.velocidad) $("velocidad").value = String(u.velocidad);
+    if (u.rapido !== undefined) $("rapido").value = u.rapido ? "1" : "";
   }
 }
 
 function recordar() {
-  localStorage.setItem("voz-ultima", JSON.stringify({ modo, voz: vozActual(), desc: $("desc").value, tono: $("tono").value, auto: $("auto").checked, velocidad: +$("velocidad").value }));
+  localStorage.setItem("voz-ultima", JSON.stringify({ modo, voz: vozActual(), desc: $("desc").value, tono: $("tono").value, auto: $("auto").checked, velocidad: +$("velocidad").value, rapido: !!$("rapido").value }));
 }
 
 function vozActual() {
@@ -298,7 +302,7 @@ async function guardarAudio(v) {
 
 $("guardarDef").onclick = async () => {
   await fetch("/api/default", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ modo, voz: vozActual(), tono: $("tono").value, auto: $("auto").checked, semilla: 0, velocidad: +$("velocidad").value }) });
+    body: JSON.stringify({ modo, voz: vozActual(), tono: $("tono").value, auto: $("auto").checked, semilla: 0, velocidad: +$("velocidad").value, rapido: !!$("rapido").value }) });
   $("estado").textContent = "Listo: el Atajo del iPhone usa esta voz.";
 };
 
