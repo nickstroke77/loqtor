@@ -16,7 +16,7 @@ iPhone / navegador en la tailnet
 |---|---|---|
 | Descripta | `Qwen3-TTS-12Hz-1.7B-VoiceDesign-bf16` | Inventa una voz a partir de una descripción en texto |
 | De fábrica | `…1.7B-CustomVoice-bf16` (o `0.6B`, más rápido) | 9 voces fijas (ryan, aiden, vivian…) + instrucción de tono |
-| Clonada | `…1.7B-Base-bf16` | Copia una voz de un audio de 5 a 15 s + su transcripción |
+| Guardadas | `…1.7B-Base-bf16` | Voces fijas: copia una voz de un audio de 5 a 15 s + su transcripción |
 
 - Todo en español (`lang_code="spanish"`). Las voces de fábrica son chinas/inglesas: hablan
   español con algo de acento. La "Descripta" con acento rioplatense suena mejor.
@@ -26,6 +26,11 @@ iPhone / navegador en la tailnet
 - Los modelos están en `~/.cache/huggingface/hub/` (fuera del backup: se vuelven a bajar).
   El LaunchAgent corre con `HF_HUB_OFFLINE=1`; para bajar uno nuevo:
   `venv/bin/python -c "from huggingface_hub import snapshot_download as s; s('mlx-community/…')"`.
+
+La voz "Descripta" cambia un poco en cada generación. Para dejarla fija: generar una frase
+corta, y si gusta, **Guardar esta voz**. Ese audio queda como referencia en "Guardadas" (se
+clona con el modelo Base) y suena igual en todos los textos. Se puede marcar como
+predeterminada para el Atajo.
 
 ## Datos
 

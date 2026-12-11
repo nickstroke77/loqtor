@@ -37,7 +37,7 @@ details { margin-top: 24px; }
 <div class="seg" id="modos">
   <button data-m="diseno">Descripta</button>
   <button data-m="preset">De fábrica</button>
-  <button data-m="clon">Clonada</button>
+  <button data-m="clon">Guardadas</button>
 </div>
 
 <div id="p-diseno">
@@ -51,12 +51,12 @@ details { margin-top: 24px; }
   </div>
 </div>
 <div id="p-clon" class="oculto">
-  <label for="clon">Voz clonada</label>
+  <label for="clon">Voz guardada</label>
   <select id="clon"></select>
 </div>
 
-<label for="tono">Tono (opcional)</label>
-<input id="tono" placeholder="Ej.: entusiasmado, como contando un chisme">
+<div id="p-tono"><label for="tono">Tono (opcional)</label>
+<input id="tono" placeholder="Ej.: entusiasmado, como contando un chisme"></div>
 
 <div class="fila" style="margin-top:16px">
   <button id="generar">Generar</button>
@@ -64,7 +64,11 @@ details { margin-top: 24px; }
 </div>
 <div id="estado"></div>
 <audio id="player" controls class="oculto"></audio>
-<a id="bajar" class="oculto" download="voz.m4a">Descargar</a>
+<div id="acciones" class="fila oculto" style="margin-top:8px">
+  <button id="guardarVoz">Guardar esta voz</button>
+  <a id="bajar" class="sec" download="voz.m4a" style="text-align:center;padding:12px;border-radius:10px;background:#8883;color:inherit;text-decoration:none">Descargar</a>
+</div>
+<p id="ayudaGuardar" class="oculto" style="font-size:13px;opacity:.7">La voz descripta cambia un poco cada vez. Si esta te gusta, guardala: queda fija y se usa siempre igual. Conviene guardarla con un texto corto (una o dos oraciones).</p>
 
 <details>
   <summary>Clonar una voz</summary>
@@ -78,10 +82,12 @@ details { margin-top: 24px; }
 <script>
 const $ = id => document.getElementById(id);
 let modo = "diseno";
+let ultimo = null;
 function setModo(m) {
   modo = m;
   document.querySelectorAll("#modos button").forEach(b => b.classList.toggle("on", b.dataset.m === m));
   for (const k of ["diseno", "preset", "clon"]) $("p-" + k).classList.toggle("oculto", k !== m);
+  $("p-tono").classList.toggle("oculto", m === "clon");
 }
 document.querySelectorAll("#modos button").forEach(b => b.onclick = () => setModo(b.dataset.m));
 
@@ -111,9 +117,13 @@ $("generar").onclick = async () => {
     const r = await fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ texto, modo, voz: vozActual(), tono: $("tono").value, rapido: !!$("rapido").value }) });
     if (!r.ok) throw new Error((await r.json()).detail || r.status);
-    const url = URL.createObjectURL(await r.blob());
+    const blob = await r.blob();
+    const url = URL.createObjectURL(blob);
+    ultimo = { blob, texto, modo };
     $("player").src = url; $("player").classList.remove("oculto"); $("player").play();
-    $("bajar").href = url; $("bajar").classList.remove("oculto");
+    $("bajar").href = url; $("acciones").classList.remove("oculto");
+    $("guardarVoz").classList.toggle("oculto", modo === "clon");
+    $("ayudaGuardar").classList.toggle("oculto", modo !== "diseno");
     $("estado").textContent = `Listo en ${((Date.now() - t0) / 1000).toFixed(1)} s`;
   } catch (e) { $("estado").textContent = "Error: " + e.message; }
   $("generar").disabled = false;
@@ -123,6 +133,21 @@ $("guardarDef").onclick = async () => {
   await fetch("/api/default", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ modo, voz: vozActual(), tono: $("tono").value }) });
   $("estado").textContent = "Guardada. El Atajo del iPhone usa esta voz.";
+};
+
+$("guardarVoz").onclick = async () => {
+  if (!ultimo) return;
+  const nombre = prompt("Nombre para esta voz:");
+  if (!nombre) return;
+  const f = new FormData();
+  f.append("nombre", nombre); f.append("texto", ultimo.texto); f.append("audio", ultimo.blob, "voz.m4a");
+  $("estado").textContent = "Guardando voz…";
+  const r = await fetch("/api/voces", { method: "POST", body: f });
+  const j = await r.json();
+  if (!r.ok) { $("estado").textContent = "Error: " + j.detail; return; }
+  await cargar(); setModo("clon"); $("clon").value = j.voz; $("tono").value = "";
+  if (confirm(`Voz «${j.voz}» guardada. ¿Usarla como predeterminada (la del Atajo)?`)) $("guardarDef").click();
+  else $("estado").textContent = `Voz «${j.voz}» guardada en «Guardadas».`;
 };
 
 $("cSubir").onclick = async () => {
