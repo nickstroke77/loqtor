@@ -374,7 +374,7 @@ $("cArchivoVoz").onchange = async () => {
 };
 $("cBorrar").onclick = async () => {
   const v = $("clon").value, n = $("clon").selectedOptions[0]?.text;
-  if (!v || !confirm(`¿Eliminar la voz «${n}»? No se puede deshacer.`)) return;
+  if (!v || !confirm(`¿Eliminar la voz «${n}»? No se puede deshacer.\n\nSi querés tener una copia, tocá Cancelar y después «Exportar».`)) return;
   const r = await fetch("/api/voces/" + encodeURIComponent(v), { method: "DELETE" });
   await cargar(); setModo("clon"); recordar();
   $("estado").textContent = r.ok ? `Voz «${n}» eliminada.` : "No se pudo eliminar.";
