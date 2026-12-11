@@ -1,4 +1,4 @@
-# Voz (tts.npx.ar)
+# Loqtor (tts.npx.ar)
 
 Texto a voz con **Qwen3-TTS** (Alibaba, Apache 2.0) corriendo **nativo en la Mac mini** con
 [mlx-audio](https://github.com/Blaizzy/mlx-audio), para usar el chip M4. Solo por Tailscale.
@@ -90,6 +90,9 @@ diciendo un texto fijo con cada emoción (alegre, triste, enojado, sorprendido, 
 clasifica cada frase (`clasificar()`, prompt `CLASIFICADOR`) entre "neutral" y los tonos grabados, y
 cada frase se genera con la grabación de su tono (neutral = la grabación normal). La web muestra
 qué tono usó cada frase (`GET /api/ultimos-tonos`). Los tonos entran en el `.voz` exportado.
+
+**Logo:** una Q que también es un globo de diálogo, con ondas de sonido adentro. `logo/loqtor.png`
+(1024 px) y los íconos de `app/iconos/` salen de `logo/generar.py` (necesita Pillow).
 
 ## Datos
 

@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Voz">
+<meta name="apple-mobile-web-app-title" content="Loqtor">
 <meta name="theme-color" content="#6b5cff">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/iconos/icono-180.png">
-<link rel="icon" href="/iconos/icono-192.png">
-<title>Voz</title>
+<link rel="icon" href="/iconos/icono-32.png">
+<title>Loqtor</title>
 <style>
 :root { color-scheme: light dark; --acc: #6b5cff; --acc-suave: #6b5cff22; --linea: #8883; --tarjeta: #8881; }
 * { box-sizing: border-box; }
@@ -65,7 +65,7 @@ details > summary { cursor: pointer; font-weight: 600; }
 </head>
 <body>
 <header>
-  <div class="tit"><img src="/iconos/icono-180.png" alt=""><h1>Voz</h1></div>
+  <div class="tit"><img src="/iconos/icono-180.png" alt=""><h1>Loqtor</h1></div>
   <div class="seg" id="pestanas">
     <button data-p="leer" class="on">Leer</button>
     <button data-p="voces">Voces</button>
@@ -467,7 +467,7 @@ function reproducir() {
   vivo.src = f.url; vivo.play().catch(() => {});
   f.el.scrollIntoView({ behavior: "smooth", block: "center" });
   actualizarBarra();
-  if ("mediaSession" in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: f.t.slice(0, 80), artist: nombreVoz(), album: "Voz" });
+  if ("mediaSession" in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: f.t.slice(0, 80), artist: nombreVoz(), album: "Loqtor" });
   bombear();
 }
 vivo.onended = () => { if (vivo.src === SILENCIO || !L.sonando) return; L.cur++; reproducir(); };
