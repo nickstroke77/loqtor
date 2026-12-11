@@ -60,6 +60,23 @@ details > summary { cursor: pointer; font-weight: 600; }
 #estado { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: calc(100% - 32px); z-index: 10;
   background: color-mix(in srgb, CanvasText 88%, transparent); color: Canvas; padding: 10px 14px; border-radius: 12px; font-size: 14px; box-shadow: 0 4px 18px #0003; }
 #estado:empty { display: none; }
+#lectorVacio { display: none; }
+/* Pantalla ancha: controles a la izquierda, el texto que se lee a la derecha. */
+@media (min-width: 1000px) {
+  body { max-width: 1440px; padding: 0 32px 60px; }
+  header .seg { max-width: 520px; }
+  #pg-leer:not(.oculto) { display: grid; grid-template-columns: minmax(360px, 440px) 1fr; grid-template-areas: "form lector" "extra lector"; column-gap: 32px; align-items: start; }
+  .l-form { grid-area: form; }
+  .l-extra { grid-area: extra; }
+  .l-lector { grid-area: lector; position: sticky; top: 104px; }
+  #lector { margin-top: 14px; display: flex; flex-direction: column; max-height: calc(100vh - 120px); }
+  #lector.oculto { display: none !important; }
+  #barra { position: static; }
+  #cuerpo { overflow-y: auto; font-size: 21px; line-height: 1.7; padding: 16px 12px; max-width: 75ch; }
+  #lectorVacio { display: block; margin-top: 14px; border: 1px dashed var(--linea); border-radius: 14px; padding: 60px 24px; text-align: center; opacity: .6; }
+  #lector:not(.oculto) ~ #lectorVacio, .l-lector:has(#lector:not(.oculto)) #lectorVacio { display: none; }
+  #pg-voces:not(.oculto), #pg-audios:not(.oculto) { max-width: 760px; margin: 0 auto; }
+}
 .version { border: 1px solid var(--linea); border-radius: 12px; padding: 10px; margin-top: 10px; }
 </style>
 </head>
@@ -75,6 +92,7 @@ details > summary { cursor: pointer; font-weight: 600; }
 
 <!-- ============ LEER ============ -->
 <section id="pg-leer">
+ <div class="l-form">
   <div class="tarjeta" id="resumenVoz">
     <div><div class="ayuda" style="margin:0">Voz</div><b id="rvNombre">…</b> <span id="rvTipo" class="ayuda"></span></div>
     <button class="sec chico" id="rvCambiar">Cambiar</button>
@@ -110,6 +128,9 @@ details > summary { cursor: pointer; font-weight: 600; }
 
     <button id="generar" style="width:100%;margin-top:14px">▶ Leer en voz alta</button>
   </div>
+ </div>
+ <div class="l-lector">
+  <div id="lectorVacio">El texto aparece acá mientras se lee, con la frase que suena resaltada.</div>
 
   <div id="lector" class="oculto">
     <div id="barra">
@@ -122,10 +143,13 @@ details > summary { cursor: pointer; font-weight: 600; }
     <div id="cuerpo"></div>
   </div>
   <audio id="vivo" class="oculto"></audio>
+ </div>
+ <div class="l-extra">
 
   <div id="versiones"></div>
   <button id="otra" class="sec oculto" style="margin-top:8px;width:100%">+ Probar otra versión</button>
   <p id="ayudaGuardar" class="ayuda oculto">La voz descripta cambia un poco cada vez. Si una te gusta, tocá «Guardar como voz»: queda fija y suena siempre igual. Conviene hacerlo con un texto corto (una o dos oraciones).</p>
+ </div>
 </section>
 
 <!-- ============ VOCES ============ -->
