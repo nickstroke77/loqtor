@@ -160,11 +160,13 @@ def preparar(texto: str, modo: str, voz: str, tono: str, rapido: bool) -> tuple[
     return key, kw, desc
 
 
-def segmentos(texto: str, modo: str, voz: str, tono: str, rapido: bool, auto: bool = False, semilla: int = 0):
+def segmentos(texto: str, modo: str, voz: str, tono: str, rapido: bool, auto: bool = False, semilla: int = 0,
+              diccionario: bool = True):
     """Genera el audio de a partes (una por frase con las voces fijas). Cada parte trae su pausa al final."""
     import mlx.core as mx
 
-    texto = pronunciar(texto)
+    if diccionario:
+        texto = pronunciar(texto)
     key, kw, desc = preparar(texto, modo, voz, tono, rapido)
     with _lock:
         lista = frases(texto)
@@ -320,6 +322,7 @@ def parametros(payload: dict) -> tuple[tuple, dict, float]:
     kw = dict(
         auto=bool(payload.get("auto", d.get("auto", True))),
         semilla=int(payload.get("semilla") if payload.get("semilla") is not None else d.get("semilla", 0)),
+        diccionario=not payload.get("sin_diccionario"),
     )
     vel = float(payload.get("velocidad") or d.get("velocidad", 1.0))
     preparar(pronunciar(args[0]), *args[1:])  # valida antes de encolar

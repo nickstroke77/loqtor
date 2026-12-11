@@ -105,7 +105,7 @@ details { margin-top: 24px; }
 
 <details id="dDicc">
   <summary>Pronunciación</summary>
-  <p style="font-size:14px;opacity:.8">Palabras, siglas o nombres que lee mal: escribí cómo se tienen que decir. Se aplica siempre, también en el Atajo. Ej.: «npx» → «ene pe equis».</p>
+  <p style="font-size:14px;opacity:.8">Palabras, siglas o nombres que lee mal: escribí cómo se tienen que decir. Se aplica siempre, también en el Atajo. Ej.: «npx» → «ene pe equis». Con ▶ escuchás cómo queda antes de guardar.</p>
   <div id="dicc"></div>
   <div class="fila" style="margin-top:8px"><button id="dAgregar" class="sec">+ Agregar palabra</button><button id="dGuardar">Guardar</button></div>
 </details>
@@ -382,10 +382,27 @@ $("cBorrar").onclick = async () => {
 // Diccionario de pronunciación
 function filaDicc(de = "", a = "") {
   const d = document.createElement("div"); d.className = "fila"; d.style.marginTop = "6px"; d.style.alignItems = "center";
-  d.innerHTML = '<input placeholder="Palabra"><span style="flex:0">→</span><input placeholder="Cómo decirla"><button class="sec" style="flex:0;padding:8px 12px">✕</button>';
+  d.innerHTML = '<input placeholder="Palabra"><span style="flex:0">→</span><input placeholder="Cómo decirla"><button class="sec" title="Escuchar cómo queda" style="flex:0;padding:8px 12px">▶</button><button class="sec" title="Quitar" style="flex:0;padding:8px 12px">✕</button>';
   const [i1, i2] = d.querySelectorAll("input"); i1.value = de; i2.value = a;
-  d.querySelector("button").onclick = () => d.remove();
+  const [bOir, bQuitar] = d.querySelectorAll("button");
+  bQuitar.onclick = () => d.remove();
+  bOir.onclick = () => probarPalabra(i2.value || i1.value, bOir);
   $("dicc").append(d);
+}
+// Lee solo esa palabra con la voz elegida arriba, sin guardar nada.
+let oirPalabra = new Audio();
+async function probarPalabra(texto, boton) {
+  texto = texto.trim(); if (!texto) return;
+  oirPalabra.src = SILENCIO; oirPalabra.play().catch(() => {});
+  boton.disabled = true; boton.textContent = "…";
+  try {
+    const r = await fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ texto, modo, voz: vozActual(), tono: "", auto: false, semilla: 0,
+        rapido: !!$("rapido").value, velocidad: +$("velocidad").value, sin_diccionario: true }) });
+    if (!r.ok) throw new Error((await r.json()).detail || r.status);
+    oirPalabra.src = URL.createObjectURL(await r.blob()); oirPalabra.play();
+  } catch (e) { $("estado").textContent = "Error: " + e.message; }
+  boton.disabled = false; boton.textContent = "▶";
 }
 async function cargarDicc() {
   $("dicc").innerHTML = "";

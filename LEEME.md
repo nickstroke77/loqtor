@@ -54,6 +54,7 @@ Se guarda con la voz del Atajo.
 
 **Pronunciación:** `data/diccionario.json` (lista de `{de, a}`). Antes de generar, reemplaza cada
 palabra entera (sin importar mayúsculas) por cómo se tiene que decir. Vale también para el Atajo.
+Cada fila tiene ▶ para escuchar cómo queda antes de guardar (`/api/tts` con `sin_diccionario: true`).
 
 **Textos largos:** la web no usa `/api/tts` sino `/api/trabajos`: la Mac genera en segundo plano
 y deja cada frase en `tmp/trabajos/<id>/<n>.m4a` apenas sale; la web las reproduce en orden
