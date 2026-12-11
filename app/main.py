@@ -213,6 +213,10 @@ def preparar(texto: str, modo: str, voz: str, tono: str, rapido: bool) -> tuple[
         kw["ref_text"] = (d / "ref.txt").read_text().strip()
     else:
         raise HTTPException(400, "modo: diseno | preset | clon")
+    if modo != "diseno":
+        # Voces fijas: menos azar que el de fábrica (0,9 y top_k 50). Con tanto azar, en una lectura
+        # larga a veces se le escapa otra tonada (por ejemplo, aspirar la «r» o la «s»).
+        kw.update(temperature=0.65, top_p=0.85, top_k=30, repetition_penalty=1.05)
     return key, kw, desc
 
 
