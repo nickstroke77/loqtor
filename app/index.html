@@ -410,11 +410,11 @@ function nombreVoz() {
   return modo === "diseno" ? "Descripta" : modo === "clon" ? ($("clon").selectedOptions[0]?.text || "—") : $("preset").value;
 }
 function resumenVoz() {
-  $("rvNombre").textContent = nombreVoz();
+  $("rvNombre").textContent = nombreVoz() + ` (${{ max: "Máxima", "1": "Rápida" }[$("rapido").value] || "Normal"})`;
   $("rvInicial").textContent = (nombreVoz()[0] || "·").toUpperCase();
   const tipo = { diseno: "", preset: "· de fábrica", clon: "· guardada" }[modo];
   const n = tonosVoz().length;
-  $("rvTipo").textContent = tipo + (modo === "clon" && n ? ` · ${n + 1} tonos` : "") + ($("rapido").value ? ($("rapido").value === "max" ? " · calidad máxima" : " · rápida") : "");
+  $("rvTipo").textContent = tipo + (modo === "clon" && n ? ` · ${n + 1} tonos` : "");
 }
 function ajustarAuto() {
   const n = tonosVoz().length;
@@ -1077,6 +1077,7 @@ $("bMp3").onclick = async () => {
 listarExportes();
 
 $("cAudio").onchange = () => { const f = $("cAudio").files[0]; $("cAudioEt").textContent = f ? "📎 " + f.name : "Subir un audio…"; };
+$("rapido").addEventListener("change", resumenVoz);
 $("bNuevaVoz").onclick = () => {
   $("cNombre").value = ""; $("cAudio").value = ""; $("cAudioEt").textContent = "Subir un audio…"; grabado = null;
   $("cGrabacion").classList.add("oculto"); $("cGrabar").textContent = "● Grabar ahora"; $("nvAudio").classList.add("oculto");
