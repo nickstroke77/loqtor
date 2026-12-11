@@ -101,7 +101,7 @@ document.querySelectorAll("#modos button").forEach(b => b.onclick = () => setMod
 async function cargar(restaurar = false) {
   const o = await (await fetch("/api/opciones")).json();
   $("preset").innerHTML = o.presets.map(p => `<option>${p}</option>`).join("");
-  $("clon").innerHTML = o.clones.map(p => `<option>${p}</option>`).join("") || "<option value=''>(ninguna todavía)</option>";
+  $("clon").innerHTML = o.clones.map(c => `<option value="${c.id}">${c.nombre.replace(/[<>&"]/g, "")}</option>`).join("") || "<option value=''>(ninguna todavía)</option>";
   const d = o.default;
   setModo(d.modo);
   $("desc").value = d.modo === "diseno" ? d.voz : (o.voz_base || "");
@@ -113,7 +113,7 @@ async function cargar(restaurar = false) {
   // Vuelve a lo último que se usó en este dispositivo (sobrevive a recargas y reinicios).
   const u = restaurar && JSON.parse(localStorage.getItem("voz-ultima") || "null");
   if (u) {
-    if (u.modo === "clon" && !o.clones.includes(u.voz)) return;
+    if (u.modo === "clon" && !o.clones.some(c => c.id === u.voz)) return;
     setModo(u.modo);
     if (u.desc) $("desc").value = u.desc;
     if (u.modo === "preset") $("preset").value = u.voz;
@@ -145,7 +145,7 @@ $("generar").onclick = async () => {
     if (!r.ok) throw new Error((await r.json()).detail || r.status);
     const blob = await r.blob();
     const url = URL.createObjectURL(blob);
-    ultimo = { blob, texto, modo, voz: modo === "diseno" ? "descripta" : vozActual() };
+    ultimo = { blob, texto, modo, voz: modo === "diseno" ? "Descripta" : modo === "clon" ? $("clon").selectedOptions[0]?.text : vozActual() };
     $("player").src = url; $("player").classList.remove("oculto"); $("player").play();
     $("bajar").href = url; $("acciones").classList.remove("oculto");
     $("guardarVoz").classList.toggle("oculto", modo === "clon");
@@ -207,8 +207,8 @@ $("guardarVoz").onclick = async () => {
   const j = await r.json();
   if (!r.ok) { $("estado").textContent = "Error: " + j.detail; return; }
   await cargar(); setModo("clon"); $("clon").value = j.voz; $("tono").value = ""; recordar();
-  if (confirm(`Voz «${j.voz}» guardada. ¿Usarla como predeterminada (la del Atajo)?`)) $("guardarDef").click();
-  else $("estado").textContent = `Voz «${j.voz}» guardada en «Guardadas».`;
+  if (confirm(`Voz «${j.nombre}» guardada. ¿Usarla como predeterminada (la del Atajo)?`)) $("guardarDef").click();
+  else $("estado").textContent = `Voz «${j.nombre}» guardada en «Guardadas».`;
 };
 
 $("cSubir").onclick = async () => {
@@ -219,14 +219,15 @@ $("cSubir").onclick = async () => {
   $("estado").textContent = "Guardando voz…";
   const r = await fetch("/api/voces", { method: "POST", body: f });
   const j = await r.json();
-  $("estado").textContent = r.ok ? `Voz «${j.voz}» guardada` : "Error: " + j.detail;
+  $("estado").textContent = r.ok ? `Voz «${j.nombre}» guardada` : "Error: " + j.detail;
   await cargar(); if (r.ok) { setModo("clon"); $("clon").value = j.voz; }
 };
 $("cBorrar").onclick = async () => {
-  const v = $("clon").value; if (!v || !confirm(`¿Eliminar la voz «${v}»? No se puede deshacer.`)) return;
+  const v = $("clon").value, n = $("clon").selectedOptions[0]?.text;
+  if (!v || !confirm(`¿Eliminar la voz «${n}»? No se puede deshacer.`)) return;
   const r = await fetch("/api/voces/" + encodeURIComponent(v), { method: "DELETE" });
   await cargar(); setModo("clon"); recordar();
-  $("estado").textContent = r.ok ? `Voz «${v}» eliminada.` : "No se pudo eliminar.";
+  $("estado").textContent = r.ok ? `Voz «${n}» eliminada.` : "No se pudo eliminar.";
 };
 cargar(true);
 listarAudios();

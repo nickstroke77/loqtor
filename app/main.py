@@ -242,9 +242,19 @@ def atajo():
                         media_type="application/octet-stream")
 
 
+def nombre_voz(d: Path) -> str:
+    """Nombre como lo escribió la persona, con mayúscula inicial."""
+    f = d / "nombre.txt"
+    n = f.read_text().strip() if f.exists() else d.name.replace("-", " ")
+    return n[:1].upper() + n[1:]
+
+
 @app.get("/api/opciones")
 def opciones():
-    clones = sorted(p.name for p in VOCES.iterdir() if (p / "ref.wav").exists())
+    clones = sorted(
+        ({"id": p.name, "nombre": nombre_voz(p)} for p in VOCES.iterdir() if (p / "ref.wav").exists()),
+        key=lambda c: c["nombre"].lower(),
+    )
     return {"presets": PRESETS, "clones": clones, "default": cfg(), "voz_base": DEFAULT["voz"], "cargado": _model["key"]}
 
 
@@ -285,7 +295,9 @@ async def nueva_voz(nombre: str = Form(...), texto: str = Form(...), audio: Uplo
     finally:
         raw.unlink(missing_ok=True)
     (d / "ref.txt").write_text(texto.strip())
-    return {"ok": True, "voz": s}
+    n = nombre.strip()
+    (d / "nombre.txt").write_text(n[:1].upper() + n[1:])
+    return {"ok": True, "voz": s, "nombre": nombre_voz(d)}
 
 
 @app.get("/api/audios")
