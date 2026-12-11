@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>ar.npx.tts</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/npx/Services/tts/venv/bin/python</string>
+		<string>-m</string>
+		<string>uvicorn</string>
+		<string>main:app</string>
+		<string>--app-dir</string>
+		<string>app</string>
+		<string>--host</string>
+		<string>127.0.0.1</string>
+		<string>--port</string>
+		<string>18086</string>
+	</array>
+	<key>WorkingDirectory</key>
+	<string>/Users/npx/Services/tts</string>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+		<key>HF_HUB_OFFLINE</key>
+		<string>1</string>
+	</dict>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+	<key>ThrottleInterval</key>
+	<integer>30</integer>
+	<key>ProcessType</key>
+	<string>Interactive</string>
+	<key>StandardOutPath</key>
+	<string>/Users/npx/Services/tts/logs/tts.log</string>
+	<key>StandardErrorPath</key>
+	<string>/Users/npx/Services/tts/logs/tts.log</string>
+</dict>
+</plist>

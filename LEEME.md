@@ -50,6 +50,7 @@ muestra el audio en Vista rápida (reproducir, guardar, compartir).
 
 ## Operación
 
+- LaunchAgent: copia en `ar.npx.tts.plist` (la que vale es la de `~/Library/LaunchAgents/`).
 - Logs: `logs/tts.log`.
 - Reiniciar: `launchctl kickstart -k gui/$(id -u)/ar.npx.tts`.
 - Actualizar mlx-audio: `venv/bin/pip install -U mlx-audio` y reiniciar.
