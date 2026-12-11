@@ -270,7 +270,7 @@ def segmentos(texto: str, modo: str, voz: str, tono: str, rapido: bool, auto: bo
                 kw["instruct"] = f"{base} {t}".strip()
             a = np.concatenate([np.array(r.audio) for r in m.generate(**kw, split_pattern="")])
             _model["last"] = time.time()
-            yield np.concatenate([recortar(a, sr), np.zeros(int(sr * pausa), dtype=np.float32)]), sr
+            yield np.concatenate([igualar(recortar(a, sr), sr).astype(np.float32), np.zeros(int(sr * pausa), dtype=np.float32)]), sr
 
 
 def sintetizar(*args, **kw) -> tuple[np.ndarray, int]:
@@ -325,6 +325,24 @@ def recortar(a: np.ndarray, sr: int, umbral: float = 0.01) -> np.ndarray:
         return a
     m = int(sr * 0.04)
     return a[max(0, idx[0] - m): idx[-1] + m]
+
+
+def igualar(a: np.ndarray, sr: int, objetivo: float = 0.08) -> np.ndarray:
+    """Lleva cada frase al mismo volumen de voz, así no salta al cambiar de tono o de grabación.
+
+    Mide el volumen solo en los tramos con voz (ventanas de 50 ms), no en los silencios."""
+    v = int(sr * 0.05)
+    n = len(a) // v
+    if n < 2:
+        return a
+    rms = np.sqrt(np.mean(a[: n * v].reshape(n, v) ** 2, axis=1))
+    voz = rms[rms > max(0.01, rms.max() * 0.1)]
+    if not len(voz):
+        return a
+    g = float(np.clip(objetivo / np.sqrt(np.mean(voz ** 2)), 0.4, 4.0))
+    a = a * g
+    pico = float(np.abs(a).max())
+    return a * (0.97 / pico) if pico > 0.97 else a
 
 
 def codificar(audio: np.ndarray, sr: int, fmt: str, velocidad: float = 1.0) -> tuple[bytes, str]:
