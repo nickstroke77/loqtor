@@ -730,7 +730,7 @@ def exportar_voz(nombre: str):
         for e in tonos_de(d):
             z.write(d / "tonos" / e / "ref.wav", f"tonos/{e}/ref.wav")
             z.writestr(f"tonos/{e}/ref.txt", (d / "tonos" / e / "ref.txt").read_text())
-        z.writestr("LEEME.txt", "Voz guardada de https://tts.npx.ar. Se importa desde «Guardadas» → Importar.\n")
+        z.writestr("LEEME.txt", "Voz guardada de Loqtor (https://loqtor.npx.ar). Se importa desde «Guardadas» → Importar.\n")
     from urllib.parse import quote
     return Response(buf.getvalue(), media_type="application/zip",
                     headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(nombre_voz(d))}.voz"})

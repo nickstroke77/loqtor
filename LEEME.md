@@ -1,11 +1,11 @@
-# Loqtor (tts.npx.ar)
+# Loqtor (loqtor.npx.ar)
 
 Texto a voz con **Qwen3-TTS** (Alibaba, Apache 2.0) corriendo **nativo en la Mac mini** con
 [mlx-audio](https://github.com/Blaizzy/mlx-audio), para usar el chip M4. Solo por Tailscale.
 
 ```
 iPhone / navegador en la tailnet
-  → https://tts.npx.ar (Caddy, ver ~/Services/caddy/LEEME.md)
+  → https://loqtor.npx.ar (antes tts.npx.ar, que redirige acá) (Caddy, ver ~/Services/caddy/LEEME.md)
   → 127.0.0.1:18086 (uvicorn, LaunchAgent ar.npx.tts)
   → mlx-audio + modelo Qwen3-TTS
 ```
