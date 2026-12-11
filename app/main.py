@@ -37,6 +37,7 @@ DEFAULT = {
     "voz": "Voz masculina adulta, cálida y natural, acento rioplatense argentino, tono conversacional y expresivo.",
     "tono": "",
     "auto": True,
+    "semilla": 0,
 }
 
 app = FastAPI(title="Voz")
@@ -118,7 +119,7 @@ def a_wav24(src: Path, dst: Path):
     )
 
 
-def sintetizar(texto: str, modo: str, voz: str, tono: str, rapido: bool, auto: bool = False) -> tuple[np.ndarray, int]:
+def sintetizar(texto: str, modo: str, voz: str, tono: str, rapido: bool, auto: bool = False, semilla: int = 0) -> tuple[np.ndarray, int]:
     texto = texto.strip()
     if not texto:
         raise HTTPException(400, "Falta el texto")
@@ -144,6 +145,8 @@ def sintetizar(texto: str, modo: str, voz: str, tono: str, rapido: bool, auto: b
         kw["ref_text"] = (d / "ref.txt").read_text().strip()
     else:
         raise HTTPException(400, "modo: diseno | preset | clon")
+    import mlx.core as mx
+
     with _lock:
         lista = frases(texto)
         # El tono automático solo sirve donde el modelo acepta instrucciones (no en las Guardadas).
@@ -154,13 +157,16 @@ def sintetizar(texto: str, modo: str, voz: str, tono: str, rapido: bool, auto: b
             if general:
                 kw["instruct"] = f"{desc} {general} {tono}".strip()
             # Un solo pase: si se corta en frases, la voz inventada cambia entre una y otra.
+            mx.random.seed(semilla)
             partes = [np.array(r.audio) for r in m.generate(**kw, split_pattern="")]
             audio = recortar(np.concatenate(partes), sr)
         else:
             # Voz fija: frase por frase, con pausas medidas según la puntuación.
             trozos = []
             base = kw.get("instruct", "")
-            for (frase, pausa), t in zip(lista, tonos):
+            for i, ((frase, pausa), t) in enumerate(zip(lista, tonos)):
+                # Semilla fija: el mismo texto sale siempre igual. Otra semilla, otra lectura.
+                mx.random.seed(semilla * 1000 + i)
                 kw["text"] = frase
                 if t:
                     kw["instruct"] = f"{base} {t}".strip()
@@ -249,7 +255,7 @@ async def tts(payload: dict):
     tono = payload.get("tono") or d.get("tono", "")
     audio, sr = await asyncio.to_thread(
         sintetizar, payload.get("texto", ""), modo, voz or "", tono, bool(payload.get("rapido")),
-        bool(payload.get("auto", d.get("auto", True))),
+        bool(payload.get("auto", d.get("auto", True))), int(payload.get("semilla") if payload.get("semilla") is not None else d.get("semilla", 0)),
     )
     data, mime = await asyncio.to_thread(codificar, audio, sr, payload.get("formato", "m4a"))
     ext = "wav" if mime == "audio/wav" else "m4a"
