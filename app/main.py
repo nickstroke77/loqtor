@@ -59,7 +59,7 @@ DEFAULT = {
     "rapido": False,
 }
 
-app = FastAPI(title="Voz")
+app = FastAPI(title="Loqtor")
 _lock = threading.Lock()
 _model = {"key": None, "obj": None, "last": 0.0}
 LLM = "mlx-community/Qwen3-4B-Instruct-2507-4bit"

@@ -1,0 +1,26 @@
+LOQTOR: texto a voz en tu Mac
+=============================
+
+Necesita una Mac con chip de Apple (M1 o posterior), unos 10 GB libres e internet la primera vez.
+
+INSTALAR
+1. Doble clic en «instalar.command».
+   Si la Mac dice que no lo puede abrir porque es de un desarrollador no identificado:
+   Ajustes del Sistema → Privacidad y seguridad → abajo de todo, «Abrir igualmente».
+2. Se abre una ventana negra (la Terminal). Si pide la contraseña, es la que usás para entrar a la Mac
+   (mientras la escribís no se ve nada: es normal).
+3. Esperá a que diga «Listo». La primera vez tarda (baja unos 10 GB).
+
+USAR
+Abrí «Loqtor» desde Aplicaciones o con Spotlight (Cmd + espacio, «Loqtor»). Se abre en el navegador.
+Arranca solo cada vez que prendés la Mac. Para tenerlo en el Dock: en Safari, Archivo → «Agregar al Dock».
+
+VOCES
+Una voz que te pasen como archivo .voz se carga en Voces → Guardadas → Importar.
+
+ACTUALIZAR
+Con una versión nueva de esta carpeta, volvé a hacer doble clic en «instalar.command».
+No se pierden las voces, la Biblioteca ni Mis audios.
+
+QUITAR
+Doble clic en «desinstalar.command».
