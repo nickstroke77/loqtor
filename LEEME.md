@@ -103,8 +103,8 @@ generada se lleva al mismo volumen (`igualar`), así no salta al cambiar de tono
 estaban se emparejaron el 2026-12-11; la original quedó al lado como `ref.orig.wav`.
 
 **Expresión:** en «Leer», al lado de la calidad: cuánto azar usa el modelo al generar (`EXPRESION` en
-`main.py`). Estable (0,5), Normal (0,65, la predeterminada) o Expresiva (0,9, la de fábrica). Con Expresiva suena
-más viva, pero en lecturas largas a veces se le escapa otra tonada.
+`main.py`). Cinco niveles: Muy estable (0,4), Estable (0,5), Normal (0,65, la predeterminada), Expresiva (0,8) y
+Muy expresiva (0,95, como la de fábrica). Cuanto más expresiva, suena más viva, pero en lecturas largas a veces se le escapa otra tonada.
 
 **Calidad:** se elige en «Leer», al lado de la velocidad, y vale para los tres tipos de voz: Máxima (1.7B original, bf16: la mejor, pero
 genera más lento de lo que se habla y puede pausar entre frases), Normal (1.7B de 8 bits, fluida) o

@@ -261,7 +261,7 @@ dialog#dlgVoz::backdrop { background: #0006; backdrop-filter: blur(3px); -webkit
       <div><label for="rapido">Calidad</label>
         <select id="rapido"><option value="max">Máxima</option><option value="">Normal</option><option value="1">Rápida</option></select></div>
       <div><label for="expresion">Expresión</label>
-        <select id="expresion"><option value="estable">Estable</option><option value="normal" selected>Normal</option><option value="expresiva">Expresiva</option></select></div>
+        <select id="expresion"><option value="muy-estable">Muy estable</option><option value="estable">Estable</option><option value="normal" selected>Normal</option><option value="expresiva">Expresiva</option><option value="muy-expresiva">Muy expresiva</option></select></div>
     </div>
     <p class="ayuda" id="calidadAyuda" style="margin:6px 0 0"></p>
     <div id="p-tono"><label for="tono">Tono (opcional)</label><input id="tono" placeholder="Ej.: como contando un chisme"></div>
@@ -1118,7 +1118,12 @@ listarExportes();
 
 $("cAudio").onchange = () => { const f = $("cAudio").files[0]; $("cAudioEt").textContent = f ? "📎 " + f.name : "Subir un audio…"; };
 const AYUDA_CALIDAD = { max: "Calidad máxima: la mejor; puede hacer pausas entre frases.", "": "Calidad normal: muy buena y fluida.", "1": "Calidad rápida: algo menos de calidad, genera más rápido." };
-const AYUDA_EXPRESION = { estable: "Expresión estable: más pareja, siempre con la misma tonada.", normal: "Expresión normal: natural y sin sorpresas.", expresiva: "Expresión expresiva: más viva, pero en lecturas largas a veces cambia la tonada." };
+const AYUDA_EXPRESION = {
+  "muy-estable": "Expresión muy estable: la más pareja, algo monótona.",
+  estable: "Expresión estable: pareja, siempre con la misma tonada.",
+  normal: "Expresión normal: natural y sin sorpresas.",
+  expresiva: "Expresión expresiva: más viva; rara vez cambia la tonada.",
+  "muy-expresiva": "Expresión muy expresiva: la más viva, pero en lecturas largas a veces cambia la tonada." };
 const ayudaCalidad = () => $("calidadAyuda").textContent = `${AYUDA_CALIDAD[$("rapido").value]} ${AYUDA_EXPRESION[$("expresion").value]}`;
 $("rapido").addEventListener("change", () => { resumenVoz(); ayudaCalidad(); });
 $("expresion").addEventListener("change", () => { ayudaCalidad(); recordar(); });

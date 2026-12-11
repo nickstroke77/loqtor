@@ -216,12 +216,14 @@ def preparar(texto: str, modo: str, voz: str, tono: str, rapido: bool) -> tuple[
     return key, kw, desc
 
 
-# «Expresión»: cuánto azar usa el modelo al generar. El de fábrica (0,9) es «Expresiva»: suena más viva,
+# «Expresión»: cuánto azar usa el modelo al generar (el de fábrica es 0,9). Cuanto más, suena más viva,
 # pero en una lectura larga a veces se le escapa otra tonada (aspirar la «r» o la «s»).
 EXPRESION = {
+    "muy-estable": dict(temperature=0.4, top_p=0.75, top_k=15),
     "estable": dict(temperature=0.5, top_p=0.8, top_k=20),
     "normal": dict(temperature=0.65, top_p=0.85, top_k=30),
-    "expresiva": dict(temperature=0.9, top_p=1.0, top_k=50),
+    "expresiva": dict(temperature=0.8, top_p=0.95, top_k=40),
+    "muy-expresiva": dict(temperature=0.95, top_p=1.0, top_k=50),
 }
 
 ultimo_tono: list[str] = []  # tonos elegidos en la última lectura con una voz guardada
