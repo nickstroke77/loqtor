@@ -152,6 +152,8 @@ dialog#dlgVoz::backdrop { background: #0006; backdrop-filter: blur(3px); -webkit
 .pasos li { flex: 1; counter-increment: p; font-size: 13px; font-weight: 600; color: var(--suave); padding-top: 8px; border-top: 3px solid var(--linea); }
 .pasos li::before { content: counter(p) ". "; }
 .pasos li.on, .pasos li.hecho { color: var(--acc); border-color: var(--acc); }
+.quitar-x { flex: 0 0 auto; align-self: flex-start; width: 32px; height: 32px; padding: 0; border-radius: 50%; background: transparent; color: var(--suave); font-size: 15px; box-shadow: none; }
+.quitar-x:hover { background: var(--acc-suave); color: var(--texto); }
 .vacio { grid-column: 1 / -1; text-align: center; color: var(--suave); padding: 48px 20px; border: 1.5px dashed var(--linea); border-radius: 16px; }
 
 /* Celular: menú abajo */
@@ -249,8 +251,11 @@ dialog#dlgVoz::backdrop { background: #0006; backdrop-filter: blur(3px); -webkit
           <option value="0.8">0,8×</option><option value="0.9">0,9×</option><option value="1" selected>Normal</option>
           <option value="1.1">1,1×</option><option value="1.2">1,2×</option><option value="1.3">1,3×</option>
         </select></div>
-      <div id="p-tono"><label for="tono">Tono (opcional)</label><input id="tono" placeholder="Ej.: como contando un chisme"></div>
+      <div><label for="rapido">Calidad</label>
+        <select id="rapido"><option value="max">Máxima</option><option value="">Normal</option><option value="1">Rápida</option></select></div>
     </div>
+    <p class="ayuda" id="calidadAyuda" style="margin:6px 0 0"></p>
+    <div id="p-tono"><label for="tono">Tono (opcional)</label><input id="tono" placeholder="Ej.: como contando un chisme"></div>
     <label class="chk"><input type="checkbox" id="auto"> <span id="autoTexto">Tono automático</span></label>
 
     <button id="generar"><svg class="ico" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>Leer en voz alta</button>
@@ -310,10 +315,6 @@ dialog#dlgVoz::backdrop { background: #0006; backdrop-filter: blur(3px); -webkit
       <input id="cArchivoVoz" type="file" accept=".voz,.zip,application/zip" class="oculto">
       <p class="ayuda">«Exportar» baja la voz (con sus tonos) en un archivo .voz para guardarla donde quieras. Con «Importar» la volvés a tener.</p>
     </div>
-    <div id="p-modelo">
-      <label for="rapido">Calidad</label>
-      <select id="rapido"><option value="max">Máxima: la mejor, puede pausar entre frases</option><option value="">Normal: muy buena y fluida</option><option value="1">Rápida: algo menos de calidad</option></select>
-    </div>
   </div>
 
   <div class="tarjeta" id="tTonos">
@@ -342,11 +343,8 @@ dialog#dlgVoz::backdrop { background: #0006; backdrop-filter: blur(3px); -webkit
 </section>
 
 <section id="pg-audios" class="oculto">
-  <h2 class="titulo-pagina">Mis audios</h2><p class="bajada">Lo que guardaste, para escucharlo sin generarlo de nuevo.</p>
-  <h2 style="margin-top:4px">Lecturas enteras en MP3</h2>
-  <div id="exportes" style="margin-bottom:28px"></div>
-  <h2>Audios guardados</h2>
-  <div id="audios" style="font-size:14px"></div>
+  <h2 class="titulo-pagina">Mis audios</h2><p class="bajada">Las lecturas en MP3, para escucharlas o bajarlas sin generarlas de nuevo.</p>
+  <div id="exportes"></div>
 </section>
 
 </main>
@@ -409,7 +407,7 @@ const avisar = t => $("estado").textContent = t;
 function pestana(p) {
   document.querySelectorAll("#pestanas button").forEach(b => b.classList.toggle("on", b.dataset.p === p));
   for (const k of ["leer", "voces", "biblio", "audios"]) $("pg-" + k).classList.toggle("oculto", k !== p);
-  if (p === "audios") { listarAudios(); listarExportes(); }
+  if (p === "audios") listarExportes();
   if (p === "biblio") listarLibros();
   scrollTo({ top: 0 });
 }
@@ -615,12 +613,12 @@ async function listarLibros() {
     const fin = b.pos >= b.total, pct = b.total ? Math.round(100 * b.pos / b.total) : 0;
     const tipo = { pdf: "PDF", link: "Página web", texto: "Texto" }[b.origen] || "";
     d.innerHTML = `<div class="libro-cab"><div class="libro-tapa ${b.origen}">${{ pdf: "PDF", link: "WEB", texto: "TXT" }[b.origen] || ""}</div>
-      <div style="min-width:0"><div class="libro-tit">${esc(b.titulo)}</div>
-      <div class="ayuda" style="margin-top:4px">${tipo} · ${fin ? "Terminado" : b.pos ? `Frase ${b.pos + 1} de ${b.total} · ${pct} %` : `Sin empezar · ${b.total} frases`}</div></div></div>
+      <div style="min-width:0;flex:1"><div class="libro-tit">${esc(b.titulo)}</div>
+      <div class="ayuda" style="margin-top:4px">${tipo} · ${fin ? "Terminado" : b.pos ? `Frase ${b.pos + 1} de ${b.total} · ${pct}&nbsp;%` : `Sin empezar · ${b.total} frases`}</div></div>
+      <button class="b-quitar quitar-x" title="Quitar de la Biblioteca" aria-label="Quitar de la Biblioteca">✕</button></div>
       <div class="barrita"><i style="width:${fin ? 100 : pct}%"></i></div>
       <div class="fila"><button class="chico b-seguir">${fin ? "Leer de nuevo" : b.pos ? "▶ Seguir leyendo" : "▶ Empezar"}</button>
-        ${b.pos && !fin ? '<button class="sec chico b-cero">Desde el principio</button>' : ""}
-        <button class="sec chico b-quitar">Quitar</button></div>`;
+        ${b.pos && !fin ? '<button class="sec chico b-cero">Desde el principio</button>' : ""}</div>`;
     d.querySelector(".b-seguir").onclick = () => abrirLibro(b.id, fin);
     d.querySelector(".b-cero")?.addEventListener("click", () => abrirLibro(b.id, true));
     d.querySelector(".b-quitar").onclick = async () => {
@@ -883,7 +881,7 @@ function mostrarVersiones() {
       gv.textContent = "Guardar como voz"; gv.onclick = () => guardarVoz(v);
       fila.append(gv);
     }
-    const b = document.createElement("a"); b.href = v.url; b.download = `${(libro?.titulo || v.texto.slice(0, 40)).replace(/[\\/:*?"<>|]/g, "").trim() || "Loqtor"}${versiones.length > 1 ? " " + v.n : ""}.m4a`; b.textContent = "Descargar"; b.className = "boton sec chico";
+    const b = document.createElement("a"); b.href = v.url; b.download = `${(libro?.titulo || v.texto.slice(0, 40)).replace(/[\\/:*?"<>|]/g, "").trim() || "Loqtor"}${versiones.length > 1 ? " " + v.n : ""}.m4a`; b.textContent = "Descargar"; b.className = "boton sec chico"; b.title = "Baja este audio (m4a)";
     fila.append(b);
     if (versiones.length > 1) {
       const q = document.createElement("button"); q.className = "sec chico"; q.textContent = "Quitar";
@@ -894,7 +892,7 @@ function mostrarVersiones() {
     c.append(d);
   }
   const lleno = versiones.length >= MAX_VERSIONES;
-  $("otra").classList.toggle("oculto", !versiones.length);
+  $("otra").classList.toggle("oculto", !versiones.length || modo !== "diseno");
   $("otra").disabled = lleno;
   $("otra").textContent = lleno ? `Máximo ${MAX_VERSIONES} versiones: quitá alguna para probar otra`
     : `+ Probar otra versión (${versiones.length} de ${MAX_VERSIONES})`;
@@ -907,32 +905,11 @@ $("generar").onclick = () => {
 };
 $("otra").onclick = () => leer(true);
 
-// ---------- Mis audios ----------
-async function listarAudios() {
-  const l = await (await fetch("/api/audios")).json();
-  $("audios").innerHTML = l.length ? "" : "<div class='vacio'>Todavía no guardaste ninguno.<br>Leé un texto y tocá «Guardar en Mis audios».</div>";
-  for (const a of l) {
-    const d = document.createElement("div"); d.className = "tarjeta"; d.style.marginTop = "0"; d.style.marginBottom = "10px";
-    const t = document.createElement("div");
-    t.textContent = a.texto.length > 160 ? a.texto.slice(0, 160) + "…" : a.texto;
-    const meta = document.createElement("div"); meta.className = "ayuda"; meta.style.margin = "4px 0";
-    meta.textContent = `${a.fecha} · ${a.voz}`;
-    const au = document.createElement("audio");
-    au.controls = true; au.preload = "none"; au.src = "/api/audios/" + a.id; au.style.marginTop = "4px";
-    const fila = document.createElement("div"); fila.className = "fila"; fila.style.marginTop = "6px";
-    const bajar = document.createElement("a"); bajar.href = au.src; bajar.download = "voz.m4a"; bajar.textContent = "Descargar"; bajar.className = "boton sec chico";
-    const borrar = document.createElement("button"); borrar.className = "sec chico"; borrar.textContent = "Eliminar";
-    borrar.onclick = async () => { if (!confirm("¿Eliminar este audio?")) return; await fetch("/api/audios/" + a.id, { method: "DELETE" }); listarAudios(); };
-    fila.append(bajar, borrar);
-    d.append(t, meta, au, fila);
-    $("audios").append(d);
-  }
-}
 async function guardarAudio(v) {
   const f = new FormData();
-  f.append("texto", v.texto); f.append("voz", v.voz); f.append("audio", v.blob, "voz.m4a");
-  const r = await fetch("/api/audios", { method: "POST", body: f });
-  avisar(r.ok ? "Audio guardado en «Mis audios»." : "No se pudo guardar.");
+  f.append("titulo", libro?.titulo || v.texto.split(/\s+/).slice(0, 8).join(" ")); f.append("voz", v.voz); f.append("audio", v.blob, "voz.m4a");
+  const r = await fetch("/api/exportes/audio", { method: "POST", body: f });
+  avisar(r.ok ? "Guardado en «Mis audios» como MP3." : "No se pudo guardar.");
   if (r.ok) { v.guardado = true; mostrarVersiones(); }
 }
 async function guardarVoz(v) {
@@ -1071,15 +1048,17 @@ function duracion(s) {
 }
 function tarjetaExp(e) {
   const d = document.createElement("div"); d.className = "tarjeta exp";
-  const est = e.estado === "listo" ? `Listo · ${e.mb} MB`
+  const est = e.estado === "listo" ? `Listo · ${e.mb >= 0.1 ? String(e.mb).replace(".", ",") + " MB" : "menos de 0,1 MB"}`
     : e.estado === "error" ? "No se pudo terminar: " + esc(e.error || "")
-    : e.hechas ? `Frase ${e.hechas} de ${e.total} · ${e.porcentaje} %` + (e.faltan_seg != null ? ` · faltan ${duracion(e.faltan_seg)}` : "")
+    : e.hechas ? `Frase ${e.hechas} de ${e.total} · ${e.porcentaje}&nbsp;%` + (e.faltan_seg != null ? ` · faltan ${duracion(e.faltan_seg)}` : "")
     : `Empezando… · ${e.total} frases`;
-  d.innerHTML = `<div class="libro-cab"><div class="libro-tapa">MP3</div><div style="min-width:0">
-      <div class="libro-tit">${esc(e.titulo)}</div><div class="ayuda" style="margin-top:4px">${est}</div></div></div>
+  d.innerHTML = `<div class="libro-cab"><div class="libro-tapa">MP3</div><div style="min-width:0;flex:1">
+      <div class="libro-tit">${esc(e.titulo)}</div><div class="ayuda" style="margin-top:4px">${est}</div></div>
+      ${e.estado === "generando" ? "" : '<button class="b-quitar quitar-x" title="Quitar" aria-label="Quitar">✕</button>'}</div>
+    ${e.estado === "listo" ? `<audio controls preload="none" src="/api/exportes/${e.id}/mp3" style="margin-top:10px"></audio>` : ""}
     ${e.estado === "generando" ? `<div class="barrita"><i style="width:${Math.max(e.porcentaje, 1)}%"></i></div>` : ""}
-    <div class="fila" style="margin-top:6px">${e.estado === "listo" ? `<a class="boton chico" href="/api/exportes/${e.id}/mp3">Descargar MP3</a>` : ""}
-      <button class="sec chico b-quitar">${e.estado === "generando" ? "Cancelar" : "Quitar"}</button></div>`;
+    <div class="fila" style="margin-top:6px">${e.estado === "listo" ? `<a class="boton sec chico" href="/api/exportes/${e.id}/mp3">Descargar MP3</a>` : ""}
+      ${e.estado === "generando" ? '<button class="sec chico b-quitar">Cancelar</button>' : ""}</div>`;
   d.querySelector(".b-quitar").onclick = async () => {
     if (!confirm(e.estado === "generando" ? `¿Cancelar el MP3 de «${e.titulo}»?` : `¿Quitar el MP3 de «${e.titulo}»?`)) return;
     await fetch("/api/exportes/" + e.id, { method: "DELETE" });
@@ -1093,7 +1072,7 @@ async function listarExportes() {
   for (const e of l) if (antes[e.id] === "generando" && e.estado === "listo") avisar(`Listo el MP3 de «${e.titulo}».`);
   antes = Object.fromEntries(l.map(e => [e.id, e.estado]));
   $("exportes").replaceChildren(...l.map(tarjetaExp));
-  if (!l.length) $("exportes").innerHTML = "<div class='vacio'>Para bajar un texto o un libro entero, cargalo en «Leer» y tocá «Descargar todo en MP3».</div>";
+  if (!l.length) $("exportes").innerHTML = "<div class='vacio'>Todavía no hay nada.<br>Para tener una lectura en MP3, cargala en «Leer» y tocá «Descargar todo en MP3». Un texto corto ya leído también se puede guardar con «Guardar en Mis audios».</div>";
   $("exportesLeer").replaceChildren(...l.filter(e => mios.has(e.id)).map(tarjetaExp));
   clearTimeout(relojExp);
   if (l.some(e => e.estado === "generando")) relojExp = setTimeout(listarExportes, 4000);
@@ -1114,13 +1093,15 @@ $("bMp3").onclick = async () => {
 listarExportes();
 
 $("cAudio").onchange = () => { const f = $("cAudio").files[0]; $("cAudioEt").textContent = f ? "📎 " + f.name : "Subir un audio…"; };
-$("rapido").addEventListener("change", resumenVoz);
+const AYUDA_CALIDAD = { max: "Máxima: la mejor; puede hacer pausas entre frases.", "": "Normal: muy buena y fluida.", "1": "Rápida: algo menos de calidad, genera más rápido." };
+const ayudaCalidad = () => $("calidadAyuda").textContent = AYUDA_CALIDAD[$("rapido").value];
+$("rapido").addEventListener("change", () => { resumenVoz(); ayudaCalidad(); });
 $("bNuevaVoz").onclick = () => {
   $("cNombre").value = ""; $("cAudio").value = ""; $("cAudioEt").textContent = "Subir un audio…"; grabado = null;
   $("cGrabacion").classList.add("oculto"); $("cGrabar").textContent = "● Grabar ahora"; $("nvAudio").classList.add("oculto");
   $("nvOir").textContent = "▶ Escuchar"; nvPaso(1); $("dlgVoz").showModal();
 };
-cargar(true);
+cargar(true).then(() => { ayudaCalidad(); $("bGuardarLibro").disabled = !$("texto").value.trim(); });
 cargarDicc();
 document.addEventListener("change", e => { if (!e.target.closest("details, dialog") && e.target.type !== "file") recordar(); });
 </script>

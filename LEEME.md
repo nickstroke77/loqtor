@@ -79,7 +79,7 @@ así se sigue desde cualquier dispositivo. Si se edita el texto cargado, deja de
 
 **Descargar todo en MP3:** en Leer, «Descargar todo en MP3» le pide a la Mac el texto entero (un
 libro, por ejemplo) en un MP3. Lo hace en segundo plano (se puede cerrar la página) y la web muestra la
-barra de avance y el tiempo que falta; queda en «Mis audios» → «Lecturas enteras en MP3». Va de a
+barra de avance y el tiempo que falta; queda en «Mis audios». Va de a
 tandas de 8 frases, cada una en su MP3 en `data/exportes/<id>/`, y al final las une sin volver a
 codificar (64 kbps, mono). Entre tandas suelta el modelo, así se puede seguir usando el lector, aunque
 más lento. Si la Mac se reinicia, sigue desde la última tanda. Hace las descargas de a una.
@@ -97,7 +97,7 @@ inicio" se abre a pantalla completa como una app.
 `ref.wav`, `ref.txt` y `nombre.txt`); "Importar" la vuelve a cargar (si el nombre ya existe, le
 agrega "(2)"). Con el mismo .voz la voz suena idéntica.
 
-**Calidad:** en los tres tipos de voz (también "Descripta") se elige Máxima (1.7B original, bf16: la mejor, pero
+**Calidad:** se elige en «Leer», al lado de la velocidad, y vale para los tres tipos de voz: Máxima (1.7B original, bf16: la mejor, pero
 genera más lento de lo que se habla y puede pausar entre frases), Normal (1.7B de 8 bits, fluida) o
 Rápida (1.7B de 4 bits). En la API es `rapido`: `"max"`, `false` o `true`. La elección se recuerda en
 cada dispositivo. Los modelos 0.6B
@@ -118,20 +118,21 @@ qué tono usó cada frase (`GET /api/ultimos-tonos`). Los tonos entran en el `.v
 - `data/config.json`: voz inicial, la que aparece la primera vez en un dispositivo (después cada
   dispositivo recuerda la última que usó). Se edita a mano.
 - `data/voces/<nombre>/ref.wav` + `ref.txt`: voces guardadas (clonadas).
-- `data/audios/<id>.m4a` + `.json`: "Mis audios", los que se guardaron con "Guardar audio" para
-  volver a escucharlos sin generarlos de nuevo.
+- "Mis audios" es una sola lista de MP3, en `data/exportes/<id>/` (`completo.mp3` + `meta.json`): las lecturas
+  enteras de «Descargar todo en MP3» y los textos cortos ya leídos que se guardan con «Guardar en Mis audios».
+- Un mismo texto no se repite en la Biblioteca: si se trae de nuevo, se usa el que ya está (con su posición).
 
 ## API
 
 - `POST /api/tts` JSON `{texto, modo?: diseno|preset|clon, voz?, tono?, rapido?, formato?: m4a|wav}`
   → audio m4a. Sin `modo` usa la predeterminada.
 - `GET /api/opciones`, `POST /api/voces` (multipart: nombre, texto, audio),
-  `DELETE /api/voces/{nombre}`, `GET|POST /api/audios`, `GET|DELETE /api/audios/{id}`.
+  `DELETE /api/voces/{nombre}`.
 - `POST /api/trabajos` (mismo JSON que `/api/tts`, o `frases: [{t, p}]` + `desde` en vez de `texto`) → `{id}`;
   `GET /api/trabajos/{id}` → `{partes, listo, error, tonos}`; `GET /api/trabajos/{id}/{n|final}` → audio;
   `DELETE /api/trabajos/{id}` la cancela.
 - `GET|POST /api/libros` (`{titulo, origen, texto, id?}`), `GET|DELETE /api/libros/{id}`, `PUT /api/libros/{id}/pos` `{pos}`.
-- `GET|POST /api/exportes` (`{texto, titulo?, voz…}`), `GET /api/exportes/{id}/mp3`, `DELETE /api/exportes/{id}` (cancela o borra).
+- `GET|POST /api/exportes` (`{texto, titulo?, voz…}`), `POST /api/exportes/audio` (multipart: audio, titulo, voz: guarda un audio ya hecho como MP3), `GET /api/exportes/{id}/mp3`, `DELETE /api/exportes/{id}` (cancela o borra).
 - `POST /api/dividir` `{texto}` → `[{t, p}]`; `POST /api/extraer` (multipart: `archivo` PDF o `url`) → `{titulo, texto}`;
   `POST /api/unir` `{partes: [[id, n], …]}` → audio entero.
 - `POST /api/voces/{nombre}/tonos` (multipart: emocion, texto, audio), `GET|DELETE /api/voces/{nombre}/tonos/{emocion}`,

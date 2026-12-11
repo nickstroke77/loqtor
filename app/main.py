@@ -23,8 +23,6 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 BASE = Path(__file__).resolve().parent.parent
 VOCES = BASE / "data" / "voces"
 VOCES.mkdir(parents=True, exist_ok=True)
-AUDIOS = BASE / "data" / "audios"
-AUDIOS.mkdir(parents=True, exist_ok=True)
 CONFIG = BASE / "data" / "config.json"
 DICCIONARIO = BASE / "data" / "diccionario.json"
 LIBROS = BASE / "data" / "libros"  # Biblioteca: textos guardados con la frase donde quedó la lectura
@@ -785,45 +783,6 @@ async def importar_voz(archivo: UploadFile = File(...)):
     return {"ok": True, "voz": s, "nombre": nombre_voz(d), "tonos": tonos_de(d)}
 
 
-@app.get("/api/audios")
-def listar_audios():
-    out = []
-    for j in sorted(AUDIOS.glob("*.json"), reverse=True):
-        out.append({"id": j.stem, **json.loads(j.read_text())})
-    return out
-
-
-@app.post("/api/audios")
-async def guardar_audio(texto: str = Form(...), voz: str = Form(""), audio: UploadFile = File(...)):
-    aid = time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
-    (AUDIOS / f"{aid}.m4a").write_bytes(await audio.read())
-    (AUDIOS / f"{aid}.json").write_text(json.dumps(
-        {"texto": texto, "voz": voz, "fecha": time.strftime("%Y-%m-%d %H:%M")}, ensure_ascii=False))
-    return {"ok": True, "id": aid}
-
-
-def _audio(aid: str) -> Path:
-    if not re.fullmatch(r"[0-9a-f-]+", aid):
-        raise HTTPException(404)
-    return AUDIOS / f"{aid}.m4a"
-
-
-@app.get("/api/audios/{aid}")
-def bajar_audio(aid: str):
-    f = _audio(aid)
-    if not f.exists():
-        raise HTTPException(404)
-    return FileResponse(f, media_type="audio/mp4", filename=f"{aid}.m4a")
-
-
-@app.delete("/api/audios/{aid}")
-def borrar_audio(aid: str):
-    f = _audio(aid)
-    f.unlink(missing_ok=True)
-    f.with_suffix(".json").unlink(missing_ok=True)
-    return {"ok": True}
-
-
 @app.delete("/api/voces/{nombre}")
 def borrar_voz(nombre: str):
     d = VOCES / slug(nombre)
@@ -967,6 +926,26 @@ def nuevo_exporte(payload: dict):
     _guardar_meta(d, {"titulo": titulo[:120], "estado": "generando", "hechas": 0, "total": len(frases(texto)),
                       "creado": time.strftime("%Y-%m-%d %H:%M:%S"), "voz": str(payload.get("voz") or payload.get("modo") or "")})
     _hay_exporte.set()
+    return _resumen_exp(d)
+
+
+@app.post("/api/exportes/audio")
+async def guardar_como_mp3(titulo: str = Form(""), voz: str = Form(""), audio: UploadFile = File(...)):
+    """Un audio que la web ya tiene entero (texto corto) queda en la misma lista, como MP3."""
+    eid = uuid.uuid4().hex
+    d = EXPORTES / eid
+    d.mkdir()
+    (d / "origen").write_bytes(await audio.read())
+    try:
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(d / "origen"), "-ac", "1", "-ar", "24000",
+                        "-c:a", "libmp3lame", "-b:a", "64k", str(d / "completo.mp3")], check=True)
+    except subprocess.CalledProcessError:
+        shutil.rmtree(d, ignore_errors=True)
+        raise HTTPException(400, "No pude convertir el audio")
+    (d / "origen").unlink()
+    ahora = time.strftime("%Y-%m-%d %H:%M:%S")
+    _guardar_meta(d, {"titulo": (titulo.strip() or "Audio")[:120], "estado": "listo", "hechas": 1, "total": 1,
+                      "creado": ahora, "terminado": ahora[:16], "voz": voz})
     return _resumen_exp(d)
 
 
