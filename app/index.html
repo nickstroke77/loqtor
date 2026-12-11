@@ -92,7 +92,7 @@ function setModo(m) {
 }
 document.querySelectorAll("#modos button").forEach(b => b.onclick = () => setModo(b.dataset.m));
 
-async function cargar() {
+async function cargar(restaurar = false) {
   const o = await (await fetch("/api/opciones")).json();
   $("preset").innerHTML = o.presets.map(p => `<option>${p}</option>`).join("");
   $("clon").innerHTML = o.clones.map(p => `<option>${p}</option>`).join("") || "<option value=''>(ninguna todavía)</option>";
@@ -103,6 +103,21 @@ async function cargar() {
   if (d.modo === "clon") $("clon").value = d.voz;
   $("tono").value = d.tono || "";
   $("auto").checked = d.auto !== false;
+  // Vuelve a lo último que se usó en este dispositivo (sobrevive a recargas y reinicios).
+  const u = restaurar && JSON.parse(localStorage.getItem("voz-ultima") || "null");
+  if (u) {
+    if (u.modo === "clon" && !o.clones.includes(u.voz)) return;
+    setModo(u.modo);
+    if (u.desc) $("desc").value = u.desc;
+    if (u.modo === "preset") $("preset").value = u.voz;
+    if (u.modo === "clon") $("clon").value = u.voz;
+    $("tono").value = u.tono || "";
+    $("auto").checked = u.auto !== false;
+  }
+}
+
+function recordar() {
+  localStorage.setItem("voz-ultima", JSON.stringify({ modo, voz: vozActual(), desc: $("desc").value, tono: $("tono").value, auto: $("auto").checked }));
 }
 
 function vozActual() {
@@ -110,6 +125,7 @@ function vozActual() {
 }
 
 $("generar").onclick = async () => {
+  recordar();
   const texto = $("texto").value.trim();
   if (!texto) return;
   $("generar").disabled = true;
@@ -147,7 +163,7 @@ $("guardarVoz").onclick = async () => {
   const r = await fetch("/api/voces", { method: "POST", body: f });
   const j = await r.json();
   if (!r.ok) { $("estado").textContent = "Error: " + j.detail; return; }
-  await cargar(); setModo("clon"); $("clon").value = j.voz; $("tono").value = "";
+  await cargar(); setModo("clon"); $("clon").value = j.voz; $("tono").value = ""; recordar();
   if (confirm(`Voz «${j.voz}» guardada. ¿Usarla como predeterminada (la del Atajo)?`)) $("guardarDef").click();
   else $("estado").textContent = `Voz «${j.voz}» guardada en «Guardadas».`;
 };
@@ -167,7 +183,9 @@ $("cBorrar").onclick = async () => {
   const v = $("clon").value; if (!v || !confirm(`¿Borrar la voz «${v}»?`)) return;
   await fetch("/api/voces/" + encodeURIComponent(v), { method: "DELETE" }); cargar();
 };
-cargar();
+cargar(true);
+document.addEventListener("change", e => { if (!e.target.closest("details")) recordar(); });
+document.querySelectorAll("#modos button").forEach(b => b.addEventListener("click", recordar));
 </script>
 </body>
 </html>
