@@ -36,11 +36,38 @@ DEFAULT = {
     "modo": "diseno",
     "voz": "Voz masculina adulta, cálida y natural, acento rioplatense argentino, tono conversacional y expresivo.",
     "tono": "",
+    "auto": True,
 }
 
 app = FastAPI(title="Voz")
 _lock = threading.Lock()
 _model = {"key": None, "obj": None, "last": 0.0}
+LLM = "mlx-community/Qwen3-4B-Instruct-2507-4bit"
+_llm = {"obj": None}
+
+DIRECTOR = """Sos director de doblaje. Te paso un texto en español rioplatense dividido en frases numeradas. Para cada frase, escribí una indicación breve (máximo 12 palabras) de cómo decirla: emoción, intensidad, ritmo y entonación, según el sentido de la frase y su contexto. Además, una indicación general para todo el texto. Respondé solo JSON: {"general": "...", "frases": ["...", ...]} con una indicación por frase, en el mismo orden."""
+
+
+def dirigir(lista: list[str]) -> tuple[str, list[str]]:
+    """Un modelo de lenguaje local lee el texto y dice en qué tono va cada frase."""
+    from mlx_lm import generate, load
+
+    if _llm["obj"] is None:
+        _llm["obj"] = load(LLM)
+    m, tok = _llm["obj"]
+    u = "\n".join(f"{i + 1}. {f}" for i, f in enumerate(lista))
+    p = tok.apply_chat_template(
+        [{"role": "system", "content": DIRECTOR}, {"role": "user", "content": u}],
+        add_generation_prompt=True, tokenize=False,
+    )
+    r = generate(m, tok, p, max_tokens=60 + 40 * len(lista))
+    try:
+        j = json.loads(r[r.index("{"): r.rindex("}") + 1])
+        tonos = [str(x) for x in j.get("frases", [])]
+        tonos += [""] * (len(lista) - len(tonos))
+        return str(j.get("general", "")), tonos[: len(lista)]
+    except (ValueError, AttributeError):
+        return "", [""] * len(lista)
 
 
 def cfg() -> dict:
@@ -72,6 +99,7 @@ def _reaper():
             if _model["obj"] is not None and time.time() - _model["last"] > IDLE_MIN * 60:
                 _model["obj"] = None
                 _model["key"] = None
+                _llm["obj"] = None
                 mx.clear_cache()
 
 
@@ -90,7 +118,7 @@ def a_wav24(src: Path, dst: Path):
     )
 
 
-def sintetizar(texto: str, modo: str, voz: str, tono: str, rapido: bool) -> tuple[np.ndarray, int]:
+def sintetizar(texto: str, modo: str, voz: str, tono: str, rapido: bool, auto: bool = False) -> tuple[np.ndarray, int]:
     texto = texto.strip()
     if not texto:
         raise HTTPException(400, "Falta el texto")
@@ -117,17 +145,25 @@ def sintetizar(texto: str, modo: str, voz: str, tono: str, rapido: bool) -> tupl
     else:
         raise HTTPException(400, "modo: diseno | preset | clon")
     with _lock:
+        lista = frases(texto)
+        # El tono automático solo sirve donde el modelo acepta instrucciones (no en las Guardadas).
+        general, tonos = dirigir([f for f, _ in lista]) if auto and modo != "clon" else ("", [""] * len(lista))
         m = get_model(key)
         sr = m.sample_rate
         if modo == "diseno":
+            if general:
+                kw["instruct"] = f"{desc} {general} {tono}".strip()
             # Un solo pase: si se corta en frases, la voz inventada cambia entre una y otra.
             partes = [np.array(r.audio) for r in m.generate(**kw, split_pattern="")]
             audio = recortar(np.concatenate(partes), sr)
         else:
             # Voz fija: frase por frase, con pausas medidas según la puntuación.
             trozos = []
-            for frase, pausa in frases(texto):
+            base = kw.get("instruct", "")
+            for (frase, pausa), t in zip(lista, tonos):
                 kw["text"] = frase
+                if t:
+                    kw["instruct"] = f"{base} {t}".strip()
                 a = np.concatenate([np.array(r.audio) for r in m.generate(**kw, split_pattern="")])
                 trozos += [recortar(a, sr), np.zeros(int(sr * pausa), dtype=np.float32)]
             audio = np.concatenate(trozos[:-1])
@@ -212,7 +248,8 @@ async def tts(payload: dict):
     voz = payload.get("voz") if payload.get("voz") is not None else (d["voz"] if modo == d["modo"] else "")
     tono = payload.get("tono") or d.get("tono", "")
     audio, sr = await asyncio.to_thread(
-        sintetizar, payload.get("texto", ""), modo, voz or "", tono, bool(payload.get("rapido"))
+        sintetizar, payload.get("texto", ""), modo, voz or "", tono, bool(payload.get("rapido")),
+        bool(payload.get("auto", d.get("auto", True))),
     )
     data, mime = await asyncio.to_thread(codificar, audio, sr, payload.get("formato", "m4a"))
     ext = "wav" if mime == "audio/wav" else "m4a"

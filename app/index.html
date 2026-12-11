@@ -56,7 +56,8 @@ details { margin-top: 24px; }
 </div>
 
 <div id="p-tono"><label for="tono">Tono (opcional)</label>
-<input id="tono" placeholder="Ej.: entusiasmado, como contando un chisme"></div>
+<input id="tono" placeholder="Ej.: entusiasmado, como contando un chisme">
+<label style="display:flex;gap:8px;align-items:center;opacity:1;font-size:15px;margin-top:10px"><input type="checkbox" id="auto" style="width:auto"> Tono automático: lee el texto y decide cómo decir cada frase</label></div>
 
 <div class="fila" style="margin-top:16px">
   <button id="generar">Generar</button>
@@ -101,6 +102,7 @@ async function cargar() {
   if (d.modo === "preset") $("preset").value = d.voz;
   if (d.modo === "clon") $("clon").value = d.voz;
   $("tono").value = d.tono || "";
+  $("auto").checked = d.auto !== false;
 }
 
 function vozActual() {
@@ -115,7 +117,7 @@ $("generar").onclick = async () => {
   $("estado").textContent = "Generando… (la primera vez carga el modelo, puede tardar)";
   try {
     const r = await fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ texto, modo, voz: vozActual(), tono: $("tono").value, rapido: !!$("rapido").value }) });
+      body: JSON.stringify({ texto, modo, voz: vozActual(), tono: $("tono").value, rapido: !!$("rapido").value, auto: $("auto").checked }) });
     if (!r.ok) throw new Error((await r.json()).detail || r.status);
     const blob = await r.blob();
     const url = URL.createObjectURL(blob);
@@ -131,7 +133,7 @@ $("generar").onclick = async () => {
 
 $("guardarDef").onclick = async () => {
   await fetch("/api/default", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ modo, voz: vozActual(), tono: $("tono").value }) });
+    body: JSON.stringify({ modo, voz: vozActual(), tono: $("tono").value, auto: $("auto").checked }) });
   $("estado").textContent = "Guardada. El Atajo del iPhone usa esta voz.";
 };
 

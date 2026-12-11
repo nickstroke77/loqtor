@@ -22,7 +22,7 @@ iPhone / navegador en la tailnet
   español con algo de acento. La "Descripta" con acento rioplatense suena mejor.
 - Velocidad en el M4: unos 1,3 s de cómputo por segundo de audio con 1.7B. La primera
   vez después de un rato carga el modelo (~10 s).
-- Hay un solo modelo en memoria (≈4 GB). Si no se usa por 15 min, se descarga solo.
+- Hay un solo modelo de voz en memoria (≈4 GB), más el de lenguaje del tono automático. Si no se usa por 15 min, se descarga solo.
 - Los modelos están en `~/.cache/huggingface/hub/` (fuera del backup: se vuelven a bajar).
   El LaunchAgent corre con `HF_HUB_OFFLINE=1`; para bajar uno nuevo:
   `venv/bin/python -c "from huggingface_hub import snapshot_download as s; s('mlx-community/…')"`.
@@ -37,6 +37,13 @@ predeterminada para el Atajo.
 medidas: 0,45 s después de punto, 0,55 s después de `…`, 0,7 s entre párrafos. Las comas
 las maneja el modelo. La "Descripta" se genera de un solo pase, porque si se corta, la voz
 cambia entre frases. Las tildes las lee el modelo tal cual: la pronunciación depende de la voz.
+
+**Tono automático** (casilla en la web, prendida por defecto): antes de generar, un modelo de
+lenguaje local (`mlx-community/Qwen3-4B-Instruct-2507-4bit`, con `mlx-lm`, ~2,3 GB) lee el
+texto como un director de doblaje y escribe una indicación de tono para cada frase (y una
+general). Con "De fábrica" cada frase va con su indicación; con "Descripta" se usa la general,
+en un solo pase. Con "Guardadas" no se puede: el modelo Base, que clona, no acepta
+instrucciones; el tono sale de cómo suena el audio de referencia. Suma unos 5 s por pedido.
 
 ## Datos
 
