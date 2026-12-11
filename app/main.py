@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 import uuid
+import shutil
 import io
 import zipfile
 from pathlib import Path
@@ -61,11 +62,9 @@ DIRECTOR = """Sos director de doblaje. Te paso un texto en español rioplatense 
 
 def dirigir(lista: list[str]) -> tuple[str, list[str]]:
     """Un modelo de lenguaje local lee el texto y dice en qué tono va cada frase."""
-    from mlx_lm import generate, load
+    from mlx_lm import generate
 
-    if _llm["obj"] is None:
-        _llm["obj"] = load(LLM)
-    m, tok = _llm["obj"]
+    m, tok = llm()
     u = "\n".join(f"{i + 1}. {f}" for i, f in enumerate(lista))
     p = tok.apply_chat_template(
         [{"role": "system", "content": DIRECTOR}, {"role": "user", "content": u}],
@@ -79,6 +78,50 @@ def dirigir(lista: list[str]) -> tuple[str, list[str]]:
         return str(j.get("general", "")), tonos[: len(lista)]
     except (ValueError, AttributeError):
         return "", [""] * len(lista)
+
+
+# Tonos que se pueden grabar para una voz guardada (además del audio normal, que es el "neutral").
+EMOCIONES = {
+    "alegre": "alegría, entusiasmo, buena noticia, humor",
+    "triste": "tristeza, pena, nostalgia, mala noticia",
+    "enojado": "enojo, queja, indignación, reproche",
+    "sorprendido": "sorpresa, asombro, incredulidad",
+    "suave": "ternura, calma, intimidad, consuelo, algo dicho en voz baja",
+}
+
+CLASIFICADOR = """Te paso frases numeradas de un texto en español rioplatense. Para cada frase, elegí con qué tono la diría un buen locutor, según lo que significa y el contexto del texto. Tonos posibles: {opciones}. Usá "neutral" cuando la frase es informativa o no tiene una emoción clara; no exageres. Respondé solo JSON: {{"tonos": ["...", ...]}}, uno por frase, en el mismo orden."""
+
+
+def llm():
+    from mlx_lm import load
+
+    if _llm["obj"] is None:
+        _llm["obj"] = load(LLM)
+    return _llm["obj"]
+
+
+def clasificar(lista: list[str], disponibles: list[str]) -> list[str]:
+    """Para las voces guardadas con tonos: qué tono (de los grabados) le toca a cada frase."""
+    from mlx_lm import generate
+
+    m, tok = llm()
+    opciones = "; ".join(["neutral"] + [f"{e} ({EMOCIONES[e]})" for e in disponibles])
+    u = "\n".join(f"{i + 1}. {f}" for i, f in enumerate(lista))
+    p = tok.apply_chat_template(
+        [{"role": "system", "content": CLASIFICADOR.format(opciones=opciones)}, {"role": "user", "content": u}],
+        add_generation_prompt=True, tokenize=False,
+    )
+    r = generate(m, tok, p, max_tokens=20 + 8 * len(lista))
+    try:
+        t = [str(x).strip().lower() for x in json.loads(r[r.index("{"): r.rindex("}") + 1]).get("tonos", [])]
+    except (ValueError, AttributeError):
+        t = []
+    t = [x if x in disponibles else "neutral" for x in t]
+    return (t + ["neutral"] * len(lista))[: len(lista)]
+
+
+def tonos_de(d: Path) -> list[str]:
+    return [e for e in EMOCIONES if (d / "tonos" / e / "ref.wav").exists()]
 
 
 def cfg() -> dict:
@@ -160,6 +203,9 @@ def preparar(texto: str, modo: str, voz: str, tono: str, rapido: bool) -> tuple[
     return key, kw, desc
 
 
+ultimo_tono: list[str] = []  # tonos elegidos en la última lectura con una voz guardada
+
+
 def segmentos(texto: str, modo: str, voz: str, tono: str, rapido: bool, auto: bool = False, semilla: int = 0,
               diccionario: bool = True):
     """Genera el audio de a partes (una por frase con las voces fijas). Cada parte trae su pausa al final."""
@@ -172,6 +218,15 @@ def segmentos(texto: str, modo: str, voz: str, tono: str, rapido: bool, auto: bo
         lista = frases(texto)
         # El tono automático solo sirve donde el modelo acepta instrucciones (no en las Guardadas).
         general, tonos = dirigir([f for f, _ in lista]) if auto and modo != "clon" else ("", [""] * len(lista))
+        # Voz guardada con tonos grabados: cada frase usa la grabación del tono que le corresponde.
+        refs = [None] * len(lista)
+        if modo == "clon" and auto:
+            d = VOCES / slug(voz)
+            disp = tonos_de(d)
+            if disp and len(lista) > 0:
+                etiquetas = clasificar([f for f, _ in lista], disp)
+                refs = [None if e == "neutral" else d / "tonos" / e for e in etiquetas]
+                tonos = etiquetas
         m = get_model(key)
         sr = m.sample_rate
         if modo == "diseno":
@@ -186,11 +241,18 @@ def segmentos(texto: str, modo: str, voz: str, tono: str, rapido: bool, auto: bo
             return
         # Voz fija: frase por frase, con pausas medidas según la puntuación.
         base = kw.get("instruct", "")
+        base_ref = (kw.get("ref_audio"), kw.get("ref_text"))
+        ultimo_tono[:] = tonos if modo == "clon" and any(r is not None for r in refs) else []
         for i, ((frase, pausa), t) in enumerate(zip(lista, tonos)):
             # Semilla fija: el mismo texto sale siempre igual. Otra semilla, otra lectura.
             mx.random.seed(semilla * 1000 + i)
             kw["text"] = frase
-            if t:
+            if refs[i] is not None:
+                kw["ref_audio"] = str(refs[i] / "ref.wav")
+                kw["ref_text"] = (refs[i] / "ref.txt").read_text().strip()
+            elif modo == "clon":
+                kw["ref_audio"], kw["ref_text"] = base_ref
+            if t and modo != "clon":
                 kw["instruct"] = f"{base} {t}".strip()
             a = np.concatenate([np.array(r.audio) for r in m.generate(**kw, split_pattern="")])
             _model["last"] = time.time()
@@ -306,10 +368,10 @@ def nombre_voz(d: Path) -> str:
 @app.get("/api/opciones")
 def opciones():
     clones = sorted(
-        ({"id": p.name, "nombre": nombre_voz(p)} for p in VOCES.iterdir() if (p / "ref.wav").exists()),
+        ({"id": p.name, "nombre": nombre_voz(p), "tonos": tonos_de(p)} for p in VOCES.iterdir() if (p / "ref.wav").exists()),
         key=lambda c: c["nombre"].lower(),
     )
-    return {"presets": PRESETS, "clones": clones, "default": cfg(), "voz_base": DEFAULT["voz"], "cargado": _model["key"]}
+    return {"presets": PRESETS, "emociones": list(EMOCIONES), "clones": clones, "default": cfg(), "voz_base": DEFAULT["voz"], "cargado": _model["key"]}
 
 
 def parametros(payload: dict) -> tuple[tuple, dict, float]:
@@ -442,6 +504,47 @@ async def nueva_voz(nombre: str = Form(...), texto: str = Form(...), audio: Uplo
     return {"ok": True, "voz": s, "nombre": nombre_voz(d)}
 
 
+@app.post("/api/voces/{nombre}/tonos")
+async def nuevo_tono(nombre: str, emocion: str = Form(...), texto: str = Form(...), audio: UploadFile = File(...)):
+    d = VOCES / slug(nombre)
+    if not (d / "ref.wav").exists():
+        raise HTTPException(404, "No existe esa voz")
+    if emocion not in EMOCIONES or not texto.strip():
+        raise HTTPException(400, "Falta el tono o lo que dice el audio")
+    t = d / "tonos" / emocion
+    t.mkdir(parents=True, exist_ok=True)
+    raw = t / f"subida-{uuid.uuid4().hex}"
+    raw.write_bytes(await audio.read())
+    try:
+        await asyncio.to_thread(a_wav24, raw, t / "ref.wav")
+    finally:
+        raw.unlink(missing_ok=True)
+    (t / "ref.txt").write_text(texto.strip())
+    return {"ok": True, "tonos": tonos_de(d)}
+
+
+@app.get("/api/voces/{nombre}/tonos/{emocion}")
+def oir_tono(nombre: str, emocion: str):
+    f = VOCES / slug(nombre) / ("ref.wav" if emocion == "neutral" else f"tonos/{emocion}/ref.wav")
+    if (emocion != "neutral" and emocion not in EMOCIONES) or not f.exists():
+        raise HTTPException(404)
+    return FileResponse(f, media_type="audio/wav")
+
+
+@app.delete("/api/voces/{nombre}/tonos/{emocion}")
+def borrar_tono(nombre: str, emocion: str):
+    d = VOCES / slug(nombre)
+    if emocion not in EMOCIONES:
+        raise HTTPException(404)
+    shutil.rmtree(d / "tonos" / emocion, ignore_errors=True)
+    return {"ok": True, "tonos": tonos_de(d)}
+
+
+@app.get("/api/ultimos-tonos")
+def ultimos_tonos():
+    return {"tonos": ultimo_tono}
+
+
 @app.get("/api/voces/{nombre}/exportar")
 def exportar_voz(nombre: str):
     """Baja la voz guardada como un archivo .voz (un zip con el audio de referencia, su texto y su nombre)."""
@@ -453,6 +556,9 @@ def exportar_voz(nombre: str):
         z.write(d / "ref.wav", "ref.wav")
         z.writestr("ref.txt", (d / "ref.txt").read_text())
         z.writestr("nombre.txt", nombre_voz(d))
+        for e in tonos_de(d):
+            z.write(d / "tonos" / e / "ref.wav", f"tonos/{e}/ref.wav")
+            z.writestr(f"tonos/{e}/ref.txt", (d / "tonos" / e / "ref.txt").read_text())
         z.writestr("LEEME.txt", "Voz guardada de https://tts.npx.ar. Se importa desde «Guardadas» → Importar.\n")
     from urllib.parse import quote
     return Response(buf.getvalue(), media_type="application/zip",
@@ -468,6 +574,8 @@ async def importar_voz(archivo: UploadFile = File(...)):
             raise ValueError
         nombre = z.read("nombre.txt").decode().strip() if "nombre.txt" in nombres else Path(archivo.filename or "voz").stem
         ref_wav, ref_txt = z.read("ref.wav"), z.read("ref.txt").decode()
+        extra = {e: (z.read(f"tonos/{e}/ref.wav"), z.read(f"tonos/{e}/ref.txt").decode())
+                 for e in EMOCIONES if {f"tonos/{e}/ref.wav", f"tonos/{e}/ref.txt"} <= nombres}
     except (zipfile.BadZipFile, ValueError, KeyError, UnicodeDecodeError):
         raise HTTPException(400, "Ese archivo no es una voz exportada (.voz)")
     s = slug(nombre)
@@ -486,7 +594,16 @@ async def importar_voz(archivo: UploadFile = File(...)):
         raw.unlink(missing_ok=True)
     (d / "ref.txt").write_text(ref_txt.strip())
     (d / "nombre.txt").write_text(nombre[:1].upper() + nombre[1:])
-    return {"ok": True, "voz": s, "nombre": nombre_voz(d)}
+    for e, (wav, txt) in extra.items():
+        t = d / "tonos" / e
+        t.mkdir(parents=True)
+        (t / "subida.wav").write_bytes(wav)
+        try:
+            await asyncio.to_thread(a_wav24, t / "subida.wav", t / "ref.wav")
+        finally:
+            (t / "subida.wav").unlink(missing_ok=True)
+        (t / "ref.txt").write_text(txt.strip())
+    return {"ok": True, "voz": s, "nombre": nombre_voz(d), "tonos": tonos_de(d)}
 
 
 @app.get("/api/audios")
@@ -533,9 +650,7 @@ def borrar_voz(nombre: str):
     d = VOCES / slug(nombre)
     if not d.exists():
         raise HTTPException(404)
-    for f in d.iterdir():
-        f.unlink()
-    d.rmdir()
+    shutil.rmtree(d)
     # Si era la predeterminada (la del Atajo), vuelve a la de fábrica.
     c = cfg()
     if c["modo"] == "clon" and slug(c["voz"]) == d.name:

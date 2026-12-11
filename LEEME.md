@@ -76,6 +76,13 @@ calidad) o el chico (0.6B, más rápido; en Guardadas usa `Qwen3-TTS-12Hz-0.6B-B
 se guarda con la voz del Atajo (`rapido` en `config.json`). Una frase de 3 s: 4 s con el chico, 6 s
 con el grande.
 
+**Voz guardada con varios tonos:** en "Guardadas" → "Tonos de esta voz" se graba la misma voz
+diciendo un texto fijo con cada emoción (alegre, triste, enojado, sorprendido, suave). Quedan en
+`data/voces/<voz>/tonos/<emoción>/ref.wav|ref.txt`. Con "Tono automático", el modelo de lenguaje
+clasifica cada frase (`clasificar()`, prompt `CLASIFICADOR`) entre "neutral" y los tonos grabados, y
+cada frase se genera con la grabación de su tono (neutral = la grabación normal). La web muestra
+qué tono usó cada frase (`GET /api/ultimos-tonos`). Los tonos entran en el `.voz` exportado.
+
 ## Datos
 
 - `data/config.json`: voz predeterminada (la que usa el Atajo). Se cambia desde la web con
@@ -92,6 +99,8 @@ con el grande.
   `DELETE /api/voces/{nombre}`, `GET|POST /api/audios`, `GET|DELETE /api/audios/{id}`.
 - `POST /api/trabajos` (mismo JSON que `/api/tts`) → `{id}`; `GET /api/trabajos/{id}` → `{partes, listo, error}`;
   `GET /api/trabajos/{id}/{n|final}` → audio.
+- `POST /api/voces/{nombre}/tonos` (multipart: emocion, texto, audio), `GET|DELETE /api/voces/{nombre}/tonos/{emocion}`,
+  `GET /api/ultimos-tonos`.
 - `GET /api/voces/{nombre}/exportar`, `POST /api/voces/importar` (multipart: archivo).
 - `GET|POST /api/diccionario`.
 - `GET /atajo`: baja el Atajo de iOS.

@@ -62,16 +62,21 @@ details { margin-top: 24px; }
     <button id="cBorrar" class="sec" style="padding:8px">Eliminar</button>
   </div>
   <input id="cArchivoVoz" type="file" accept=".voz,.zip,application/zip" class="oculto">
-  <p style="font-size:12px;opacity:.6;margin:6px 0 0">«Exportar» baja la voz en un archivo .voz para guardarla donde quieras. Con «Importar» la volvés a tener.</p>
+  <p style="font-size:12px;opacity:.6;margin:6px 0 0">«Exportar» baja la voz en un archivo .voz para guardarla donde quieras (con sus tonos). Con «Importar» la volvés a tener.</p>
+  <details id="dTonos" style="margin-top:12px">
+    <summary>Tonos de esta voz <span id="tResumen" style="font-weight:400;opacity:.7"></span></summary>
+    <p style="font-size:14px;opacity:.8">Grabá la misma voz diciendo cada texto con esa emoción, unos 10 segundos. Con «Tono automático» prendido, cada frase se lee con la grabación del tono que le corresponde; las frases sin emoción clara usan la grabación normal. No hace falta grabarlos todos.</p>
+    <div id="tonos"></div>
+  </details>
 </div>
 
 <div id="p-modelo" class="oculto">
   <label for="rapido">Modelo</label>
   <select id="rapido"><option value="">Grande: mejor calidad (1.7B)</option><option value="1">Chico: más rápido (0.6B)</option></select>
 </div>
-<div id="p-tono"><label for="tono">Tono (opcional)</label>
+<div id="p-tono"><label for="tono" id="lTono">Tono (opcional)</label>
 <input id="tono" placeholder="Ej.: entusiasmado, como contando un chisme">
-<label style="display:flex;gap:8px;align-items:center;opacity:1;font-size:15px;margin-top:10px"><input type="checkbox" id="auto" style="width:auto"> Tono automático: lee el texto y decide cómo decir cada frase</label></div>
+<label style="display:flex;gap:8px;align-items:center;opacity:1;font-size:15px;margin-top:10px"><input type="checkbox" id="auto" style="width:auto"> <span id="autoTexto">Tono automático: lee el texto y decide cómo decir cada frase</span></label></div>
 
 <label for="velocidad">Velocidad</label>
 <select id="velocidad">
@@ -114,17 +119,105 @@ details { margin-top: 24px; }
 const $ = id => document.getElementById(id);
 let modo = "diseno";
 let semilla = 0;
+let clones = [];
+const TONOS = {
+  alegre: ["Alegre", "¡No sabés lo que me pasó! Me salió todo bien, de verdad, estoy re contento. ¡Hace mucho que no me sentía así de feliz!"],
+  triste: ["Triste", "No sé, la verdad que hoy estoy medio bajón. Lo extraño mucho, y a veces pienso que ya nada va a ser igual que antes."],
+  enojado: ["Enojado", "¡No, pará! Te lo dije mil veces y no me escuchás. Ya estoy harto de que siempre pase lo mismo, ¿me entendés?"],
+  sorprendido: ["Sorprendido", "¿En serio? ¡No te puedo creer! ¿Cómo que se mudaron a Japón? ¡Si la semana pasada estaban acá!"],
+  suave: ["Suave, en voz baja", "Tranquilo, ya pasó. Respirá despacio, que acá estoy con vos. Todo va a estar bien, de verdad."],
+};
+function tonosVoz() { return clones.find(c => c.id === $("clon").value)?.tonos || []; }
+function ajustarAuto() {
+  const n = tonosVoz().length;
+  $("autoTexto").textContent = modo !== "clon" ? "Tono automático: lee el texto y decide cómo decir cada frase"
+    : n ? `Tono automático: elige para cada frase uno de los ${n + 1} tonos grabados de esta voz`
+    : "Tono automático: grabá tonos para esta voz (abajo) para que interprete cada frase";
+  $("auto").disabled = modo === "clon" && !n;
+  $("tResumen").textContent = n ? `(${n} de ${Object.keys(TONOS).length})` : "";
+}
+
+// Grabar con el micrófono; devuelve el audio al parar.
+async function grabarCon(boton, listo, aviso) {
+  if (boton._grabador && boton._grabador.state === "recording") { boton._grabador.stop(); return; }
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch { $("estado").textContent = "No pude usar el micrófono: revisá el permiso del navegador."; return; }
+  const trozos = [], g = new MediaRecorder(stream), t0 = Date.now(), texto = boton.textContent;
+  boton._grabador = g;
+  g.ondataavailable = e => e.data.size && trozos.push(e.data);
+  const reloj = setInterval(() => { boton.textContent = `■ Parar (${Math.round((Date.now() - t0) / 1000)} s)`; }, 250);
+  g.onstop = () => {
+    stream.getTracks().forEach(t => t.stop()); clearInterval(reloj); boton.textContent = texto;
+    listo(new Blob(trozos, { type: g.mimeType || "audio/mp4" }));
+  };
+  g.start(); boton.textContent = "■ Parar";
+  if (aviso) aviso();
+}
+
+async function subirTono(e, archivo) {
+  const v = $("clon").value; if (!v) return;
+  const f = new FormData();
+  f.append("emocion", e); f.append("texto", TONOS[e][1]); f.append("audio", archivo, archivo.name || "grabacion");
+  $("estado").textContent = "Guardando el tono…";
+  const r = await fetch(`/api/voces/${encodeURIComponent(v)}/tonos`, { method: "POST", body: f });
+  const j = await r.json();
+  if (!r.ok) { $("estado").textContent = "Error: " + j.detail; return; }
+  const c = clones.find(c => c.id === v); if (c) c.tonos = j.tonos;
+  $("estado").textContent = `Tono «${TONOS[e][0]}» guardado.`;
+  pintarTonos();
+}
+
+const oirTono = new Audio();
+function pintarTonos() {
+  const v = $("clon").value, tiene = tonosVoz();
+  $("tonos").innerHTML = "";
+  if (!v) return;
+  for (const [e, [nombre, texto]] of Object.entries(TONOS)) {
+    const ok = tiene.includes(e);
+    const d = document.createElement("div");
+    d.style.cssText = "border-top:1px solid #8883;padding:10px 0";
+    d.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <b>${nombre}</b><span style="font-size:13px;opacity:.7">${ok ? "✓ grabado" : "sin grabar"}</span></div>
+      <p style="font-size:14px;margin:6px 0;opacity:.85">«${texto}»</p>
+      <div class="fila"><button class="sec t-grabar" style="padding:8px">● ${ok ? "Grabar de nuevo" : "Grabar"}</button>
+        <button class="sec t-subir" style="padding:8px">Subir audio</button>
+        ${ok ? '<button class="sec t-oir" style="padding:8px">▶ Escuchar</button><button class="sec t-quitar" style="padding:8px">Quitar</button>' : ""}</div>
+      <input type="file" accept="audio/*,video/*" class="oculto">`;
+    const archivo = d.querySelector("input");
+    d.querySelector(".t-grabar").onclick = ev => grabarCon(ev.currentTarget, b => subirTono(e, b),
+      () => { $("estado").textContent = `Grabando «${nombre}»: leé el texto con esa emoción y tocá Parar.`; });
+    d.querySelector(".t-subir").onclick = () => archivo.click();
+    archivo.onchange = () => archivo.files[0] && subirTono(e, archivo.files[0]);
+    if (ok) {
+      d.querySelector(".t-oir").onclick = () => { oirTono.src = `/api/voces/${encodeURIComponent(v)}/tonos/${e}?t=${Date.now()}`; oirTono.play(); };
+      d.querySelector(".t-quitar").onclick = async () => {
+        if (!confirm(`¿Quitar el tono «${nombre}» de esta voz?`)) return;
+        const j = await (await fetch(`/api/voces/${encodeURIComponent(v)}/tonos/${e}`, { method: "DELETE" })).json();
+        const c = clones.find(c => c.id === v); if (c) c.tonos = j.tonos;
+        pintarTonos();
+      };
+    }
+    $("tonos").append(d);
+  }
+  ajustarAuto();
+}
+$("clon").addEventListener("change", pintarTonos);
+
 function setModo(m) {
   modo = m;
   document.querySelectorAll("#modos button").forEach(b => b.classList.toggle("on", b.dataset.m === m));
   for (const k of ["diseno", "preset", "clon"]) $("p-" + k).classList.toggle("oculto", k !== m);
-  $("p-tono").classList.toggle("oculto", m === "clon");
+  $("lTono").classList.toggle("oculto", m === "clon");
+  $("tono").classList.toggle("oculto", m === "clon");
+  ajustarAuto();
   $("p-modelo").classList.toggle("oculto", m === "diseno");
 }
 document.querySelectorAll("#modos button").forEach(b => b.onclick = () => setModo(b.dataset.m));
 
 async function cargar(restaurar = false) {
   const o = await (await fetch("/api/opciones")).json();
+  clones = o.clones;
   $("preset").innerHTML = o.presets.map(p => `<option>${p}</option>`).join("");
   $("clon").innerHTML = o.clones.map(c => `<option value="${c.id}">${c.nombre.replace(/[<>&"]/g, "")}</option>`).join("") || "<option value=''>(ninguna todavía)</option>";
   const d = o.default;
@@ -139,7 +232,7 @@ async function cargar(restaurar = false) {
   // Vuelve a lo último que se usó en este dispositivo (sobrevive a recargas y reinicios).
   const u = restaurar && JSON.parse(localStorage.getItem("voz-ultima") || "null");
   if (u) {
-    if (u.modo === "clon" && !o.clones.some(c => c.id === u.voz)) return;
+    if (u.modo === "clon" && !o.clones.some(c => c.id === u.voz)) { pintarTonos(); return; }
     setModo(u.modo);
     if (u.desc) $("desc").value = u.desc;
     if (u.modo === "preset") $("preset").value = u.voz;
@@ -149,6 +242,7 @@ async function cargar(restaurar = false) {
     if (u.velocidad) $("velocidad").value = String(u.velocidad);
     if (u.rapido !== undefined) $("rapido").value = u.rapido ? "1" : "";
   }
+  pintarTonos();
 }
 
 function recordar() {
@@ -216,7 +310,12 @@ async function leer(nueva) {
     versiones.push({ n: semilla + 1, blob, url: URL.createObjectURL(blob), texto, modo,
       voz: modo === "diseno" ? "Descripta" : modo === "clon" ? $("clon").selectedOptions[0]?.text : vozActual() });
     mostrarVersiones(false);
-    $("estado").textContent = `Listo en ${((Date.now() - t0) / 1000).toFixed(1)} s`;
+    let usados = "";
+    if (modo === "clon" && $("auto").checked && tonosVoz().length) {
+      const t = (await (await fetch("/api/ultimos-tonos")).json()).tonos;
+      if (t.length) usados = " · tonos: " + t.map(x => x === "neutral" ? "normal" : TONOS[x]?.[0].split(",")[0].toLowerCase() || x).join(", ");
+    }
+    $("estado").textContent = `Listo en ${((Date.now() - t0) / 1000).toFixed(1)} s` + usados;
   } catch (e) { $("estado").textContent = "Error: " + e.message; }
   $("generar").disabled = false;
   $("otra").disabled = versiones.length >= MAX_VERSIONES;
