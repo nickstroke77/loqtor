@@ -161,7 +161,8 @@ qué tono usó cada frase (`GET /api/ultimos-tonos`). Los tonos entran en el `.v
 
 ## Instalar en otra Mac
 
-`sh scripts/empaquetar.sh` arma `dist/Loqtor.zip` (solo el programa, sin datos ni voces de esta Mac).
+En la web, abajo del menú en la compu, «Bajar Loqtor para otra Mac» (`GET /api/instalador`) lo arma en el
+momento con lo que está en el repo. También `sh scripts/empaquetar.sh` arma `dist/Loqtor.zip` (solo el programa, sin datos ni voces de esta Mac).
 En la otra Mac (chip de Apple, unos 10 GB libres) se descomprime y se hace doble clic en
 `instalar.command`: instala Homebrew, Python 3.12 y ffmpeg si faltan, el programa en
 `~/Library/Application Support/Loqtor`, los modelos de calidad Normal y el de tono, el LaunchAgent

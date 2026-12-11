@@ -412,7 +412,21 @@ def opciones():
         ({"id": p.name, "nombre": nombre_voz(p), "tonos": tonos_de(p)} for p in VOCES.iterdir() if (p / "ref.wav").exists()),
         key=lambda c: c["nombre"].lower(),
     )
-    return {"presets": PRESETS, "emociones": list(EMOCIONES), "clones": clones, "default": cfg(), "voz_base": DEFAULT["voz"], "cargado": _model["key"]}
+    return {"presets": PRESETS, "emociones": list(EMOCIONES), "clones": clones, "default": cfg(), "voz_base": DEFAULT["voz"], "cargado": _model["key"],
+            "instalador": (BASE / ".git").exists()}
+
+
+@app.get("/api/instalador")
+def instalador():
+    """Arma en el momento el instalador para otra Mac, con el programa tal como está en el repo.
+    Solo existe donde está el repo (en una Mac instalada con el instalador no hay .git)."""
+    if not (BASE / ".git").exists():
+        raise HTTPException(404, "Esta copia no puede armar el instalador")
+    try:
+        subprocess.run(["sh", "scripts/empaquetar.sh"], cwd=BASE, check=True, capture_output=True)
+    except subprocess.CalledProcessError as e:
+        raise HTTPException(500, "No pude armar el instalador: " + e.stderr.decode()[-300:])
+    return FileResponse(BASE / "dist" / "Loqtor.zip", media_type="application/zip", filename="Loqtor.zip")
 
 
 def parametros(payload: dict) -> tuple[tuple, dict, float]:
