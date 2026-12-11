@@ -60,12 +60,13 @@ details { margin-top: 24px; }
 <label style="display:flex;gap:8px;align-items:center;opacity:1;font-size:15px;margin-top:10px"><input type="checkbox" id="auto" style="width:auto"> Tono automático: lee el texto y decide cómo decir cada frase</label></div>
 
 <div class="fila" style="margin-top:16px">
-  <button id="generar">Generar</button>
-  <button id="otra" class="sec" title="Lee el mismo texto de otra manera">Otra lectura</button>
-  <button id="guardarDef" class="sec">Usar como predeterminada</button>
+  <button id="generar">Leer en voz alta</button>
+  <button id="guardarDef" class="sec" title="La voz que usa el Atajo del iPhone">Usar esta voz en el Atajo</button>
 </div>
 <div id="estado"></div>
 <audio id="player" controls class="oculto"></audio>
+<div id="p-otra" class="oculto" style="margin-top:8px;font-size:14px">¿No te convence cómo lo dijo?
+  <button id="otra" class="sec" style="padding:8px 12px;margin-left:6px">Decirlo de otra forma</button></div>
 <div id="acciones" class="fila oculto" style="margin-top:8px">
   <button id="guardarAudio">Guardar audio</button>
   <button id="guardarVoz" class="sec">Guardar esta voz</button>
@@ -109,7 +110,6 @@ async function cargar(restaurar = false) {
   if (d.modo === "clon") $("clon").value = d.voz;
   $("tono").value = d.tono || "";
   $("auto").checked = d.auto !== false;
-  semilla = d.semilla || 0;
   // Vuelve a lo último que se usó en este dispositivo (sobrevive a recargas y reinicios).
   const u = restaurar && JSON.parse(localStorage.getItem("voz-ultima") || "null");
   if (u) {
@@ -120,25 +120,28 @@ async function cargar(restaurar = false) {
     if (u.modo === "clon") $("clon").value = u.voz;
     $("tono").value = u.tono || "";
     $("auto").checked = u.auto !== false;
-    semilla = u.semilla || 0;
   }
 }
 
 function recordar() {
-  localStorage.setItem("voz-ultima", JSON.stringify({ modo, voz: vozActual(), desc: $("desc").value, tono: $("tono").value, auto: $("auto").checked, semilla }));
+  localStorage.setItem("voz-ultima", JSON.stringify({ modo, voz: vozActual(), desc: $("desc").value, tono: $("tono").value, auto: $("auto").checked }));
 }
 
 function vozActual() {
   return modo === "diseno" ? $("desc").value : modo === "preset" ? $("preset").value : $("clon").value;
 }
 
-$("generar").onclick = async () => {
+let textoAnterior = "";
+$("generar").onclick = async (e) => {
   recordar();
+  // Un texto nuevo arranca de la primera versión.
+  if (e && e.isTrusted && $("texto").value.trim() !== textoAnterior) semilla = 0;
+  textoAnterior = $("texto").value.trim();
   const texto = $("texto").value.trim();
   if (!texto) return;
   $("generar").disabled = true;
   const t0 = Date.now();
-  $("estado").textContent = "Generando… (la primera vez carga el modelo, puede tardar)";
+  $("estado").textContent = "Leyendo… (la primera vez carga el modelo, puede tardar)";
   try {
     const r = await fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ texto, modo, voz: vozActual(), tono: $("tono").value, rapido: !!$("rapido").value, auto: $("auto").checked, semilla }) });
@@ -147,10 +150,10 @@ $("generar").onclick = async () => {
     const url = URL.createObjectURL(blob);
     ultimo = { blob, texto, modo, voz: modo === "diseno" ? "Descripta" : modo === "clon" ? $("clon").selectedOptions[0]?.text : vozActual() };
     $("player").src = url; $("player").classList.remove("oculto"); $("player").play();
-    $("bajar").href = url; $("acciones").classList.remove("oculto");
+    $("bajar").href = url; $("acciones").classList.remove("oculto"); $("p-otra").classList.remove("oculto");
     $("guardarVoz").classList.toggle("oculto", modo === "clon");
     $("ayudaGuardar").classList.toggle("oculto", modo !== "diseno");
-    $("estado").textContent = `Listo en ${((Date.now() - t0) / 1000).toFixed(1)} s` + (semilla ? ` · lectura ${semilla}` : "");
+    $("estado").textContent = `Listo en ${((Date.now() - t0) / 1000).toFixed(1)} s` + (semilla ? ` · versión ${semilla + 1}` : "");
   } catch (e) { $("estado").textContent = "Error: " + e.message; }
   $("generar").disabled = false;
 };
@@ -192,8 +195,8 @@ $("otra").onclick = () => { semilla = semilla + 1; $("generar").click(); };
 
 $("guardarDef").onclick = async () => {
   await fetch("/api/default", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ modo, voz: vozActual(), tono: $("tono").value, auto: $("auto").checked, semilla }) });
-  $("estado").textContent = "Guardada. El Atajo del iPhone usa esta voz.";
+    body: JSON.stringify({ modo, voz: vozActual(), tono: $("tono").value, auto: $("auto").checked, semilla: 0 }) });
+  $("estado").textContent = "Listo: el Atajo del iPhone usa esta voz.";
 };
 
 $("guardarVoz").onclick = async () => {
@@ -207,7 +210,7 @@ $("guardarVoz").onclick = async () => {
   const j = await r.json();
   if (!r.ok) { $("estado").textContent = "Error: " + j.detail; return; }
   await cargar(); setModo("clon"); $("clon").value = j.voz; $("tono").value = ""; recordar();
-  if (confirm(`Voz «${j.nombre}» guardada. ¿Usarla como predeterminada (la del Atajo)?`)) $("guardarDef").click();
+  if (confirm(`Voz «${j.nombre}» guardada. ¿Usarla también en el Atajo del iPhone?`)) $("guardarDef").click();
   else $("estado").textContent = `Voz «${j.nombre}» guardada en «Guardadas».`;
 };
 

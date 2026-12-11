@@ -46,8 +46,8 @@ en un solo pase. Con "Guardadas" no se puede: el modelo Base, que clona, no acep
 instrucciones; el tono sale de cómo suena el audio de referencia. Suma unos 5 s por pedido.
 
 **Misma lectura cada vez:** el modelo elige al azar al generar. Para que el mismo texto salga
-siempre igual, cada pedido usa una semilla fija (`semilla`, 0 por defecto). "Otra lectura" en la
-web pasa a la semilla siguiente; la que gusta se guarda con "Usar como predeterminada".
+siempre igual, cada pedido usa una semilla fija (`semilla`, 0 por defecto). "Decirlo de otra forma" en la
+web pasa a la semilla siguiente; con un texto nuevo vuelve a la primera. Lo que gusta se guarda con "Guardar audio".
 
 ## Datos
 
