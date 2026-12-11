@@ -68,6 +68,12 @@ Cuando están todas, `/api/unir` arma el audio entero para guardarlo o bajarlo. 
 `tmp/trabajos/` y se borran a las 6 horas. Con frases ya cortadas, "Descripta" genera frase por
 frase (puede cambiar un poco la voz entre frases).
 
+**Biblioteca:** cada PDF o link que se trae queda guardado en `data/libros/<id>.json` (título,
+origen, texto, cantidad de frases y `pos`, la frase donde quedó). Un texto escrito se guarda con
+«Guardar en Biblioteca». Mientras lee, la web guarda la posición en la Mac (`PUT /api/libros/{id}/pos`),
+así se sigue desde cualquier dispositivo. Si se edita el texto cargado, deja de estar asociado
+(no pisa el guardado). Con textos de más de 80 frases o empezados a mitad no se arma el audio entero.
+
 **PDF y link:** `/api/extraer` saca el texto con pypdf (un PDF escaneado no tiene texto) o con
 trafilatura (solo el artículo de la página, sin menús; no anda con páginas que piden login).
 
@@ -112,6 +118,7 @@ qué tono usó cada frase (`GET /api/ultimos-tonos`). Los tonos entran en el `.v
 - `POST /api/trabajos` (mismo JSON que `/api/tts`, o `frases: [{t, p}]` + `desde` en vez de `texto`) → `{id}`;
   `GET /api/trabajos/{id}` → `{partes, listo, error, tonos}`; `GET /api/trabajos/{id}/{n|final}` → audio;
   `DELETE /api/trabajos/{id}` la cancela.
+- `GET|POST /api/libros` (`{titulo, origen, texto, id?}`), `GET|DELETE /api/libros/{id}`, `PUT /api/libros/{id}/pos` `{pos}`.
 - `POST /api/dividir` `{texto}` → `[{t, p}]`; `POST /api/extraer` (multipart: `archivo` PDF o `url`) → `{titulo, texto}`;
   `POST /api/unir` `{partes: [[id, n], …]}` → audio entero.
 - `POST /api/voces/{nombre}/tonos` (multipart: emocion, texto, audio), `GET|DELETE /api/voces/{nombre}/tonos/{emocion}`,

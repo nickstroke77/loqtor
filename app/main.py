@@ -27,6 +27,8 @@ AUDIOS = BASE / "data" / "audios"
 AUDIOS.mkdir(parents=True, exist_ok=True)
 CONFIG = BASE / "data" / "config.json"
 DICCIONARIO = BASE / "data" / "diccionario.json"
+LIBROS = BASE / "data" / "libros"  # Biblioteca: textos guardados con la frase donde quedó la lectura
+LIBROS.mkdir(parents=True, exist_ok=True)
 TRABAJOS = BASE / "tmp" / "trabajos"
 TRABAJOS.mkdir(parents=True, exist_ok=True)
 
@@ -420,8 +422,9 @@ def _correr(tid: str, args, kw, vel):
     t = _trabajos[tid]
     d = TRABAJOS / tid
     todo = []
+    gen = segmentos(*args, **kw)
     try:
-        for a, sr in segmentos(*args, **kw):
+        for a, sr in gen:
             if t.get("cancelar"):
                 return
             todo.append(a)
@@ -436,6 +439,8 @@ def _correr(tid: str, args, kw, vel):
         t["error"] = e.detail
     except Exception as e:  # noqa: BLE001
         t["error"] = str(e)
+    finally:
+        gen.close()  # suelta el lock del modelo aunque el trabajo se haya cancelado a mitad de camino
 
 
 @app.post("/api/trabajos")
@@ -496,6 +501,63 @@ def unir(payload: dict):
 
 
 MAX_LECTURA = 500_000
+
+
+def _libro(lid: str) -> Path:
+    f = LIBROS / f"{lid}.json"
+    if not re.fullmatch(r"[0-9a-f]{32}", lid) or not f.exists():
+        raise HTTPException(404, "No está en la biblioteca")
+    return f
+
+
+def _resumen(d: dict) -> dict:
+    return {k: d.get(k) for k in ("id", "titulo", "origen", "pos", "total", "creado", "actualizado")}
+
+
+@app.get("/api/libros")
+def listar_libros():
+    libros = [json.loads(f.read_text()) for f in LIBROS.glob("*.json")]
+    return [_resumen(d) for d in sorted(libros, key=lambda d: d.get("actualizado", ""), reverse=True)]
+
+
+@app.post("/api/libros")
+def guardar_libro(payload: dict):
+    """Guarda (o actualiza, con id) un texto en la biblioteca."""
+    texto = str(payload.get("texto", "")).strip()
+    if not texto:
+        raise HTTPException(400, "Falta el texto")
+    if len(texto) > MAX_LECTURA:
+        raise HTTPException(400, "Texto demasiado largo")
+    ahora = time.strftime("%Y-%m-%d %H:%M")
+    lid = payload.get("id")
+    d = json.loads(_libro(lid).read_text()) if lid else {"id": uuid.uuid4().hex, "pos": 0, "creado": ahora}
+    d.update(titulo=(str(payload.get("titulo") or "").strip() or texto[:60])[:200],
+             origen=str(payload.get("origen", d.get("origen", ""))), texto=texto,
+             total=len(frases(texto)), actualizado=ahora)
+    d["pos"] = min(d.get("pos", 0), d["total"])
+    (LIBROS / f"{d['id']}.json").write_text(json.dumps(d, ensure_ascii=False))
+    return _resumen(d)
+
+
+@app.get("/api/libros/{lid}")
+def ver_libro(lid: str):
+    return json.loads(_libro(lid).read_text())
+
+
+@app.put("/api/libros/{lid}/pos")
+def posicion_libro(lid: str, payload: dict):
+    f = _libro(lid)
+    d = json.loads(f.read_text())
+    d["pos"] = max(0, min(int(payload.get("pos", 0)), d.get("total", 0)))  # pos == total: terminado
+    d["actualizado"] = time.strftime("%Y-%m-%d %H:%M")
+    f.write_text(json.dumps(d, ensure_ascii=False))
+    return _resumen(d)
+
+
+@app.delete("/api/libros/{lid}")
+def borrar_libro(lid: str):
+    _libro(lid).unlink()
+    return {"ok": True}
 
 
 @app.post("/api/dividir")

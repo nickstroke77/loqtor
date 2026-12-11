@@ -80,7 +80,7 @@ details > summary { cursor: pointer; font-weight: 600; }
   #cuerpo p { max-width: 80ch; margin: 0 auto 18px; }
   #lectorVacio { display: flex; flex: 1; align-items: center; justify-content: center; margin-top: 14px; border: 1px dashed var(--linea); border-radius: 14px; padding: 24px; text-align: center; opacity: .6; font-size: 17px; }
   .l-lector:has(#lector:not(.oculto)) #lectorVacio { display: none; }
-  #pg-voces:not(.oculto), #pg-audios:not(.oculto) { max-width: 900px; }
+  #pg-voces:not(.oculto), #pg-audios:not(.oculto), #pg-biblio:not(.oculto) { max-width: 900px; }
 }
 .version { border: 1px solid var(--linea); border-radius: 12px; padding: 10px; margin-top: 10px; }
 </style>
@@ -91,6 +91,7 @@ details > summary { cursor: pointer; font-weight: 600; }
   <div class="seg" id="pestanas">
     <button data-p="leer" class="on">Leer</button>
     <button data-p="voces">Voces</button>
+    <button data-p="biblio">Biblioteca</button>
     <button data-p="audios">Mis audios</button>
   </div>
 </header>
@@ -120,6 +121,8 @@ details > summary { cursor: pointer; font-weight: 600; }
     </div>
     <div id="origen" class="ayuda oculto"></div>
     <textarea id="texto" placeholder="Escribí o pegá el texto…" style="margin-top:10px"></textarea>
+    <div class="fila" style="margin-top:6px"><span id="enBiblio" class="ayuda" style="margin:0"></span>
+      <button id="bGuardarLibro" class="sec chico" style="flex:0 0 auto">Guardar en Biblioteca</button></div>
 
     <div class="fila" style="margin-top:4px;align-items:flex-end">
       <div><label for="velocidad">Velocidad</label>
@@ -224,6 +227,11 @@ details > summary { cursor: pointer; font-weight: 600; }
 </section>
 
 <!-- ============ MIS AUDIOS ============ -->
+<section id="pg-biblio" class="oculto">
+  <p class="ayuda" style="margin-top:14px">Los PDF y las páginas que traés quedan acá solos. Cada uno recuerda la frase donde quedaste, en cualquier dispositivo.</p>
+  <div id="libros"></div>
+</section>
+
 <section id="pg-audios" class="oculto">
   <div id="audios" style="font-size:14px;margin-top:14px"></div>
 </section>
@@ -254,8 +262,9 @@ const avisar = t => $("estado").textContent = t;
 // Pestañas
 function pestana(p) {
   document.querySelectorAll("#pestanas button").forEach(b => b.classList.toggle("on", b.dataset.p === p));
-  for (const k of ["leer", "voces", "audios"]) $("pg-" + k).classList.toggle("oculto", k !== p);
+  for (const k of ["leer", "voces", "biblio", "audios"]) $("pg-" + k).classList.toggle("oculto", k !== p);
   if (p === "audios") listarAudios();
+  if (p === "biblio") listarLibros();
   scrollTo({ top: 0 });
 }
 document.querySelectorAll("#pestanas button").forEach(b => b.onclick = () => pestana(b.dataset.p));
@@ -403,11 +412,78 @@ function fuente(f) {
   $("f-link").classList.toggle("oculto", f !== "link");
 }
 document.querySelectorAll("#fuentes button").forEach(b => b.onclick = () => fuente(b.dataset.f));
-function textoTraido(j, extra) {
+// ---------- Biblioteca: textos guardados que recuerdan dónde quedó la lectura ----------
+let libro = null; // {id, titulo, pos, total, texto}
+function mostrarLibro() {
+  $("enBiblio").textContent = libro ? `En la Biblioteca: «${libro.titulo}». Recuerda dónde quedaste.` : "";
+  $("bGuardarLibro").classList.toggle("oculto", !!libro);
+}
+async function guardarLibro(titulo, origen, texto) {
+  const r = await fetch("/api/libros", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ titulo, origen, texto }) });
+  const j = await r.json();
+  if (!r.ok) { avisar("No se pudo guardar en la Biblioteca: " + j.detail); return; }
+  libro = { ...j, texto }; mostrarLibro();
+}
+$("bGuardarLibro").onclick = async () => {
+  const texto = $("texto").value.trim(); if (!texto) { avisar("Escribí un texto primero."); return; }
+  const titulo = prompt("Nombre para guardarlo en la Biblioteca:", texto.slice(0, 50));
+  if (titulo === null) return;
+  await guardarLibro(titulo, "texto", texto);
+  if (libro) avisar("Guardado en la Biblioteca.");
+};
+// Si se cambia el texto, deja de ser el de la Biblioteca (no se pisa el guardado).
+$("texto").addEventListener("input", () => { if (libro && $("texto").value.trim() !== libro.texto) { libro = null; mostrarLibro(); $("origen").classList.add("oculto"); } });
+let relojPos;
+function guardarPos(pos) {
+  if (!libro) return;
+  libro.pos = pos;
+  clearTimeout(relojPos);
+  const id = libro.id;
+  relojPos = setTimeout(() => fetch(`/api/libros/${id}/pos`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pos }) }), 1500);
+}
+async function abrirLibro(id, desdeCero) {
+  vivo.src = SILENCIO; vivo.play().catch(() => {}); // destraba el sonido en iOS dentro del toque
+  const j = await (await fetch("/api/libros/" + id)).json();
+  libro = j;
+  if (desdeCero || libro.pos >= libro.total) libro.pos = 0;
+  fuente("texto");
+  $("texto").value = j.texto;
+  $("origen").classList.add("oculto");
+  mostrarLibro();
+  pestana("leer");
+  leer(false, true);
+}
+async function listarLibros() {
+  const l = await (await fetch("/api/libros")).json();
+  $("libros").innerHTML = l.length ? "" : "<p class='ayuda'>Todavía no hay nada. Traé un PDF o un link en «Leer», o guardá un texto con «Guardar en Biblioteca».</p>";
+  for (const b of l) {
+    const d = document.createElement("div"); d.className = "tarjeta";
+    const fin = b.pos >= b.total, pct = b.total ? Math.round(100 * b.pos / b.total) : 0;
+    const tipo = { pdf: "PDF", link: "Página web", texto: "Texto" }[b.origen] || "";
+    d.innerHTML = `<div style="font-weight:600">${esc(b.titulo)}</div>
+      <div class="ayuda">${tipo} · ${fin ? "Terminado" : b.pos ? `Vas por la frase ${b.pos + 1} de ${b.total} (${pct} %)` : `Sin empezar · ${b.total} frases`} · ${esc(b.actualizado || "")}</div>
+      <div style="height:6px;border-radius:3px;background:var(--linea);margin:8px 0"><div style="height:6px;border-radius:3px;background:var(--acc);width:${fin ? 100 : pct}%"></div></div>
+      <div class="fila"><button class="chico b-seguir">${fin ? "Leer de nuevo" : b.pos ? "▶ Seguir leyendo" : "▶ Empezar"}</button>
+        ${b.pos && !fin ? '<button class="sec chico b-cero">Desde el principio</button>' : ""}
+        <button class="sec chico b-quitar">Quitar</button></div>`;
+    d.querySelector(".b-seguir").onclick = () => abrirLibro(b.id, fin);
+    d.querySelector(".b-cero")?.addEventListener("click", () => abrirLibro(b.id, true));
+    d.querySelector(".b-quitar").onclick = async () => {
+      if (!confirm(`¿Quitar «${b.titulo}» de la Biblioteca?`)) return;
+      await fetch("/api/libros/" + b.id, { method: "DELETE" });
+      if (libro?.id === b.id) { libro = null; mostrarLibro(); }
+      listarLibros();
+    };
+    $("libros").append(d);
+  }
+}
+
+async function textoTraido(j, extra, origen) {
   $("texto").value = j.texto;
   $("origen").classList.remove("oculto");
   $("origen").textContent = `«${j.titulo}»${extra || ""} · ${j.texto.length.toLocaleString("es-AR")} caracteres. Podés corregir el texto antes de leer.`;
-  avisar("Texto listo. Tocá «Leer en voz alta».");
+  await guardarLibro(j.titulo, origen, j.texto);
+  avisar("Texto listo y guardado en la Biblioteca. Tocá «Leer en voz alta».");
 }
 $("bPdf").onclick = () => $("pdf").click();
 $("pdf").onchange = async () => {
@@ -417,7 +493,7 @@ $("pdf").onchange = async () => {
   const r = await fetch("/api/extraer", { method: "POST", body: f });
   const j = await r.json(); $("pdf").value = "";
   if (!r.ok) { avisar("Error: " + j.detail); return; }
-  textoTraido(j, ` (${j.paginas} ${j.paginas === 1 ? "página" : "páginas"})`);
+  textoTraido(j, ` (${j.paginas} ${j.paginas === 1 ? "página" : "páginas"})`, "pdf");
 };
 $("bTraer").onclick = async () => {
   const url = $("url").value.trim(); if (!url) return;
@@ -426,7 +502,7 @@ $("bTraer").onclick = async () => {
   const r = await fetch("/api/extraer", { method: "POST", body: f });
   const j = await r.json(); $("bTraer").disabled = false;
   if (!r.ok) { avisar("Error: " + j.detail); return; }
-  textoTraido(j);
+  textoTraido(j, "", "link");
 };
 
 // ---------- Lector: muestra el texto, resalta la frase que suena y genera por delante ----------
@@ -457,11 +533,16 @@ async function leer(nueva) {
   if (!r.ok) { avisar("Error: " + (await r.json()).detail); return; }
   const lista = await r.json();
   if (L.trabajo) fetch("/api/trabajos/" + L.trabajo.id, { method: "DELETE" });
-  Object.assign(L, { frases: lista.map(f => ({ ...f, url: null, parte: null, tono: "" })), cur: 0, sonando: true, esperando: true,
-    trabajo: null, pedido: { ...pedidoVoz(), semilla }, t0: Date.now(), guardada: false, sesion: L.sesion + 1 });
+  // Un texto de la Biblioteca sigue desde donde quedó.
+  const inicio = libro && libro.texto === texto && libro.pos < lista.length ? libro.pos : 0;
+  Object.assign(L, { frases: lista.map(f => ({ ...f, url: null, parte: null, tono: "" })), cur: inicio, sonando: true, esperando: true,
+    trabajo: null, pedido: { ...pedidoVoz(), semilla }, t0: Date.now(), guardada: false, sesion: L.sesion + 1,
+    // El audio entero (para guardar o bajar) solo se arma con textos cortos leídos desde el principio.
+    completo: lista.length <= 80 && inicio === 0 });
   pintarLector();
   $("lector").classList.remove("oculto");
-  $("generar").disabled = $("otra").disabled = true;
+  $("otra").disabled = true;
+  if (inicio) { avisar(`Sigue desde la frase ${inicio + 1} de ${lista.length}.`); L.frases[inicio].el.scrollIntoView({ block: "center" }); }
   actualizarBarra();
   bombear();
 }
@@ -482,7 +563,7 @@ function actualizarBarra() {
   const n = L.frases.length, hechas = L.frases.filter(f => f.url).length;
   const f = L.frases[L.cur];
   $("lInfo").textContent = L.cur >= n ? "Terminó" : `Frase ${L.cur + 1} de ${n}` + (f?.tono && f.tono !== "neutral" ? ` · ${TONOS[f.tono]?.[0].split(",")[0].toLowerCase() || f.tono}` : "");
-  $("lGen").textContent = hechas < n ? (L.esperando && L.sonando ? "Generando… (la primera vez carga el modelo)" : `Generadas ${hechas} de ${n}`) : "Todo generado";
+  $("lGen").textContent = hechas < n ? (L.esperando && L.sonando ? "Generando… (la primera vez carga el modelo)" : L.completo ? `Generadas ${hechas} de ${n}` : "") : "Todo generado";
   $("bPlay").textContent = L.sonando ? "⏸" : "▶";
   $("bAnt").disabled = L.cur <= 0; $("bSig").disabled = L.cur >= n - 1;
   L.frases.forEach((x, i) => { x.el.classList.toggle("act", i === L.cur); x.el.classList.toggle("pend", !x.url); });
@@ -494,6 +575,7 @@ function reproducir() {
   if (!f.url) { L.esperando = true; actualizarBarra(); bombear(); return; }
   L.esperando = false;
   vivo.src = f.url; vivo.play().catch(() => {});
+  guardarPos(L.cur);
   f.el.scrollIntoView({ behavior: "smooth", block: "center" });
   actualizarBarra();
   if ("mediaSession" in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: f.t.slice(0, 80), artist: nombreVoz(), album: "Loqtor" });
@@ -553,7 +635,8 @@ async function bombear() {
   const n = L.frases.length;
   let i = L.cur;
   while (i < n && (L.frases[i].url || L.frases[i].bajando)) i++;
-  if (i >= n) { // todo lo que sigue ya está; queda lo de atrás si se saltó
+  if (i >= n) { // todo lo que sigue ya está; queda lo de atrás si se saltó (solo en textos cortos)
+    if (!L.completo) { actualizarBarra(); return; }
     i = L.frases.findIndex(f => !f.url && !f.bajando);
     if (i < 0) { if (L.frases.every(f => f.url)) listoTodo(); return; }
   } else if (i > L.cur + ADELANTE) return;
@@ -586,7 +669,7 @@ async function bombear() {
   if (L.esperando && L.sonando && L.frases[L.cur]?.url) reproducir(); else actualizarBarra();
   bombear();
 }
-function terminar() { L.sonando = false; actualizarBarra(); }
+function terminar() { L.sonando = false; guardarPos(L.frases.length); actualizarBarra(); }
 
 // Cuando están todas las frases, arma el audio entero para guardarlo o bajarlo.
 async function listoTodo() {
