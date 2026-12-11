@@ -827,6 +827,166 @@ def borrar_voz(nombre: str):
     return {"ok": True}
 
 
+
+# ---------- Exportar a MP3 ----------
+# Genera un texto entero (por ejemplo un libro) en un MP3, en segundo plano, de a tandas de frases.
+# Cada tanda queda en su propio MP3 (los MP3 se pueden pegar uno detrás del otro), así un corte
+# (reinicio de la Mac) no pierde lo hecho: al volver a arrancar sigue desde la última tanda.
+EXPORTES = BASE / "data" / "exportes"
+EXPORTES.mkdir(parents=True, exist_ok=True)
+TANDA = 8  # frases por tanda: entre tandas el lector puede usar el modelo
+_hay_exporte = threading.Event()
+
+
+def _exp(eid: str) -> Path:
+    if not re.fullmatch(r"[0-9a-f]{32}", eid) or not (EXPORTES / eid / "meta.json").exists():
+        raise HTTPException(404, "No existe esa descarga")
+    return EXPORTES / eid
+
+
+def _meta(d: Path) -> dict:
+    return json.loads((d / "meta.json").read_text())
+
+
+def _guardar_meta(d: Path, m: dict):
+    (d / "meta.tmp").write_text(json.dumps(m, ensure_ascii=False))
+    (d / "meta.tmp").replace(d / "meta.json")
+
+
+def _exportar(d: Path):
+    m = _meta(d)
+    pedido = json.loads((d / "pedido.json").read_text())
+    lista = frases((d / "texto.txt").read_text())
+    m["total"] = len(lista)
+    m["inicio_tanda"] = time.time()
+    m["hechas_al_inicio"] = m.get("hechas", 0)
+    _guardar_meta(d, m)
+    vel = min(max(float(pedido.get("velocidad") or 1.0), 0.5), 2.0)
+    i = m.get("hechas", 0)
+    while i < len(lista):
+        if not (d / "meta.json").exists() or _meta(d).get("estado") == "cancelado":
+            return
+        bloque = lista[i:i + TANDA]
+        args, kw, _ = parametros({**pedido, "texto": None, "frases": [{"t": t, "p": q} for t, q in bloque], "desde": i})
+        gen = segmentos(*args, **kw)
+        try:
+            pares = list(gen)
+        finally:
+            gen.close()
+        audio, sr = np.concatenate([a for a, _ in pares]), pares[0][1]
+        with tempfile.TemporaryDirectory() as t:
+            w = Path(t) / "a.wav"
+            sf.write(w, audio, sr)
+            filtro = ["-filter:a", f"atempo={vel}"] if abs(vel - 1) > 0.01 else []
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(w), *filtro, "-ar", "24000", "-ac", "1",
+                            "-c:a", "libmp3lame", "-b:a", "64k", str(d / f"{i:07d}.mp3")], check=True)
+        i += len(bloque)
+        if not (d / "meta.json").exists():
+            return
+        m = _meta(d)
+        if m.get("estado") == "cancelado":
+            return
+        m["hechas"] = i
+        _guardar_meta(d, m)
+        time.sleep(0.3)  # deja pasar al lector si está esperando el modelo
+    # Une las tandas en un solo MP3 sin volver a codificar.
+    lst = d / "lista.txt"
+    lst.write_text("".join(f"file '{f.name}'\n" for f in sorted(d.glob("0*.mp3"))))
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(lst),
+                    "-c", "copy", str(d / "completo.mp3")], check=True)
+    for f in d.glob("0*.mp3"):
+        f.unlink()
+    lst.unlink()
+    m = _meta(d)
+    m.update(estado="listo", terminado=time.strftime("%Y-%m-%d %H:%M"))
+    _guardar_meta(d, m)
+
+
+def _exportador():
+    """Hace las descargas de a una, en el orden en que se pidieron."""
+    while True:
+        pendientes = sorted((d for d in EXPORTES.iterdir() if (d / "meta.json").exists()
+                             and _meta(d).get("estado") == "generando"), key=lambda d: _meta(d)["creado"])
+        if not pendientes:
+            _hay_exporte.wait(60)
+            _hay_exporte.clear()
+            continue
+        d = pendientes[0]
+        try:
+            _exportar(d)
+        except Exception as e:  # noqa: BLE001
+            if (d / "meta.json").exists():
+                m = _meta(d)
+                m.update(estado="error", error=str(getattr(e, "detail", e)))
+                _guardar_meta(d, m)
+
+
+threading.Thread(target=_exportador, daemon=True).start()
+
+
+def _resumen_exp(d: Path) -> dict:
+    m = _meta(d)
+    m["id"] = d.name
+    hechas, total = m.get("hechas", 0), m.get("total", 0)
+    m["porcentaje"] = round(100 * hechas / total) if total else 0
+    m["faltan_seg"] = None
+    if m["estado"] == "generando" and hechas > m.get("hechas_al_inicio", 0):
+        ritmo = (time.time() - m["inicio_tanda"]) / (hechas - m["hechas_al_inicio"])
+        m["faltan_seg"] = round(ritmo * (total - hechas))
+    if m["estado"] == "listo":
+        m["mb"] = round((d / "completo.mp3").stat().st_size / 1e6, 1)
+    return m
+
+
+@app.post("/api/exportes")
+def nuevo_exporte(payload: dict):
+    """JSON: {texto, titulo?, y la voz como en /api/trabajos}. Genera el MP3 entero en segundo plano."""
+    texto = str(payload.get("texto", "")).strip()
+    if not texto:
+        raise HTTPException(400, "Falta el texto")
+    if len(texto) > MAX_LECTURA:
+        raise HTTPException(400, f"Máximo {MAX_LECTURA:,} caracteres".replace(",", "."))
+    pedido = {k: v for k, v in payload.items() if k not in ("texto", "titulo", "frases", "desde")}
+    parametros({**pedido, "texto": texto[:200]})  # valida la voz antes de encolar
+    eid = uuid.uuid4().hex
+    d = EXPORTES / eid
+    d.mkdir()
+    (d / "texto.txt").write_text(texto)
+    (d / "pedido.json").write_text(json.dumps(pedido, ensure_ascii=False))
+    titulo = str(payload.get("titulo") or "").strip() or " ".join(texto.split()[:8])
+    _guardar_meta(d, {"titulo": titulo[:120], "estado": "generando", "hechas": 0, "total": len(frases(texto)),
+                      "creado": time.strftime("%Y-%m-%d %H:%M:%S"), "voz": str(payload.get("voz") or payload.get("modo") or "")})
+    _hay_exporte.set()
+    return _resumen_exp(d)
+
+
+@app.get("/api/exportes")
+def listar_exportes():
+    l = [_resumen_exp(d) for d in EXPORTES.iterdir() if (d / "meta.json").exists()]
+    return sorted(l, key=lambda m: m["creado"], reverse=True)
+
+
+@app.get("/api/exportes/{eid}/mp3")
+def bajar_exporte(eid: str):
+    d = _exp(eid)
+    f = d / "completo.mp3"
+    if not f.exists():
+        raise HTTPException(409, "Todavía no está listo")
+    nombre = re.sub(r'[\\/:*?"<>|]+', "", _meta(d)["titulo"]).strip() or "lectura"
+    return FileResponse(f, media_type="audio/mpeg", filename=f"{nombre}.mp3")
+
+
+@app.delete("/api/exportes/{eid}")
+def borrar_exporte(eid: str):
+    d = _exp(eid)
+    m = _meta(d)
+    m["estado"] = "cancelado"
+    _guardar_meta(d, m)
+    time.sleep(0.1)
+    shutil.rmtree(d, ignore_errors=True)
+    return {"ok": True}
+
+
 @app.exception_handler(subprocess.CalledProcessError)
 def ffmpeg_err(_, e):
     return JSONResponse({"detail": "No se pudo convertir el audio"}, status_code=400)

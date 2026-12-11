@@ -77,6 +77,13 @@ origen, texto, cantidad de frases y `pos`, la frase donde quedó). Un texto escr
 así se sigue desde cualquier dispositivo. Si se edita el texto cargado, deja de estar asociado
 (no pisa el guardado). Con textos de más de 80 frases o empezados a mitad no se arma el audio entero.
 
+**Descargar todo en MP3:** en Leer, «Descargar todo en MP3» le pide a la Mac el texto entero (un
+libro, por ejemplo) en un MP3. Lo hace en segundo plano (se puede cerrar la página) y la web muestra la
+barra de avance y el tiempo que falta; queda en «Mis audios» → «Lecturas enteras en MP3». Va de a
+tandas de 8 frases, cada una en su MP3 en `data/exportes/<id>/`, y al final las une sin volver a
+codificar (64 kbps, mono). Entre tandas suelta el modelo, así se puede seguir usando el lector, aunque
+más lento. Si la Mac se reinicia, sigue desde la última tanda. Hace las descargas de a una.
+
 **PDF y link:** `/api/extraer` saca el texto con pypdf (un PDF escaneado no tiene texto) o con
 trafilatura (solo el artículo de la página, sin menús; no anda con páginas que piden login).
 
@@ -124,6 +131,7 @@ qué tono usó cada frase (`GET /api/ultimos-tonos`). Los tonos entran en el `.v
   `GET /api/trabajos/{id}` → `{partes, listo, error, tonos}`; `GET /api/trabajos/{id}/{n|final}` → audio;
   `DELETE /api/trabajos/{id}` la cancela.
 - `GET|POST /api/libros` (`{titulo, origen, texto, id?}`), `GET|DELETE /api/libros/{id}`, `PUT /api/libros/{id}/pos` `{pos}`.
+- `GET|POST /api/exportes` (`{texto, titulo?, voz…}`), `GET /api/exportes/{id}/mp3`, `DELETE /api/exportes/{id}` (cancela o borra).
 - `POST /api/dividir` `{texto}` → `[{t, p}]`; `POST /api/extraer` (multipart: `archivo` PDF o `url`) → `{titulo, texto}`;
   `POST /api/unir` `{partes: [[id, n], …]}` → audio entero.
 - `POST /api/voces/{nombre}/tonos` (multipart: emocion, texto, audio), `GET|DELETE /api/voces/{nombre}/tonos/{emocion}`,
