@@ -2,12 +2,18 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Voz">
+<meta name="theme-color" content="#6b5cff">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/iconos/icono-180.png">
+<link rel="icon" href="/iconos/icono-192.png">
 <title>Voz</title>
 <style>
 :root { color-scheme: light dark; --acc: #6b5cff; }
-body { font: 16px -apple-system, system-ui, sans-serif; max-width: 640px; margin: 0 auto; padding: 16px; }
+body { font: 16px -apple-system, system-ui, sans-serif; max-width: 640px; margin: 0 auto; padding: 16px; padding-top: max(16px, env(safe-area-inset-top)); }
 h1 { font-size: 22px; margin: 4px 0 16px; }
 label { display: block; font-size: 13px; opacity: .7; margin: 14px 0 4px; }
 textarea, input, select { width: 100%; box-sizing: border-box; font: inherit; padding: 10px; border-radius: 10px; border: 1px solid #8884; background: transparent; }
@@ -28,7 +34,7 @@ details { margin-top: 24px; }
 </head>
 <body>
 <h1>Voz</h1>
-<p style="font-size:13px;opacity:.7;margin-top:-10px">En el iPhone: <a href="/atajo">instalar el Atajo «Leer en voz»</a></p>
+<p style="font-size:13px;opacity:.7;margin-top:-10px">En el iPhone: <a href="/atajo">instalar el Atajo «Leer en voz»</a> · para tenerla como app, en Safari tocá Compartir → «Agregar a inicio».</p>
 
 <label for="texto">Texto</label>
 <textarea id="texto" placeholder="Escribí o pegá el texto…"></textarea>
@@ -59,11 +65,18 @@ details { margin-top: 24px; }
 <input id="tono" placeholder="Ej.: entusiasmado, como contando un chisme">
 <label style="display:flex;gap:8px;align-items:center;opacity:1;font-size:15px;margin-top:10px"><input type="checkbox" id="auto" style="width:auto"> Tono automático: lee el texto y decide cómo decir cada frase</label></div>
 
+<label for="velocidad">Velocidad</label>
+<select id="velocidad">
+  <option value="0.8">0,8× (más lento)</option><option value="0.9">0,9×</option><option value="1" selected>Normal</option>
+  <option value="1.1">1,1×</option><option value="1.2">1,2×</option><option value="1.3">1,3× (más rápido)</option>
+</select>
+
 <div class="fila" style="margin-top:16px">
   <button id="generar">Leer en voz alta</button>
   <button id="guardarDef" class="sec" title="La voz que usa el Atajo del iPhone">Usar esta voz en el Atajo</button>
 </div>
 <div id="estado"></div>
+<audio id="vivo" class="oculto"></audio>
 <div id="versiones"></div>
 <button id="otra" class="sec oculto" style="margin-top:4px">+ Probar otra versión</button>
 <p id="ayudaGuardar" class="oculto" style="font-size:13px;opacity:.7">La voz descripta cambia un poco cada vez. Si una te gusta, tocá «Guardar como voz»: queda fija y suena siempre igual. Conviene hacerlo con un texto corto (una o dos oraciones).</p>
@@ -75,9 +88,18 @@ details { margin-top: 24px; }
   <summary>Clonar una voz</summary>
   <p style="font-size:14px;opacity:.8">Grabá a una sola persona leyendo el texto de abajo, en un lugar sin ruido (unos 15 segundos), y subí el audio. Si el audio dice otra cosa, cambiá el texto para que sea exactamente lo que dice.</p>
   <label for="cNombre">Nombre</label><input id="cNombre">
-  <label for="cAudio">Audio</label><input id="cAudio" type="file" accept="audio/*,video/*">
+  <label>Audio</label>
+  <div class="fila"><button id="cGrabar" class="sec">● Grabar ahora</button><input id="cAudio" type="file" accept="audio/*,video/*" style="flex:1.4"></div>
+  <div id="cGrabacion" class="oculto" style="font-size:14px;margin-top:6px"><span id="cTiempo"></span><audio id="cOir" controls style="margin-top:6px"></audio></div>
   <label for="cTexto">Lo que dice el audio</label><textarea id="cTexto" rows="4">Hay historias que empiezan en los lugares más simples, casi sin hacer ruido. Solo hace falta detenerse un segundo, mirar alrededor y prestar atención, porque a veces los mejores recuerdos nacen cuando menos lo esperamos.</textarea>
   <div class="fila" style="margin-top:12px"><button id="cSubir">Guardar voz</button></div>
+</details>
+
+<details id="dDicc">
+  <summary>Pronunciación</summary>
+  <p style="font-size:14px;opacity:.8">Palabras, siglas o nombres que lee mal: escribí cómo se tienen que decir. Se aplica siempre, también en el Atajo. Ej.: «npx» → «ene pe equis».</p>
+  <div id="dicc"></div>
+  <div class="fila" style="margin-top:8px"><button id="dAgregar" class="sec">+ Agregar palabra</button><button id="dGuardar">Guardar</button></div>
 </details>
 
 <script>
@@ -103,6 +125,7 @@ async function cargar(restaurar = false) {
   if (d.modo === "clon") $("clon").value = d.voz;
   $("tono").value = d.tono || "";
   $("auto").checked = d.auto !== false;
+  $("velocidad").value = String(d.velocidad || 1);
   // Vuelve a lo último que se usó en este dispositivo (sobrevive a recargas y reinicios).
   const u = restaurar && JSON.parse(localStorage.getItem("voz-ultima") || "null");
   if (u) {
@@ -113,11 +136,12 @@ async function cargar(restaurar = false) {
     if (u.modo === "clon") $("clon").value = u.voz;
     $("tono").value = u.tono || "";
     $("auto").checked = u.auto !== false;
+    if (u.velocidad) $("velocidad").value = String(u.velocidad);
   }
 }
 
 function recordar() {
-  localStorage.setItem("voz-ultima", JSON.stringify({ modo, voz: vozActual(), desc: $("desc").value, tono: $("tono").value, auto: $("auto").checked }));
+  localStorage.setItem("voz-ultima", JSON.stringify({ modo, voz: vozActual(), desc: $("desc").value, tono: $("tono").value, auto: $("auto").checked, velocidad: +$("velocidad").value }));
 }
 
 function vozActual() {
@@ -129,24 +153,58 @@ const MAX_VERSIONES = 5;
 let proxima = 0; // próxima semilla y número de versión
 
 // Lee el texto. nueva = false: arranca de cero (versión 1). nueva = true: suma otra versión a la lista.
+// iOS solo deja reproducir sonido desde un toque: se "destraba" el reproductor en el toque mismo.
+function silencio() {
+  const n = 1200, b = new ArrayBuffer(44 + n * 2), v = new DataView(b);
+  const w = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVEfmt "); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 24000, true); v.setUint32(28, 48000, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 2, true);
+  return URL.createObjectURL(new Blob([b], { type: "audio/wav" }));
+}
+const SILENCIO = silencio();
+const espera = ms => new Promise(r => setTimeout(r, ms));
+
 async function leer(nueva) {
   const texto = $("texto").value.trim();
   if (!texto) return;
+  const vivo = $("vivo");
+  vivo.src = SILENCIO; vivo.play().catch(() => {});
+  document.querySelectorAll("#versiones audio").forEach(x => x.pause());
   recordar();
-  if (!nueva) { versiones = []; proxima = 0; }
+  if (!nueva) { versiones = []; proxima = 0; mostrarVersiones(false); }
   if (versiones.length >= MAX_VERSIONES) return;
   semilla = proxima++;
   $("generar").disabled = $("otra").disabled = true;
   const t0 = Date.now();
-  $("estado").textContent = "Leyendo… (la primera vez carga el modelo, puede tardar)";
+  $("estado").textContent = "Preparando… (la primera vez carga el modelo, puede tardar)";
   try {
-    const r = await fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ texto, modo, voz: vozActual(), tono: $("tono").value, rapido: !!$("rapido").value, auto: $("auto").checked, semilla }) });
+    const r = await fetch("/api/trabajos", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ texto, modo, voz: vozActual(), tono: $("tono").value, rapido: !!$("rapido").value,
+        auto: $("auto").checked, semilla, velocidad: +$("velocidad").value }) });
     if (!r.ok) throw new Error((await r.json()).detail || r.status);
-    const blob = await r.blob();
+    const { id } = await r.json();
+    // Va reproduciendo cada parte apenas está lista, mientras se generan las siguientes.
+    let sig = 0, partes = 0;
+    const seguir = () => {
+      if (sig < partes && (vivo.paused || vivo.ended || vivo.src === SILENCIO)) {
+        vivo.src = `/api/trabajos/${id}/${sig++}`; vivo.play().catch(() => {});
+      }
+    };
+    vivo.onended = seguir;
+    for (;;) {
+      const st = await (await fetch("/api/trabajos/" + id)).json();
+      if (st.error) throw new Error(st.error);
+      partes = st.partes;
+      seguir();
+      if (st.listo) break;
+      $("estado").textContent = partes ? `Leyendo… (${partes} ${partes === 1 ? "parte lista" : "partes listas"}, sigue generando)` : "Preparando… (la primera vez carga el modelo, puede tardar)";
+      await espera(500);
+    }
+    const blob = await (await fetch(`/api/trabajos/${id}/final`)).blob();
     versiones.push({ n: semilla + 1, blob, url: URL.createObjectURL(blob), texto, modo,
       voz: modo === "diseno" ? "Descripta" : modo === "clon" ? $("clon").selectedOptions[0]?.text : vozActual() });
-    mostrarVersiones(true);
+    mostrarVersiones(false);
     $("estado").textContent = `Listo en ${((Date.now() - t0) / 1000).toFixed(1)} s`;
   } catch (e) { $("estado").textContent = "Error: " + e.message; }
   $("generar").disabled = false;
@@ -164,7 +222,7 @@ function mostrarVersiones(reproducirUltima) {
     h.textContent = versiones.length > 1 ? `Versión ${v.n}` : "Resultado";
     const au = document.createElement("audio");
     au.controls = true; au.src = v.url; au.style.cssText = "width:100%;margin-top:6px";
-    au.onplay = () => c.querySelectorAll("audio").forEach(x => x !== au && x.pause());
+    au.onplay = () => { $("vivo").pause(); c.querySelectorAll("audio").forEach(x => x !== au && x.pause()); };
     const fila = document.createElement("div"); fila.className = "fila"; fila.style.marginTop = "6px";
     const g = document.createElement("button"); g.style.padding = "8px";
     g.textContent = v.guardado ? "Guardado ✓" : "Guardar audio"; g.disabled = !!v.guardado;
@@ -185,7 +243,6 @@ function mostrarVersiones(reproducirUltima) {
     }
     d.append(h, au, fila);
     c.append(d);
-    if (reproducirUltima && v === versiones[versiones.length - 1]) au.play();
   }
   const lleno = versiones.length >= MAX_VERSIONES;
   $("otra").classList.toggle("oculto", !versiones.length);
@@ -234,7 +291,7 @@ async function guardarAudio(v) {
 
 $("guardarDef").onclick = async () => {
   await fetch("/api/default", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ modo, voz: vozActual(), tono: $("tono").value, auto: $("auto").checked, semilla: 0 }) });
+    body: JSON.stringify({ modo, voz: vozActual(), tono: $("tono").value, auto: $("auto").checked, semilla: 0, velocidad: +$("velocidad").value }) });
   $("estado").textContent = "Listo: el Atajo del iPhone usa esta voz.";
 };
 
@@ -252,11 +309,37 @@ async function guardarVoz(v) {
   else $("estado").textContent = `Voz «${j.nombre}» guardada en «Guardadas».`;
 }
 
+// Grabar desde el micrófono (Safari graba en mp4, Chrome en webm: la Mac convierte cualquiera).
+let grabado = null, grabador = null, reloj = null;
+$("cGrabar").onclick = async () => {
+  if (grabador && grabador.state === "recording") { grabador.stop(); return; }
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch { $("estado").textContent = "No pude usar el micrófono: revisá el permiso del navegador."; return; }
+  const trozos = [];
+  grabador = new MediaRecorder(stream);
+  grabador.ondataavailable = e => e.data.size && trozos.push(e.data);
+  grabador.onstop = () => {
+    stream.getTracks().forEach(t => t.stop()); clearInterval(reloj);
+    grabado = new Blob(trozos, { type: grabador.mimeType || "audio/mp4" });
+    $("cOir").src = URL.createObjectURL(grabado);
+    $("cGrabar").textContent = "● Grabar de nuevo";
+    $("cTiempo").textContent = "Grabación lista. Escuchala y, si está bien, tocá «Guardar voz».";
+  };
+  grabador.start();
+  const t0 = Date.now();
+  $("cGrabacion").classList.remove("oculto");
+  $("cGrabar").textContent = "■ Parar";
+  reloj = setInterval(() => { $("cTiempo").textContent = `Grabando… ${Math.round((Date.now() - t0) / 1000)} s (leé el texto de abajo)`; }, 250);
+};
+
 $("cSubir").onclick = async () => {
   const f = new FormData();
   f.append("nombre", $("cNombre").value); f.append("texto", $("cTexto").value);
-  if (!$("cAudio").files[0]) return;
-  f.append("audio", $("cAudio").files[0]);
+  const archivo = $("cAudio").files[0] || grabado;
+  if (!$("cNombre").value.trim()) { $("estado").textContent = "Ponele un nombre a la voz."; return; }
+  if (!archivo) { $("estado").textContent = "Grabá o elegí un audio."; return; }
+  f.append("audio", archivo, archivo.name || "grabacion");
   $("estado").textContent = "Guardando voz…";
   const r = await fetch("/api/voces", { method: "POST", body: f });
   const j = await r.json();
@@ -270,8 +353,31 @@ $("cBorrar").onclick = async () => {
   await cargar(); setModo("clon"); recordar();
   $("estado").textContent = r.ok ? `Voz «${n}» eliminada.` : "No se pudo eliminar.";
 };
+// Diccionario de pronunciación
+function filaDicc(de = "", a = "") {
+  const d = document.createElement("div"); d.className = "fila"; d.style.marginTop = "6px"; d.style.alignItems = "center";
+  d.innerHTML = '<input placeholder="Palabra"><span style="flex:0">→</span><input placeholder="Cómo decirla"><button class="sec" style="flex:0;padding:8px 12px">✕</button>';
+  const [i1, i2] = d.querySelectorAll("input"); i1.value = de; i2.value = a;
+  d.querySelector("button").onclick = () => d.remove();
+  $("dicc").append(d);
+}
+async function cargarDicc() {
+  $("dicc").innerHTML = "";
+  const l = await (await fetch("/api/diccionario")).json();
+  l.forEach(e => filaDicc(e.de, e.a));
+  if (!l.length) filaDicc();
+}
+$("dAgregar").onclick = () => filaDicc();
+$("dGuardar").onclick = async () => {
+  const l = [...$("dicc").children].map(d => { const [a, b] = d.querySelectorAll("input"); return { de: a.value, a: b.value }; });
+  const r = await fetch("/api/diccionario", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(l) });
+  $("estado").textContent = r.ok ? "Pronunciación guardada." : "No se pudo guardar.";
+  cargarDicc();
+};
+
 cargar(true);
 listarAudios();
+cargarDicc();
 document.addEventListener("change", e => { if (!e.target.closest("details")) recordar(); });
 document.querySelectorAll("#modos button").forEach(b => b.addEventListener("click", recordar));
 </script>

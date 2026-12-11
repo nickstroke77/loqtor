@@ -23,6 +23,9 @@ VOCES.mkdir(parents=True, exist_ok=True)
 AUDIOS = BASE / "data" / "audios"
 AUDIOS.mkdir(parents=True, exist_ok=True)
 CONFIG = BASE / "data" / "config.json"
+DICCIONARIO = BASE / "data" / "diccionario.json"
+TRABAJOS = BASE / "tmp" / "trabajos"
+TRABAJOS.mkdir(parents=True, exist_ok=True)
 
 MODELOS = {
     "diseno": "mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-bf16",
@@ -40,6 +43,7 @@ DEFAULT = {
     "tono": "",
     "auto": True,
     "semilla": 0,
+    "velocidad": 1.0,
 }
 
 app = FastAPI(title="Voz")
@@ -121,13 +125,15 @@ def a_wav24(src: Path, dst: Path):
     )
 
 
-def sintetizar(texto: str, modo: str, voz: str, tono: str, rapido: bool, auto: bool = False, semilla: int = 0) -> tuple[np.ndarray, int]:
+def preparar(texto: str, modo: str, voz: str, tono: str, rapido: bool) -> tuple[str, dict, str]:
+    """Valida el pedido y arma los parámetros del modelo. Corre antes de tomar el lock."""
     texto = texto.strip()
     if not texto:
         raise HTTPException(400, "Falta el texto")
     if len(texto) > MAX_CHARS:
         raise HTTPException(400, f"Máximo {MAX_CHARS} caracteres")
     kw = dict(text=texto, lang_code="spanish")
+    desc = ""
     if modo == "diseno":
         key = "diseno"
         desc = voz or DEFAULT["voz"]
@@ -142,13 +148,20 @@ def sintetizar(texto: str, modo: str, voz: str, tono: str, rapido: bool, auto: b
         key = "clon"
         d = VOCES / slug(voz)
         if not (d / "ref.wav").exists():
-            raise HTTPException(404, f"No existe la voz clonada: {voz}")
+            raise HTTPException(404, f"No existe la voz guardada: {voz}")
         kw["ref_audio"] = str(d / "ref.wav")
         kw["ref_text"] = (d / "ref.txt").read_text().strip()
     else:
         raise HTTPException(400, "modo: diseno | preset | clon")
+    return key, kw, desc
+
+
+def segmentos(texto: str, modo: str, voz: str, tono: str, rapido: bool, auto: bool = False, semilla: int = 0):
+    """Genera el audio de a partes (una por frase con las voces fijas). Cada parte trae su pausa al final."""
     import mlx.core as mx
 
+    texto = pronunciar(texto)
+    key, kw, desc = preparar(texto, modo, voz, tono, rapido)
     with _lock:
         lista = frases(texto)
         # El tono automático solo sirve donde el modelo acepta instrucciones (no en las Guardadas).
@@ -160,23 +173,39 @@ def sintetizar(texto: str, modo: str, voz: str, tono: str, rapido: bool, auto: b
                 kw["instruct"] = f"{desc} {general} {tono}".strip()
             # Un solo pase: si se corta en frases, la voz inventada cambia entre una y otra.
             mx.random.seed(semilla)
+            kw["text"] = texto
             partes = [np.array(r.audio) for r in m.generate(**kw, split_pattern="")]
-            audio = recortar(np.concatenate(partes), sr)
-        else:
-            # Voz fija: frase por frase, con pausas medidas según la puntuación.
-            trozos = []
-            base = kw.get("instruct", "")
-            for i, ((frase, pausa), t) in enumerate(zip(lista, tonos)):
-                # Semilla fija: el mismo texto sale siempre igual. Otra semilla, otra lectura.
-                mx.random.seed(semilla * 1000 + i)
-                kw["text"] = frase
-                if t:
-                    kw["instruct"] = f"{base} {t}".strip()
-                a = np.concatenate([np.array(r.audio) for r in m.generate(**kw, split_pattern="")])
-                trozos += [recortar(a, sr), np.zeros(int(sr * pausa), dtype=np.float32)]
-            audio = np.concatenate(trozos[:-1])
-        _model["last"] = time.time()
-        return audio, sr
+            _model["last"] = time.time()
+            yield recortar(np.concatenate(partes), sr), sr
+            return
+        # Voz fija: frase por frase, con pausas medidas según la puntuación.
+        base = kw.get("instruct", "")
+        for i, ((frase, pausa), t) in enumerate(zip(lista, tonos)):
+            # Semilla fija: el mismo texto sale siempre igual. Otra semilla, otra lectura.
+            mx.random.seed(semilla * 1000 + i)
+            kw["text"] = frase
+            if t:
+                kw["instruct"] = f"{base} {t}".strip()
+            a = np.concatenate([np.array(r.audio) for r in m.generate(**kw, split_pattern="")])
+            _model["last"] = time.time()
+            yield np.concatenate([recortar(a, sr), np.zeros(int(sr * pausa), dtype=np.float32)]), sr
+
+
+def sintetizar(*args, **kw) -> tuple[np.ndarray, int]:
+    partes = list(segmentos(*args, **kw))
+    return np.concatenate([a for a, _ in partes]), partes[0][1]
+
+
+def diccionario() -> list[dict]:
+    return json.loads(DICCIONARIO.read_text()) if DICCIONARIO.exists() else []
+
+
+def pronunciar(texto: str) -> str:
+    """Reemplaza palabras según el diccionario de pronunciación (palabra entera, sin mayúsculas)."""
+    for e in diccionario():
+        if e.get("de", "").strip():
+            texto = re.sub(r"(?<!\w)" + re.escape(e["de"].strip()) + r"(?!\w)", e.get("a", ""), texto, flags=re.I)
+    return texto
 
 
 # Pausa (en segundos) después de cada signo que cierra una frase.
@@ -216,10 +245,16 @@ def recortar(a: np.ndarray, sr: int, umbral: float = 0.01) -> np.ndarray:
     return a[max(0, idx[0] - m): idx[-1] + m]
 
 
-def codificar(audio: np.ndarray, sr: int, fmt: str) -> tuple[bytes, str]:
+def codificar(audio: np.ndarray, sr: int, fmt: str, velocidad: float = 1.0) -> tuple[bytes, str]:
     with tempfile.TemporaryDirectory() as t:
         w = Path(t) / "a.wav"
         sf.write(w, audio, sr)
+        v = min(max(float(velocidad or 1.0), 0.5), 2.0)
+        if abs(v - 1.0) > 0.01:
+            # atempo cambia la velocidad sin cambiar el tono de la voz.
+            w2 = Path(t) / "b.wav"
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(w), "-filter:a", f"atempo={v}", str(w2)], check=True)
+            w = w2
         if fmt == "wav":
             return w.read_bytes(), "audio/wav"
         o = Path(t) / "a.m4a"
@@ -233,6 +268,19 @@ def codificar(audio: np.ndarray, sr: int, fmt: str) -> tuple[bytes, str]:
 @app.get("/")
 def index():
     return FileResponse(BASE / "app" / "index.html")
+
+
+@app.get("/manifest.webmanifest")
+def manifest():
+    return FileResponse(BASE / "app" / "manifest.webmanifest", media_type="application/manifest+json")
+
+
+@app.get("/iconos/{nombre}")
+def icono(nombre: str):
+    f = BASE / "app" / "iconos" / nombre
+    if not re.fullmatch(r"icono-\d+\.png", nombre) or not f.exists():
+        raise HTTPException(404)
+    return FileResponse(f, media_type="image/png")
 
 
 @app.get("/atajo")
@@ -258,20 +306,107 @@ def opciones():
     return {"presets": PRESETS, "clones": clones, "default": cfg(), "voz_base": DEFAULT["voz"], "cargado": _model["key"]}
 
 
-@app.post("/api/tts")
-async def tts(payload: dict):
-    """JSON: {texto, modo?, voz?, tono?, rapido?, formato?: m4a|wav}. Sin modo usa el default."""
+def parametros(payload: dict) -> tuple[tuple, dict, float]:
+    """Completa el pedido con la voz predeterminada. Devuelve args de segmentos, kwargs y velocidad."""
     d = cfg()
     modo = payload.get("modo") or d["modo"]
     voz = payload.get("voz") if payload.get("voz") is not None else (d["voz"] if modo == d["modo"] else "")
     tono = payload.get("tono") or d.get("tono", "")
-    audio, sr = await asyncio.to_thread(
-        sintetizar, payload.get("texto", ""), modo, voz or "", tono, bool(payload.get("rapido")),
-        bool(payload.get("auto", d.get("auto", True))), int(payload.get("semilla") if payload.get("semilla") is not None else d.get("semilla", 0)),
+    args = (payload.get("texto", ""), modo, voz or "", tono, bool(payload.get("rapido")))
+    kw = dict(
+        auto=bool(payload.get("auto", d.get("auto", True))),
+        semilla=int(payload.get("semilla") if payload.get("semilla") is not None else d.get("semilla", 0)),
     )
-    data, mime = await asyncio.to_thread(codificar, audio, sr, payload.get("formato", "m4a"))
+    vel = float(payload.get("velocidad") or d.get("velocidad", 1.0))
+    preparar(pronunciar(args[0]), *args[1:])  # valida antes de encolar
+    return args, kw, vel
+
+
+@app.post("/api/tts")
+async def tts(payload: dict):
+    """JSON: {texto, modo?, voz?, tono?, rapido?, auto?, semilla?, velocidad?, formato?: m4a|wav}.
+    Sin modo usa la voz predeterminada. Devuelve el audio entero (lo usa el Atajo)."""
+    args, kw, vel = parametros(payload)
+    audio, sr = await asyncio.to_thread(sintetizar, *args, **kw)
+    data, mime = await asyncio.to_thread(codificar, audio, sr, payload.get("formato", "m4a"), vel)
     ext = "wav" if mime == "audio/wav" else "m4a"
     return Response(data, media_type=mime, headers={"Content-Disposition": f'inline; filename="voz.{ext}"'})
+
+
+# Trabajos: la web pide un texto y va bajando las frases a medida que salen,
+# así empieza a sonar antes de que termine todo.
+_trabajos: dict[str, dict] = {}
+
+
+def _correr(tid: str, args, kw, vel):
+    t = _trabajos[tid]
+    d = TRABAJOS / tid
+    todo = []
+    try:
+        for a, sr in segmentos(*args, **kw):
+            todo.append(a)
+            data, _ = codificar(a, sr, "m4a", vel)
+            (d / f"{len(todo) - 1}.m4a").write_bytes(data)
+            t["partes"] = len(todo)
+        data, _ = codificar(np.concatenate(todo), sr, "m4a", vel)
+        (d / "final.m4a").write_bytes(data)
+        t["listo"] = True
+    except HTTPException as e:
+        t["error"] = e.detail
+    except Exception as e:  # noqa: BLE001
+        t["error"] = str(e)
+
+
+@app.post("/api/trabajos")
+def nuevo_trabajo(payload: dict):
+    args, kw, vel = parametros(payload)
+    # Limpia los trabajos de más de una hora.
+    for v in list(TRABAJOS.iterdir()):
+        if time.time() - v.stat().st_mtime > 3600:
+            for f in v.iterdir():
+                f.unlink()
+            v.rmdir()
+            _trabajos.pop(v.name, None)
+    tid = uuid.uuid4().hex
+    (TRABAJOS / tid).mkdir()
+    _trabajos[tid] = {"partes": 0, "listo": False, "error": None}
+    threading.Thread(target=_correr, args=(tid, args, kw, vel), daemon=True).start()
+    return {"id": tid}
+
+
+def _trabajo(tid: str) -> dict:
+    if not re.fullmatch(r"[0-9a-f]{32}", tid) or tid not in _trabajos:
+        raise HTTPException(404, "No existe ese trabajo")
+    return _trabajos[tid]
+
+
+@app.get("/api/trabajos/{tid}")
+def estado_trabajo(tid: str):
+    return _trabajo(tid)
+
+
+@app.get("/api/trabajos/{tid}/{parte}")
+def parte_trabajo(tid: str, parte: str):
+    _trabajo(tid)
+    if not re.fullmatch(r"\d+|final", parte):
+        raise HTTPException(404)
+    f = TRABAJOS / tid / f"{parte}.m4a"
+    if not f.exists():
+        raise HTTPException(404)
+    return FileResponse(f, media_type="audio/mp4")
+
+
+@app.get("/api/diccionario")
+def ver_diccionario():
+    return diccionario()
+
+
+@app.post("/api/diccionario")
+def guardar_diccionario(entradas: list[dict]):
+    limpio = [{"de": str(e.get("de", "")).strip(), "a": str(e.get("a", "")).strip()}
+              for e in entradas if str(e.get("de", "")).strip()]
+    DICCIONARIO.write_text(json.dumps(limpio, ensure_ascii=False, indent=1))
+    return limpio
 
 
 @app.post("/api/default")

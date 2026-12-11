@@ -49,6 +49,23 @@ instrucciones; el tono sale de cómo suena el audio de referencia. Suma unos 5 s
 siempre igual, cada pedido usa una semilla fija (`semilla`, 0 por defecto). "+ Probar otra versión" en la
 web suma una versión con la semilla siguiente, sin perder las anteriores; "Leer en voz alta" vuelve a empezar de la versión 1. Lo que gusta se guarda con "Guardar audio".
 
+**Velocidad:** de 0,8× a 1,3×, con `atempo` de ffmpeg (cambia la velocidad sin cambiar el tono).
+Se guarda con la voz del Atajo.
+
+**Pronunciación:** `data/diccionario.json` (lista de `{de, a}`). Antes de generar, reemplaza cada
+palabra entera (sin importar mayúsculas) por cómo se tiene que decir. Vale también para el Atajo.
+
+**Textos largos:** la web no usa `/api/tts` sino `/api/trabajos`: la Mac genera en segundo plano
+y deja cada frase en `tmp/trabajos/<id>/<n>.m4a` apenas sale; la web las reproduce en orden
+mientras genera el resto, y al final baja `final.m4a` entero. Los trabajos de más de una hora se
+borran solos. La voz "Descripta" sale de un solo pase, así que ahí no arranca antes.
+
+**Grabar desde la web:** "Clonar una voz" tiene "Grabar ahora" (micrófono del navegador; Safari
+graba mp4 y Chrome webm, y ffmpeg convierte cualquiera). Trae de ejemplo un texto para leer.
+
+**App en el iPhone:** tiene manifest e íconos (`app/iconos/`), así que con Compartir → "Agregar a
+inicio" se abre a pantalla completa como una app.
+
 ## Datos
 
 - `data/config.json`: voz predeterminada (la que usa el Atajo). Se cambia desde la web con
@@ -63,6 +80,9 @@ web suma una versión con la semilla siguiente, sin perder las anteriores; "Leer
   → audio m4a. Sin `modo` usa la predeterminada.
 - `GET /api/opciones`, `POST /api/default`, `POST /api/voces` (multipart: nombre, texto, audio),
   `DELETE /api/voces/{nombre}`, `GET|POST /api/audios`, `GET|DELETE /api/audios/{id}`.
+- `POST /api/trabajos` (mismo JSON que `/api/tts`) → `{id}`; `GET /api/trabajos/{id}` → `{partes, listo, error}`;
+  `GET /api/trabajos/{id}/{n|final}` → audio.
+- `GET|POST /api/diccionario`.
 - `GET /atajo`: baja el Atajo de iOS.
 
 ## Atajo de iOS "Leer en voz"
