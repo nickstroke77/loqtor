@@ -64,15 +64,9 @@ details { margin-top: 24px; }
   <button id="guardarDef" class="sec" title="La voz que usa el Atajo del iPhone">Usar esta voz en el Atajo</button>
 </div>
 <div id="estado"></div>
-<audio id="player" controls class="oculto"></audio>
-<div id="p-otra" class="oculto" style="margin-top:8px;font-size:14px">¿No te convence cómo lo dijo?
-  <button id="otra" class="sec" style="padding:8px 12px;margin-left:6px">Decirlo de otra forma</button></div>
-<div id="acciones" class="fila oculto" style="margin-top:8px">
-  <button id="guardarAudio">Guardar audio</button>
-  <button id="guardarVoz" class="sec">Guardar esta voz</button>
-  <a id="bajar" class="sec" download="voz.m4a" style="text-align:center;padding:12px;border-radius:10px;background:#8883;color:inherit;text-decoration:none">Descargar</a>
-</div>
-<p id="ayudaGuardar" class="oculto" style="font-size:13px;opacity:.7">La voz descripta cambia un poco cada vez. Si esta te gusta, guardala: queda fija y se usa siempre igual. Conviene guardarla con un texto corto (una o dos oraciones).</p>
+<div id="versiones"></div>
+<button id="otra" class="sec oculto" style="margin-top:4px">+ Probar otra versión</button>
+<p id="ayudaGuardar" class="oculto" style="font-size:13px;opacity:.7">La voz descripta cambia un poco cada vez. Si una te gusta, tocá «Guardar como voz»: queda fija y suena siempre igual. Conviene hacerlo con un texto corto (una o dos oraciones).</p>
 
 <h2 style="font-size:18px;margin:28px 0 8px">Mis audios</h2>
 <div id="audios" style="font-size:14px"></div>
@@ -89,7 +83,6 @@ details { margin-top: 24px; }
 <script>
 const $ = id => document.getElementById(id);
 let modo = "diseno";
-let ultimo = null;
 let semilla = 0;
 function setModo(m) {
   modo = m;
@@ -131,15 +124,15 @@ function vozActual() {
   return modo === "diseno" ? $("desc").value : modo === "preset" ? $("preset").value : $("clon").value;
 }
 
-let textoAnterior = "";
-$("generar").onclick = async (e) => {
-  recordar();
-  // Un texto nuevo arranca de la primera versión.
-  if (e && e.isTrusted && $("texto").value.trim() !== textoAnterior) semilla = 0;
-  textoAnterior = $("texto").value.trim();
+let versiones = [];
+
+// Lee el texto. nueva = false: arranca de cero (versión 1). nueva = true: suma otra versión a la lista.
+async function leer(nueva) {
   const texto = $("texto").value.trim();
   if (!texto) return;
-  $("generar").disabled = true;
+  recordar();
+  if (!nueva) { versiones = []; semilla = 0; } else semilla = versiones.length;
+  $("generar").disabled = $("otra").disabled = true;
   const t0 = Date.now();
   $("estado").textContent = "Leyendo… (la primera vez carga el modelo, puede tardar)";
   try {
@@ -147,16 +140,49 @@ $("generar").onclick = async (e) => {
       body: JSON.stringify({ texto, modo, voz: vozActual(), tono: $("tono").value, rapido: !!$("rapido").value, auto: $("auto").checked, semilla }) });
     if (!r.ok) throw new Error((await r.json()).detail || r.status);
     const blob = await r.blob();
-    const url = URL.createObjectURL(blob);
-    ultimo = { blob, texto, modo, voz: modo === "diseno" ? "Descripta" : modo === "clon" ? $("clon").selectedOptions[0]?.text : vozActual() };
-    $("player").src = url; $("player").classList.remove("oculto"); $("player").play();
-    $("bajar").href = url; $("acciones").classList.remove("oculto"); $("p-otra").classList.remove("oculto");
-    $("guardarVoz").classList.toggle("oculto", modo === "clon");
-    $("ayudaGuardar").classList.toggle("oculto", modo !== "diseno");
-    $("estado").textContent = `Listo en ${((Date.now() - t0) / 1000).toFixed(1)} s` + (semilla ? ` · versión ${semilla + 1}` : "");
+    versiones.push({ n: versiones.length + 1, blob, url: URL.createObjectURL(blob), texto, modo,
+      voz: modo === "diseno" ? "Descripta" : modo === "clon" ? $("clon").selectedOptions[0]?.text : vozActual() });
+    mostrarVersiones(true);
+    $("estado").textContent = `Listo en ${((Date.now() - t0) / 1000).toFixed(1)} s`;
   } catch (e) { $("estado").textContent = "Error: " + e.message; }
-  $("generar").disabled = false;
-};
+  $("generar").disabled = $("otra").disabled = false;
+}
+
+function mostrarVersiones(reproducirUltima) {
+  const c = $("versiones");
+  c.innerHTML = "";
+  for (const v of versiones) {
+    const d = document.createElement("div");
+    d.style.cssText = "border:1px solid #8884;border-radius:10px;padding:10px;margin-top:10px";
+    const h = document.createElement("div");
+    h.style.cssText = "font-size:14px;font-weight:600";
+    h.textContent = versiones.length > 1 ? `Versión ${v.n}` : "Resultado";
+    const au = document.createElement("audio");
+    au.controls = true; au.src = v.url; au.style.cssText = "width:100%;margin-top:6px";
+    au.onplay = () => c.querySelectorAll("audio").forEach(x => x !== au && x.pause());
+    const fila = document.createElement("div"); fila.className = "fila"; fila.style.marginTop = "6px";
+    const g = document.createElement("button"); g.style.padding = "8px";
+    g.textContent = v.guardado ? "Guardado ✓" : "Guardar audio"; g.disabled = !!v.guardado;
+    g.onclick = () => guardarAudio(v);
+    fila.append(g);
+    if (v.modo === "diseno") {
+      const gv = document.createElement("button"); gv.className = "sec"; gv.style.padding = "8px";
+      gv.textContent = "Guardar como voz"; gv.onclick = () => guardarVoz(v);
+      fila.append(gv);
+    }
+    const b = document.createElement("a"); b.href = v.url; b.download = `voz-${v.n}.m4a`; b.textContent = "Descargar";
+    b.style.cssText = "text-align:center;padding:8px;border-radius:10px;background:#8883;color:inherit;text-decoration:none";
+    fila.append(b);
+    d.append(h, au, fila);
+    c.append(d);
+    if (reproducirUltima && v === versiones[versiones.length - 1]) au.play();
+  }
+  $("otra").classList.toggle("oculto", !versiones.length);
+  $("ayudaGuardar").classList.toggle("oculto", !versiones.some(v => v.modo === "diseno"));
+}
+
+$("generar").onclick = () => leer(false);
+$("otra").onclick = () => leer(true);
 
 async function listarAudios() {
   const l = await (await fetch("/api/audios")).json();
@@ -182,16 +208,15 @@ async function listarAudios() {
   }
 }
 
-$("guardarAudio").onclick = async () => {
-  if (!ultimo) return;
+async function guardarAudio(v) {
   const f = new FormData();
-  f.append("texto", ultimo.texto); f.append("voz", ultimo.voz); f.append("audio", ultimo.blob, "voz.m4a");
+  f.append("texto", v.texto); f.append("voz", v.voz); f.append("audio", v.blob, "voz.m4a");
   const r = await fetch("/api/audios", { method: "POST", body: f });
   $("estado").textContent = r.ok ? "Audio guardado en «Mis audios»." : "No se pudo guardar.";
+  if (r.ok) { v.guardado = true; mostrarVersiones(false); }
   listarAudios();
-};
+}
 
-$("otra").onclick = () => { semilla = semilla + 1; $("generar").click(); };
 
 $("guardarDef").onclick = async () => {
   await fetch("/api/default", { method: "POST", headers: { "Content-Type": "application/json" },
@@ -199,12 +224,11 @@ $("guardarDef").onclick = async () => {
   $("estado").textContent = "Listo: el Atajo del iPhone usa esta voz.";
 };
 
-$("guardarVoz").onclick = async () => {
-  if (!ultimo) return;
+async function guardarVoz(v) {
   const nombre = prompt("Nombre para esta voz:");
   if (!nombre) return;
   const f = new FormData();
-  f.append("nombre", nombre); f.append("texto", ultimo.texto); f.append("audio", ultimo.blob, "voz.m4a");
+  f.append("nombre", nombre); f.append("texto", v.texto); f.append("audio", v.blob, "voz.m4a");
   $("estado").textContent = "Guardando voz…";
   const r = await fetch("/api/voces", { method: "POST", body: f });
   const j = await r.json();
@@ -212,7 +236,7 @@ $("guardarVoz").onclick = async () => {
   await cargar(); setModo("clon"); $("clon").value = j.voz; $("tono").value = ""; recordar();
   if (confirm(`Voz «${j.nombre}» guardada. ¿Usarla también en el Atajo del iPhone?`)) $("guardarDef").click();
   else $("estado").textContent = `Voz «${j.nombre}» guardada en «Guardadas».`;
-};
+}
 
 $("cSubir").onclick = async () => {
   const f = new FormData();
