@@ -136,6 +136,10 @@ dialog#dlgVoz::backdrop { background: #0006; backdrop-filter: blur(3px); -webkit
 .dlg-cab h2 { font-size: 20px; margin: 0; }
 .dlg-cab .cerrar { background: transparent; color: var(--suave); width: 36px; height: 36px; padding: 0; border-radius: 50%; }
 .dlg-cab .cerrar:hover { background: var(--acc-suave); }
+.pasos { display: flex; gap: 6px; list-style: none; padding: 0; margin: 10px 0 16px; counter-reset: p; }
+.pasos li { flex: 1; counter-increment: p; font-size: 13px; font-weight: 600; color: var(--suave); padding-top: 8px; border-top: 3px solid var(--linea); }
+.pasos li::before { content: counter(p) ". "; }
+.pasos li.on, .pasos li.hecho { color: var(--acc); border-color: var(--acc); }
 .vacio { grid-column: 1 / -1; text-align: center; color: var(--suave); padding: 48px 20px; border: 1.5px dashed var(--linea); border-radius: 16px; }
 
 /* Celular: menú abajo */
@@ -336,13 +340,32 @@ dialog#dlgVoz::backdrop { background: #0006; backdrop-filter: blur(3px); -webkit
 </main>
 <dialog id="dlgVoz">
   <form method="dialog" class="dlg-cab"><h2>Nueva voz</h2><button class="cerrar" value="x" title="Cerrar">✕</button></form>
-      <p class="ayuda">Grabá a una sola persona leyendo el texto de abajo, en un lugar sin ruido (unos 15 segundos), o subí un audio. Si el audio dice otra cosa, cambiá el texto para que sea exactamente lo que dice.</p>
-      <label for="cNombre">Nombre</label><input id="cNombre">
-      <label>Audio</label>
-      <div class="fila"><button id="cGrabar" class="sec">● Grabar ahora</button><label for="cAudio" class="boton sec" id="cAudioEt" style="cursor:pointer">Subir un audio…</label><input id="cAudio" type="file" accept="audio/*,video/*" class="oculto"></div>
-      <div id="cGrabacion" class="oculto" style="font-size:14px;margin-top:6px"><span id="cTiempo"></span><audio id="cOir" controls style="margin-top:6px"></audio></div>
-      <label for="cTexto">Lo que dice el audio</label><textarea id="cTexto" rows="4">Hay historias que empiezan en los lugares más simples, casi sin hacer ruido. Solo hace falta detenerse un segundo, mirar alrededor y prestar atención, porque a veces los mejores recuerdos nacen cuando menos lo esperamos.</textarea>
-      <button id="cSubir" style="width:100%;margin-top:12px">Guardar voz</button>
+  <ol class="pasos" id="nvPasos"><li class="on">Grabar</li><li>Probar</li><li>Tonos</li></ol>
+
+  <section id="nv1">
+    <p class="ayuda">Grabá a una sola persona leyendo el texto de abajo, en un lugar sin ruido (unos 15 segundos), o subí un audio. Si el audio dice otra cosa, cambiá el texto para que sea exactamente lo que dice.</p>
+    <label for="cNombre">Nombre</label><input id="cNombre" placeholder="Ej.: Mamá, Abuelo, Locutor…">
+    <label for="cTexto">Texto para leer</label><textarea id="cTexto" rows="4">Hay historias que empiezan en los lugares más simples, casi sin hacer ruido. Solo hace falta detenerse un segundo, mirar alrededor y prestar atención, porque a veces los mejores recuerdos nacen cuando menos lo esperamos.</textarea>
+    <label>Audio</label>
+    <div class="fila"><button id="cGrabar" class="sec">● Grabar ahora</button><label for="cAudio" class="boton sec" id="cAudioEt" style="cursor:pointer">Subir un audio…</label><input id="cAudio" type="file" accept="audio/*,video/*" class="oculto"></div>
+    <div id="cGrabacion" class="oculto" style="font-size:14px;margin-top:8px"><span id="cTiempo"></span><audio id="cOir" controls style="margin-top:6px"></audio></div>
+    <button id="cSubir" style="width:100%;margin-top:16px">Guardar y probarla →</button>
+  </section>
+
+  <section id="nv2" class="oculto">
+    <p class="ayuda">Escuchá cómo lee la voz nueva. Podés cambiar el texto de prueba. Si no se parece, volvé a grabar (mejor sin ruido y con la voz natural).</p>
+    <label for="nvPrueba">Texto de prueba</label>
+    <textarea id="nvPrueba" rows="3">Hola, soy tu nueva voz. ¿Qué tal sueno? Si te gusta, la podés usar para leer libros, artículos o lo que quieras.</textarea>
+    <button id="nvOir" class="sec" style="width:100%;margin-top:10px">▶ Escuchar</button>
+    <audio id="nvAudio" controls class="oculto" style="margin-top:10px"></audio>
+    <div class="fila" style="margin-top:16px"><button id="nvRegrabar" class="sec">← Volver a grabar</button><button id="nvAtonos">Me gusta: seguir →</button></div>
+  </section>
+
+  <section id="nv3" class="oculto">
+    <p class="ayuda">Opcional. Grabá la misma voz diciendo cada texto con esa emoción (unos 10 segundos). Con «Tono automático», cada frase se lee con el tono que le corresponde. No hace falta grabarlos todos: se pueden agregar después desde «Tonos de esta voz».</p>
+    <div id="nvTonos"></div>
+    <button id="nvListo" style="width:100%;margin-top:16px">Listo</button>
+  </section>
 </dialog>
 <div id="estado"></div>
 
@@ -895,8 +918,14 @@ $("cGrabar").onclick = ev => grabarCon(ev.currentTarget, b => {
   $("cGrabacion").classList.remove("oculto");
   $("cOir").src = URL.createObjectURL(b);
   $("cGrabar").textContent = "● Grabar de nuevo";
-  $("cTiempo").textContent = "Grabación lista. Escuchala y, si está bien, tocá «Guardar voz».";
+  $("cTiempo").textContent = "Grabación lista. Escuchala y, si está bien, tocá «Guardar y probarla».";
 }, () => { $("cGrabacion").classList.remove("oculto"); $("cTiempo").textContent = "Grabando… leé el texto de abajo y tocá Parar."; });
+let nvVoz = null;
+function nvPaso(n) {
+  [1, 2, 3].forEach(k => $("nv" + k).classList.toggle("oculto", k !== n));
+  [...$("nvPasos").children].forEach((li, k) => { li.classList.toggle("on", k === n - 1); li.classList.toggle("hecho", k < n - 1); });
+  if (n === 3) { pintarTonos(); $("nvTonos").append($("tonos")); }
+}
 $("cSubir").onclick = async () => {
   const f = new FormData();
   f.append("nombre", $("cNombre").value); f.append("texto", $("cTexto").value);
@@ -904,12 +933,36 @@ $("cSubir").onclick = async () => {
   if (!$("cNombre").value.trim()) { avisar("Ponele un nombre a la voz."); return; }
   if (!archivo) { avisar("Grabá o elegí un audio."); return; }
   f.append("audio", archivo, archivo.name || "grabacion");
-  avisar("Guardando voz…");
+  $("cSubir").disabled = true; $("cSubir").textContent = "Guardando…";
   const r = await fetch("/api/voces", { method: "POST", body: f });
   const j = await r.json();
-  avisar(r.ok ? `Voz «${j.nombre}» guardada. Ya la estás usando.` : "Error: " + j.detail);
-  await cargar(); if (r.ok) { setModo("clon"); $("clon").value = j.voz; pintarTonos(); recordar(); $("dlgVoz").close(); }
+  $("cSubir").disabled = false; $("cSubir").textContent = "Guardar y probarla →";
+  if (!r.ok) { avisar("Error: " + j.detail); return; }
+  nvVoz = j.voz;
+  await cargar(); setModo("clon"); $("clon").value = j.voz; pintarTonos(); recordar();
+  nvPaso(2);
+  $("nvOir").click();
 };
+$("nvOir").onclick = async () => {
+  $("nvOir").disabled = true; $("nvOir").textContent = "Generando… (la primera vez tarda un poco)";
+  const r = await fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ texto: $("nvPrueba").value, modo: "clon", voz: nvVoz, auto: false, rapido: $("rapido").value === "max" ? "max" : !!$("rapido").value }) });
+  $("nvOir").disabled = false; $("nvOir").textContent = "▶ Escuchar de nuevo";
+  if (!r.ok) { avisar("No se pudo generar: " + (await r.json()).detail); return; }
+  $("nvAudio").src = URL.createObjectURL(await r.blob()); $("nvAudio").classList.remove("oculto"); $("nvAudio").play();
+};
+$("nvRegrabar").onclick = async () => {
+  if (nvVoz) await fetch("/api/voces/" + encodeURIComponent(nvVoz), { method: "DELETE" });
+  nvVoz = null; await cargar(); nvPaso(1);
+};
+$("nvAtonos").onclick = () => nvPaso(3);
+$("nvListo").onclick = () => $("dlgVoz").close();
+$("dlgVoz").addEventListener("close", () => {
+  $("dTonos").append($("tonos"));  // los tonos vuelven a su lugar en Voces
+  $("nvAudio").pause();
+  if (nvVoz) avisar(`Voz «${$("cNombre").value.trim()}» lista. Ya la estás usando.`);
+  nvVoz = null;
+});
 $("cExportar").onclick = () => {
   const v = $("clon").value; if (!v) return;
   location.href = "/api/voces/" + encodeURIComponent(v) + "/exportar";
@@ -1024,7 +1077,11 @@ $("bMp3").onclick = async () => {
 listarExportes();
 
 $("cAudio").onchange = () => { const f = $("cAudio").files[0]; $("cAudioEt").textContent = f ? "📎 " + f.name : "Subir un audio…"; };
-$("bNuevaVoz").onclick = () => $("dlgVoz").showModal();
+$("bNuevaVoz").onclick = () => {
+  $("cNombre").value = ""; $("cAudio").value = ""; $("cAudioEt").textContent = "Subir un audio…"; grabado = null;
+  $("cGrabacion").classList.add("oculto"); $("cGrabar").textContent = "● Grabar ahora"; $("nvAudio").classList.add("oculto");
+  $("nvOir").textContent = "▶ Escuchar"; nvPaso(1); $("dlgVoz").showModal();
+};
 cargar(true);
 cargarDicc();
 document.addEventListener("change", e => { if (!e.target.closest("details, dialog") && e.target.type !== "file") recordar(); });
