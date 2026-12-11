@@ -128,6 +128,14 @@ body:has(#lector:not(.oculto)) #estado { bottom: calc(var(--abajo) + var(--repro
 .barrita i { display: block; height: 100%; background: var(--acc); border-radius: 3px; }
 #libros .fila > *, #audios .fila > *, .exp .fila > * { flex: 1 1 auto; white-space: nowrap; }
 body:has(#lector.oculto) #barra { display: none; }
+.cab-pagina { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.cab-pagina button { flex: 0 0 auto; margin-top: 4px; }
+dialog#dlgVoz { width: min(560px, calc(100% - 24px)); max-height: calc(100% - 24px); border: 1px solid var(--linea); border-radius: 18px; padding: 22px; background: var(--panel); color: var(--texto); box-shadow: 0 20px 60px #0005; }
+dialog#dlgVoz::backdrop { background: #0006; backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+.dlg-cab { display: flex; align-items: center; justify-content: space-between; margin: 0 0 4px; }
+.dlg-cab h2 { font-size: 20px; margin: 0; }
+.dlg-cab .cerrar { background: transparent; color: var(--suave); width: 36px; height: 36px; padding: 0; border-radius: 50%; }
+.dlg-cab .cerrar:hover { background: var(--acc-suave); }
 .vacio { grid-column: 1 / -1; text-align: center; color: var(--suave); padding: 48px 20px; border: 1.5px dashed var(--linea); border-radius: 16px; }
 
 /* Celular: menú abajo */
@@ -259,7 +267,7 @@ body:has(#lector.oculto) #barra { display: none; }
 
 <!-- ============ VOCES ============ -->
 <section id="pg-voces" class="oculto">
-  <h2 class="titulo-pagina">Voces</h2><p class="bajada">Con qué voz se lee, sus tonos y cómo pronuncia.</p>
+  <div class="cab-pagina"><div><h2 class="titulo-pagina">Voces</h2><p class="bajada">Con qué voz se lee, sus tonos y cómo pronuncia.</p></div><button id="bNuevaVoz">+ Nueva voz</button></div>
   <div class="tarjeta">
     <h2>Voz para leer</h2>
     <div class="seg" id="modos">
@@ -300,18 +308,6 @@ body:has(#lector.oculto) #barra { display: none; }
     </details>
   </div>
 
-  <div class="tarjeta">
-    <details>
-      <summary>Nueva voz (clonar)</summary>
-      <p class="ayuda">Grabá a una sola persona leyendo el texto de abajo, en un lugar sin ruido (unos 15 segundos), o subí un audio. Si el audio dice otra cosa, cambiá el texto para que sea exactamente lo que dice.</p>
-      <label for="cNombre">Nombre</label><input id="cNombre">
-      <label>Audio</label>
-      <div class="fila"><button id="cGrabar" class="sec">● Grabar ahora</button><input id="cAudio" type="file" accept="audio/*,video/*" style="flex:1.4"></div>
-      <div id="cGrabacion" class="oculto" style="font-size:14px;margin-top:6px"><span id="cTiempo"></span><audio id="cOir" controls style="margin-top:6px"></audio></div>
-      <label for="cTexto">Lo que dice el audio</label><textarea id="cTexto" rows="4">Hay historias que empiezan en los lugares más simples, casi sin hacer ruido. Solo hace falta detenerse un segundo, mirar alrededor y prestar atención, porque a veces los mejores recuerdos nacen cuando menos lo esperamos.</textarea>
-      <button id="cSubir" style="width:100%;margin-top:12px">Guardar voz</button>
-    </details>
-  </div>
 
   <div class="tarjeta">
     <details id="dDicc">
@@ -338,6 +334,16 @@ body:has(#lector.oculto) #barra { display: none; }
 </section>
 
 </main>
+<dialog id="dlgVoz">
+  <form method="dialog" class="dlg-cab"><h2>Nueva voz</h2><button class="cerrar" value="x" title="Cerrar">✕</button></form>
+      <p class="ayuda">Grabá a una sola persona leyendo el texto de abajo, en un lugar sin ruido (unos 15 segundos), o subí un audio. Si el audio dice otra cosa, cambiá el texto para que sea exactamente lo que dice.</p>
+      <label for="cNombre">Nombre</label><input id="cNombre">
+      <label>Audio</label>
+      <div class="fila"><button id="cGrabar" class="sec">● Grabar ahora</button><label for="cAudio" class="boton sec" id="cAudioEt" style="cursor:pointer">Subir un audio…</label><input id="cAudio" type="file" accept="audio/*,video/*" class="oculto"></div>
+      <div id="cGrabacion" class="oculto" style="font-size:14px;margin-top:6px"><span id="cTiempo"></span><audio id="cOir" controls style="margin-top:6px"></audio></div>
+      <label for="cTexto">Lo que dice el audio</label><textarea id="cTexto" rows="4">Hay historias que empiezan en los lugares más simples, casi sin hacer ruido. Solo hace falta detenerse un segundo, mirar alrededor y prestar atención, porque a veces los mejores recuerdos nacen cuando menos lo esperamos.</textarea>
+      <button id="cSubir" style="width:100%;margin-top:12px">Guardar voz</button>
+</dialog>
 <div id="estado"></div>
 
 <script>
@@ -902,7 +908,7 @@ $("cSubir").onclick = async () => {
   const r = await fetch("/api/voces", { method: "POST", body: f });
   const j = await r.json();
   avisar(r.ok ? `Voz «${j.nombre}» guardada. Ya la estás usando.` : "Error: " + j.detail);
-  await cargar(); if (r.ok) { setModo("clon"); $("clon").value = j.voz; pintarTonos(); recordar(); }
+  await cargar(); if (r.ok) { setModo("clon"); $("clon").value = j.voz; pintarTonos(); recordar(); $("dlgVoz").close(); }
 };
 $("cExportar").onclick = () => {
   const v = $("clon").value; if (!v) return;
@@ -1017,9 +1023,11 @@ $("bMp3").onclick = async () => {
 };
 listarExportes();
 
+$("cAudio").onchange = () => { const f = $("cAudio").files[0]; $("cAudioEt").textContent = f ? "📎 " + f.name : "Subir un audio…"; };
+$("bNuevaVoz").onclick = () => $("dlgVoz").showModal();
 cargar(true);
 cargarDicc();
-document.addEventListener("change", e => { if (!e.target.closest("details") && e.target.type !== "file") recordar(); });
+document.addEventListener("change", e => { if (!e.target.closest("details, dialog") && e.target.type !== "file") recordar(); });
 </script>
 </body>
 </html>
