@@ -53,14 +53,16 @@ web pasa a la semilla siguiente; la que gusta se guarda con "Usar como predeterm
 
 - `data/config.json`: voz predeterminada (la que usa el Atajo). Se cambia desde la web con
   "Usar como predeterminada".
-- `data/voces/<nombre>/ref.wav` + `ref.txt`: voces clonadas.
+- `data/voces/<nombre>/ref.wav` + `ref.txt`: voces guardadas (clonadas).
+- `data/audios/<id>.m4a` + `.json`: "Mis audios", los que se guardaron con "Guardar audio" para
+  volver a escucharlos sin generarlos de nuevo.
 
 ## API
 
 - `POST /api/tts` JSON `{texto, modo?: diseno|preset|clon, voz?, tono?, rapido?, formato?: m4a|wav}`
   → audio m4a. Sin `modo` usa la predeterminada.
 - `GET /api/opciones`, `POST /api/default`, `POST /api/voces` (multipart: nombre, texto, audio),
-  `DELETE /api/voces/{nombre}`.
+  `DELETE /api/voces/{nombre}`, `GET|POST /api/audios`, `GET|DELETE /api/audios/{id}`.
 - `GET /atajo`: baja el Atajo de iOS.
 
 ## Atajo de iOS "Leer en voz"

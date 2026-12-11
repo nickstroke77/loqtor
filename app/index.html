@@ -67,10 +67,14 @@ details { margin-top: 24px; }
 <div id="estado"></div>
 <audio id="player" controls class="oculto"></audio>
 <div id="acciones" class="fila oculto" style="margin-top:8px">
-  <button id="guardarVoz">Guardar esta voz</button>
+  <button id="guardarAudio">Guardar audio</button>
+  <button id="guardarVoz" class="sec">Guardar esta voz</button>
   <a id="bajar" class="sec" download="voz.m4a" style="text-align:center;padding:12px;border-radius:10px;background:#8883;color:inherit;text-decoration:none">Descargar</a>
 </div>
 <p id="ayudaGuardar" class="oculto" style="font-size:13px;opacity:.7">La voz descripta cambia un poco cada vez. Si esta te gusta, guardala: queda fija y se usa siempre igual. Conviene guardarla con un texto corto (una o dos oraciones).</p>
+
+<h2 style="font-size:18px;margin:28px 0 8px">Mis audios</h2>
+<div id="audios" style="font-size:14px"></div>
 
 <details>
   <summary>Clonar una voz</summary>
@@ -141,7 +145,7 @@ $("generar").onclick = async () => {
     if (!r.ok) throw new Error((await r.json()).detail || r.status);
     const blob = await r.blob();
     const url = URL.createObjectURL(blob);
-    ultimo = { blob, texto, modo };
+    ultimo = { blob, texto, modo, voz: modo === "diseno" ? "descripta" : vozActual() };
     $("player").src = url; $("player").classList.remove("oculto"); $("player").play();
     $("bajar").href = url; $("acciones").classList.remove("oculto");
     $("guardarVoz").classList.toggle("oculto", modo === "clon");
@@ -149,6 +153,39 @@ $("generar").onclick = async () => {
     $("estado").textContent = `Listo en ${((Date.now() - t0) / 1000).toFixed(1)} s` + (semilla ? ` · lectura ${semilla}` : "");
   } catch (e) { $("estado").textContent = "Error: " + e.message; }
   $("generar").disabled = false;
+};
+
+async function listarAudios() {
+  const l = await (await fetch("/api/audios")).json();
+  $("audios").innerHTML = l.length ? "" : "<p style='opacity:.6'>Todavía no guardaste ninguno. Generá un texto y tocá «Guardar audio».</p>";
+  for (const a of l) {
+    const d = document.createElement("div");
+    d.style.cssText = "border:1px solid #8884;border-radius:10px;padding:10px;margin-bottom:8px";
+    const t = document.createElement("div");
+    t.textContent = a.texto.length > 140 ? a.texto.slice(0, 140) + "…" : a.texto;
+    const meta = document.createElement("div");
+    meta.style.cssText = "font-size:12px;opacity:.6;margin:4px 0";
+    meta.textContent = `${a.fecha} · ${a.voz}`;
+    const au = document.createElement("audio");
+    au.controls = true; au.preload = "none"; au.src = "/api/audios/" + a.id; au.style.marginTop = "4px";
+    const fila = document.createElement("div"); fila.className = "fila"; fila.style.marginTop = "6px";
+    const bajar = document.createElement("a"); bajar.href = au.src; bajar.download = "voz.m4a"; bajar.textContent = "Descargar";
+    bajar.style.cssText = "text-align:center;padding:8px;border-radius:10px;background:#8883;color:inherit;text-decoration:none";
+    const borrar = document.createElement("button"); borrar.className = "sec"; borrar.textContent = "Eliminar"; borrar.style.padding = "8px";
+    borrar.onclick = async () => { if (!confirm("¿Eliminar este audio?")) return; await fetch("/api/audios/" + a.id, { method: "DELETE" }); listarAudios(); };
+    fila.append(bajar, borrar);
+    d.append(t, meta, au, fila);
+    $("audios").append(d);
+  }
+}
+
+$("guardarAudio").onclick = async () => {
+  if (!ultimo) return;
+  const f = new FormData();
+  f.append("texto", ultimo.texto); f.append("voz", ultimo.voz); f.append("audio", ultimo.blob, "voz.m4a");
+  const r = await fetch("/api/audios", { method: "POST", body: f });
+  $("estado").textContent = r.ok ? "Audio guardado en «Mis audios»." : "No se pudo guardar.";
+  listarAudios();
 };
 
 $("otra").onclick = () => { semilla = semilla + 1; $("generar").click(); };
@@ -192,6 +229,7 @@ $("cBorrar").onclick = async () => {
   $("estado").textContent = r.ok ? `Voz «${v}» eliminada.` : "No se pudo eliminar.";
 };
 cargar(true);
+listarAudios();
 document.addEventListener("change", e => { if (!e.target.closest("details")) recordar(); });
 document.querySelectorAll("#modos button").forEach(b => b.addEventListener("click", recordar));
 </script>

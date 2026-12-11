@@ -20,6 +20,8 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 BASE = Path(__file__).resolve().parent.parent
 VOCES = BASE / "data" / "voces"
 VOCES.mkdir(parents=True, exist_ok=True)
+AUDIOS = BASE / "data" / "audios"
+AUDIOS.mkdir(parents=True, exist_ok=True)
 CONFIG = BASE / "data" / "config.json"
 
 MODELOS = {
@@ -284,6 +286,45 @@ async def nueva_voz(nombre: str = Form(...), texto: str = Form(...), audio: Uplo
         raw.unlink(missing_ok=True)
     (d / "ref.txt").write_text(texto.strip())
     return {"ok": True, "voz": s}
+
+
+@app.get("/api/audios")
+def listar_audios():
+    out = []
+    for j in sorted(AUDIOS.glob("*.json"), reverse=True):
+        out.append({"id": j.stem, **json.loads(j.read_text())})
+    return out
+
+
+@app.post("/api/audios")
+async def guardar_audio(texto: str = Form(...), voz: str = Form(""), audio: UploadFile = File(...)):
+    aid = time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
+    (AUDIOS / f"{aid}.m4a").write_bytes(await audio.read())
+    (AUDIOS / f"{aid}.json").write_text(json.dumps(
+        {"texto": texto, "voz": voz, "fecha": time.strftime("%Y-%m-%d %H:%M")}, ensure_ascii=False))
+    return {"ok": True, "id": aid}
+
+
+def _audio(aid: str) -> Path:
+    if not re.fullmatch(r"[0-9a-f-]+", aid):
+        raise HTTPException(404)
+    return AUDIOS / f"{aid}.m4a"
+
+
+@app.get("/api/audios/{aid}")
+def bajar_audio(aid: str):
+    f = _audio(aid)
+    if not f.exists():
+        raise HTTPException(404)
+    return FileResponse(f, media_type="audio/mp4", filename=f"{aid}.m4a")
+
+
+@app.delete("/api/audios/{aid}")
+def borrar_audio(aid: str):
+    f = _audio(aid)
+    f.unlink(missing_ok=True)
+    f.with_suffix(".json").unlink(missing_ok=True)
+    return {"ok": True}
 
 
 @app.delete("/api/voces/{nombre}")
