@@ -266,7 +266,7 @@ dialog#dlgVoz::backdrop { background: #0006; backdrop-filter: blur(3px); -webkit
     <label class="chk"><input type="checkbox" id="auto"> <span id="autoTexto">Tono automático</span></label>
 
     <button id="generar"><svg class="ico" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>Leer en voz alta</button>
-    <button id="bMp3" class="sec" style="width:100%;margin-top:8px">Descargar todo en MP3</button>
+    <button id="bMp3" class="sec" style="width:100%;margin-top:8px">Descargar lectura completa</button>
     <div id="exportesLeer"></div>
   </div>
  </div>
@@ -1058,7 +1058,7 @@ $("dGuardar").onclick = async () => {
   cargarDicc();
 };
 
-// ---------- Descargar todo en MP3 ----------
+// ---------- Descargar lectura completa ----------
 // La Mac genera el texto entero en segundo plano: se puede cerrar la página y sigue.
 const mios = new Set(JSON.parse(sessionStorage.getItem("exp-mios") || "[]"));
 let relojExp;
@@ -1093,7 +1093,7 @@ async function listarExportes() {
   for (const e of l) if (antes[e.id] === "generando" && e.estado === "listo") avisar(`Listo el MP3 de «${e.titulo}».`);
   antes = Object.fromEntries(l.map(e => [e.id, e.estado]));
   $("exportes").replaceChildren(...l.map(tarjetaExp));
-  if (!l.length) $("exportes").innerHTML = "<div class='vacio'>Todavía no hay nada.<br>Para tener una lectura en MP3, cargala en «Leer» y tocá «Descargar todo en MP3». Un texto corto ya leído también se puede guardar con «Guardar en Mis audios».</div>";
+  if (!l.length) $("exportes").innerHTML = "<div class='vacio'>Todavía no hay nada.<br>Para tener una lectura en MP3, cargala en «Leer» y tocá «Descargar lectura completa». Un texto corto ya leído también se puede guardar con «Guardar en Mis audios».</div>";
   $("exportesLeer").replaceChildren(...l.filter(e => mios.has(e.id)).map(tarjetaExp));
   clearTimeout(relojExp);
   if (l.some(e => e.estado === "generando")) relojExp = setTimeout(listarExportes, 4000);

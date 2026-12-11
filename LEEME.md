@@ -77,7 +77,7 @@ origen, texto, cantidad de frases y `pos`, la frase donde quedó). Un texto escr
 así se sigue desde cualquier dispositivo. Si se edita el texto cargado, deja de estar asociado
 (no pisa el guardado). Con textos de más de 80 frases o empezados a mitad no se arma el audio entero.
 
-**Descargar todo en MP3:** en Leer, «Descargar todo en MP3» le pide a la Mac el texto entero (un
+**Descargar lectura completa:** en Leer, «Descargar lectura completa» le pide a la Mac el texto entero (un
 libro, por ejemplo) en un MP3. Lo hace en segundo plano (se puede cerrar la página) y la web muestra la
 barra de avance y el tiempo que falta; queda en «Mis audios». Va de a
 tandas de 8 frases, cada una en su MP3 en `data/exportes/<id>/`, y al final las une sin volver a
@@ -119,7 +119,7 @@ qué tono usó cada frase (`GET /api/ultimos-tonos`). Los tonos entran en el `.v
   dispositivo recuerda la última que usó). Se edita a mano.
 - `data/voces/<nombre>/ref.wav` + `ref.txt`: voces guardadas (clonadas).
 - "Mis audios" es una sola lista de MP3, en `data/exportes/<id>/` (`completo.mp3` + `meta.json`): las lecturas
-  enteras de «Descargar todo en MP3» y los textos cortos ya leídos que se guardan con «Guardar en Mis audios».
+  enteras de «Descargar lectura completa» y los textos cortos ya leídos que se guardan con «Guardar en Mis audios».
 - Un mismo texto no se repite en la Biblioteca: si se trae de nuevo, se usa el que ya está (con su posición).
 
 ## API
