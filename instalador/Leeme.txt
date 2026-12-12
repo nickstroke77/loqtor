@@ -16,11 +16,12 @@ Abrí «Loqtor» desde Aplicaciones o con Spotlight (Cmd + espacio, «Loqtor»).
 Arranca solo cada vez que prendés la Mac. Para tenerlo en el Dock: en Safari, Archivo → «Agregar al Dock».
 
 VOCES
-Una voz que te pasen como archivo .voz se carga en Voces → Guardadas → Importar.
+Una voz que te pasen como archivo .voz se carga en Voces → «Importar .voz».
 
 ACTUALIZAR
-Con una versión nueva de esta carpeta, volvé a hacer doble clic en «instalar.command».
-No se pierden las voces, la Biblioteca ni Mis audios.
+Bajá el instalador de nuevo (el link «Bajar Loqtor para otra Mac» en loqtor.npx.ar) y volvé a hacer
+doble clic en «instalar.command». Te dice qué versión tenías y a cuál actualiza. No se pierden las voces,
+la Biblioteca, las charlas ni Mis audios. La versión instalada se ve abajo a la izquierda en Loqtor.
 
 QUITAR
 Doble clic en «desinstalar.command».

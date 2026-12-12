@@ -14,9 +14,17 @@ paso() { printf '\n\033[1;35m▸ %s\033[0m\n' "$1"; }
 falla() { printf '\n\033[1;31m✗ %s\033[0m\n\n' "$1"; read -r -p "Tocá Enter para cerrar." _; exit 1; }
 
 clear 2>/dev/null || true
+NUEVA="$(cat "$ORIGEN/VERSION" 2>/dev/null || echo "?")"
+ANTES=""
+[ -x "$DIR/venv/bin/python" ] && ANTES="$(cat "$DIR/VERSION" 2>/dev/null || echo "anterior")"
 echo "Instalador de Loqtor"
 echo "===================="
-echo "Tarda un rato (la primera vez baja unos 16 GB). No cierres esta ventana."
+if [ -n "$ANTES" ]; then
+  echo "Ya está instalado (versión $ANTES). Lo actualizo a la versión $NUEVA."
+  echo "Las voces, la Biblioteca, las charlas y Mis audios no se tocan."
+else
+  echo "Versión $NUEVA. Tarda un rato (la primera vez baja unos 16 GB). No cierres esta ventana."
+fi
 
 [ "$(uname -m)" = "arm64" ] || falla "Loqtor necesita una Mac con chip de Apple (M1 o posterior)."
 
@@ -34,6 +42,7 @@ paso "2 de 5 · Programa"
 mkdir -p "$DIR/logs" "$DIR/data"
 rsync -a --delete "$ORIGEN/app/" "$DIR/app/"
 cp "$ORIGEN/requirements.txt" "$DIR/"
+[ -f "$ORIGEN/VERSION" ] && cp "$ORIGEN/VERSION" "$DIR/"
 [ -x "$DIR/venv/bin/python" ] || "$PY" -m venv "$DIR/venv"
 "$DIR/venv/bin/pip" install -q --upgrade pip
 "$DIR/venv/bin/pip" install -q -r "$DIR/requirements.txt" || falla "No se pudieron instalar las dependencias."
@@ -42,12 +51,25 @@ paso "3 de 5 · Modelos de voz (lo más largo: unos 16 GB)"
 if [ -z "${LOQTOR_SIN_MODELOS:-}" ]; then
   "$DIR/venv/bin/python" - <<'EOF' || falla "No se pudieron bajar los modelos. Revisá internet y volvé a correr el instalador: sigue desde donde quedó."
 from huggingface_hub import snapshot_download
-# Calidad Normal de los tres tipos de voz y el modelo que elige el tono. Máxima y Rápida se bajan solas la primera vez que se eligen.
+# Voz (calidad Normal), transcripción y el modelo de lenguaje (tono automático y Charlar). Máxima y Rápida se bajan solas la primera vez que se eligen.
 for m in ["mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit",
           "mlx-community/Qwen3-ASR-1.7B-8bit",
           "mlx-community/Qwen3-8B-4bit"]:
     print("  ·", m.split("/")[1], flush=True)
     snapshot_download(m)
+
+# Modelos de versiones viejas de Loqtor que ya no se usan: se borran para liberar lugar.
+import shutil
+from pathlib import Path
+cache = Path.home() / ".cache/huggingface/hub"
+for viejo in ["Qwen3-TTS-12Hz-1.7B-VoiceDesign-8bit", "Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit",
+              "Qwen3-TTS-12Hz-1.7B-VoiceDesign-4bit", "Qwen3-TTS-12Hz-1.7B-CustomVoice-4bit",
+              "Qwen3-TTS-12Hz-1.7B-VoiceDesign-bf16", "Qwen3-TTS-12Hz-1.7B-CustomVoice-bf16",
+              "Qwen3-4B-Instruct-2507-4bit"]:
+    d = cache / f"models--mlx-community--{viejo}"
+    if d.exists():
+        print("  · borro", viejo, "(ya no se usa)", flush=True)
+        shutil.rmtree(d, ignore_errors=True)
 EOF
 fi
 
@@ -105,7 +127,8 @@ rm -rf "$T"
 for i in $(seq 60); do curl -sf "http://127.0.0.1:$PUERTO/api/opciones" >/dev/null && break; sleep 1; done
 curl -sf "http://127.0.0.1:$PUERTO/api/opciones" >/dev/null || falla "Loqtor no arrancó. Mirá $DIR/logs/loqtor.log"
 
-printf '\n\033[1;32m✓ Listo. Loqtor quedó instalado.\033[0m\n'
+if [ -n "$ANTES" ]; then printf '\n\033[1;32m✓ Listo. Loqtor quedó actualizado a la versión %s.\033[0m\n' "$NUEVA"
+else printf '\n\033[1;32m✓ Listo. Loqtor quedó instalado (versión %s).\033[0m\n' "$NUEVA"; fi
 echo "Para usarlo, abrí «Loqtor» desde Aplicaciones (o con Spotlight). Se abre en el navegador."
 echo "Arranca solo cada vez que prendés la Mac."
 [ -n "${LOQTOR_NO_ABRIR:-}" ] || open "$APP"

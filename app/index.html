@@ -301,7 +301,8 @@ dialog label:not(.boton) { margin-top: 12px; }
     <button data-p="audios"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span>Mis audios</span></button>
   </nav>
   <p class="pie">En el iPhone, para tenerla como app: en Safari, Compartir → «Agregar a inicio».
-    <span id="pieInstalador" class="oculto"><br><br><a href="/api/instalador" download>Bajar Loqtor para otra Mac</a>: un instalador de doble clic para una Mac con chip de Apple, sin Tailscale.</span></p>
+    <span id="pieInstalador" class="oculto"><br><br><a href="/api/instalador" download>Bajar Loqtor para otra Mac</a>: un instalador de doble clic para una Mac con chip de Apple, sin Tailscale. Si ya lo tiene, el mismo instalador lo actualiza.</span>
+    <br><br><span id="pieVersion"></span></p>
 </header>
 <main>
 
@@ -413,6 +414,8 @@ dialog label:not(.boton) { margin-top: 12px; }
       <div class="fila" style="margin-top:8px"><button id="dAgregar" class="sec">+ Agregar palabra</button><button id="dGuardar">Guardar</button></div>
     </details>
   </div>
+
+  <p class="ayuda" id="verVoces" style="text-align:center;margin-top:24px"></p>
 </section>
 
 <!-- ============ BIBLIOTECA ============ -->
@@ -542,6 +545,7 @@ $("clon").addEventListener("change", () => { ajustarAuto(); recordar(); });
 async function cargar(restaurar = false) {
   const o = await (await fetch("/api/opciones")).json();
   clones = o.clones;
+  if (o.version) { $("pieVersion").textContent = "Versión " + o.version; $("verVoces").textContent = "Loqtor, versión " + o.version; }
   const antes = $("clon").value;
   $("clon").innerHTML = clones.map(c => `<option value="${c.id}">${esc(c.nombre)}</option>`).join("") || "<option value=''>Sin voces</option>";
   $("clon").disabled = !clones.length;

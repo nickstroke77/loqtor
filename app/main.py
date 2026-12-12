@@ -461,7 +461,17 @@ def opciones():
         key=lambda c: c["nombre"].lower(),
     )
     return {"emociones": list(EMOCIONES), "clones": clones, "default": cfg(), "cargado": _model["key"],
-            "instalador": (BASE / ".git").exists()}
+            "instalador": (BASE / ".git").exists(), "version": version()}
+
+
+def version() -> str:
+    """Fecha y código de la versión: del archivo VERSION (Mac instalada) o de git (acá)."""
+    f = BASE / "VERSION"
+    if f.exists():
+        return f.read_text().strip()
+    r = subprocess.run(["git", "-C", str(BASE), "log", "-1", "--format=%cd (%h)", "--date=format:%Y-%m-%d %H:%M"],
+                       capture_output=True, text=True)
+    return r.stdout.strip()
 
 
 @app.get("/api/instalador")
