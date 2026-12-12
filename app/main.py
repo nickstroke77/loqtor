@@ -746,6 +746,28 @@ async def extraer(archivo: UploadFile | None = File(None), url: str = Form("")):
         from pypdf import PdfReader
 
         datos = await archivo.read()
+        nombre = archivo.filename or "Archivo"
+        ext = Path(nombre).suffix.lower()
+        if ext in (".txt", ".md", ".markdown", ".text"):
+            texto = datos.decode("utf-8", "replace") if not datos.startswith(b"\xff\xfe") else datos.decode("utf-16")
+            if ext != ".txt":  # Markdown: sin los símbolos de formato
+                texto = re.sub(r"^\s{0,3}(#{1,6}|[-*+]|>)\s+", "", texto, flags=re.M)
+                texto = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", texto)
+                texto = re.sub(r"(\*\*|__|\*|_|`)(.+?)\1", r"\2", texto)
+            if len(texto.strip()) < 20:
+                raise HTTPException(400, "Ese archivo no tiene texto para leer")
+            return {"titulo": Path(nombre).stem, "texto": texto.strip(), "tipo": "doc"}
+        if ext in (".docx", ".doc", ".rtf", ".rtfd", ".odt", ".html", ".htm", ".webarchive", ".wordml"):
+            # textutil viene con macOS y convierte todos estos a texto.
+            with tempfile.TemporaryDirectory() as tmpd:
+                ent = Path(tmpd) / ("archivo" + ext)
+                ent.write_bytes(datos)
+                r = await asyncio.to_thread(subprocess.run, ["textutil", "-convert", "txt", "-encoding", "UTF-8",
+                                            "-stdout", str(ent)], capture_output=True)
+            texto = r.stdout.decode("utf-8", "replace").replace("\u2028", "\n").strip()
+            if r.returncode or len(texto) < 20:
+                raise HTTPException(400, "No pude sacar el texto de ese archivo")
+            return {"titulo": Path(nombre).stem, "texto": texto, "tipo": "doc"}
         if datos[:2] == b"PK":  # EPUB (es un zip)
             try:
                 titulo, texto, caps = await asyncio.to_thread(leer_epub, datos)
@@ -759,7 +781,7 @@ async def extraer(archivo: UploadFile | None = File(None), url: str = Form("")):
             r = PdfReader(io.BytesIO(datos))
             crudo = "\n".join((pg.extract_text() or "") for pg in r.pages)
         except Exception:  # noqa: BLE001
-            raise HTTPException(400, "No pude abrir ese PDF")
+            raise HTTPException(400, "No pude abrir ese archivo. Sirven PDF, EPUB, Word, RTF, ODT y TXT.")
         texto = _limpiar_pdf(crudo)
         if len(texto) < 20:
             raise HTTPException(400, "Ese PDF no tiene texto (puede ser escaneado, una foto de las páginas)")
