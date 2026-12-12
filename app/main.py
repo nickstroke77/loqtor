@@ -86,6 +86,8 @@ EMOCIONES = {
     "enojado": "enojo, queja, indignación, reproche",
     "sorprendido": "sorpresa, asombro, incredulidad",
     "suave": "ternura, calma, intimidad, consuelo, algo dicho en voz baja",
+    # No lo elige el modelo de lenguaje: va solo a las frases que terminan en «?» (ver `es_pregunta`).
+    "pregunta": "pregunta común, con el tono de alguien que pregunta",
 }
 
 CLASIFICADOR = """Te paso frases numeradas de un texto en español rioplatense. Para cada frase, elegí con qué tono la diría un buen locutor, según lo que significa y el contexto del texto. Tonos posibles: {opciones}. Usá "neutral" cuando la frase es informativa o no tiene una emoción clara; no exageres. Respondé solo JSON: {{"tonos": ["...", ...]}}, uno por frase, en el mismo orden."""
@@ -104,6 +106,9 @@ def clasificar(lista: list[str], disponibles: list[str]) -> list[str]:
     """Para las voces guardadas con tonos: qué tono (de los grabados) le toca a cada frase."""
     from mlx_lm import generate
 
+    disponibles = [e for e in disponibles if e != "pregunta"]
+    if not disponibles:
+        return ["neutral"] * len(lista)
     m, tok = llm()
     opciones = "; ".join(["neutral"] + [f"{e} ({EMOCIONES[e]})" for e in disponibles])
     u = "\n".join(f"{i + 1}. {f}" for i, f in enumerate(lista))
@@ -316,6 +321,9 @@ def segmentos(texto: str, modo: str, voz: str, tono: str, rapido: bool, auto: bo
             disp = tonos_de(d)
             if disp and len(lista) > 0:
                 etiquetas = clasificar([f for f, _ in lista], disp)
+                # Las preguntas sin otra emoción usan la grabación «pregunta», si está.
+                if "pregunta" in disp:
+                    etiquetas = ["pregunta" if e == "neutral" and es_pregunta(f) else e for e, (f, _) in zip(etiquetas, lista)]
                 refs = [None if e == "neutral" else d / "tonos" / e for e in etiquetas]
                 tonos = etiquetas
         m = get_model(key)
@@ -333,8 +341,50 @@ def segmentos(texto: str, modo: str, voz: str, tono: str, rapido: bool, auto: bo
             else:
                 kw["ref_audio"], kw["ref_text"] = base_ref
             a = np.concatenate([np.array(r.audio) for r in m.generate(**kw, split_pattern="")])
+            if es_pregunta(frase):
+                # El modelo a veces dice una pregunta como si afirmara. Se prueban hasta 3 lecturas y queda
+                # la que más sube el tono al final, como cuando alguien pregunta.
+                mejor, nota = a, subida(a, sr)
+                for extra in (1, 2):
+                    if nota >= 0.08:
+                        break
+                    mx.random.seed(semilla * 100000 + desde + i + 7919 * extra)
+                    b = np.concatenate([np.array(r.audio) for r in m.generate(**kw, split_pattern="")])
+                    nb = subida(b, sr)
+                    if nb > nota:
+                        mejor, nota = b, nb
+                a = mejor
             _model["last"] = time.time()
             yield np.concatenate([igualar(recortar(a, sr), sr).astype(np.float32), np.zeros(int(sr * pausa), dtype=np.float32)]), sr
+
+
+def es_pregunta(frase: str) -> bool:
+    return frase.rstrip(" \"»”)").endswith("?")
+
+
+def subida(a: np.ndarray, sr: int) -> float:
+    """Cuánto sube el tono (la frecuencia de la voz) al final de la frase respecto del resto.
+    0,1 = un 10 % más agudo al final. Estimación simple por autocorrelación, en ventanas de 40 ms."""
+    paso = max(1, sr // 16000)
+    x16 = np.asarray(a, dtype=np.float64)[::paso]
+    r = sr / paso
+    n, h = int(0.04 * r), int(0.01 * r)
+    lo, hi = int(r / 400), int(r / 70)
+    f = []
+    for k in range(0, len(x16) - n, h):
+        x = x16[k:k + n]
+        if np.sqrt(np.mean(x ** 2)) < 0.02:
+            continue
+        x = x - x.mean()
+        c = np.correlate(x, x, "full")[n - 1:]
+        j = lo + int(np.argmax(c[lo:hi]))
+        if c[j] > 0.3 * c[0]:
+            f.append(r / j)
+    if len(f) < 10:
+        return 0.0
+    f = np.array(f)
+    cuerpo, final = np.median(f[: int(len(f) * 0.7)]), np.median(f[int(len(f) * 0.85):])
+    return float(final / cuerpo - 1)
 
 
 def sintetizar(*args, **kw) -> tuple[np.ndarray, int]:

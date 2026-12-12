@@ -10,6 +10,10 @@ iPhone / navegador en la tailnet
   → mlx-audio + modelo Qwen3-TTS
 ```
 
+
+**Preguntas:** una frase que termina en «?» se lee hasta 3 veces (con otra semilla) y queda la que más
+sube el tono al final (`subida()`, frecuencia de la voz al final contra el resto; alcanza con +8 %).
+Si la voz tiene grabado el tono «Pregunta», las preguntas sin otra emoción lo usan de referencia.
 ## Solo voces clonadas
 
 Loqtor lee únicamente con **voces clonadas**: copia una voz real a partir de una grabación corta y
