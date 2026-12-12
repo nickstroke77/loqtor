@@ -216,7 +216,10 @@ dialog label:not(.boton) { margin-top: 12px; }
 #chLog { display: flex; flex-direction: column; gap: 8px; min-height: 240px; max-height: calc(100vh - 330px); overflow-y: auto; padding: 14px; }
 .msj { max-width: 80%; padding: 8px 12px; border-radius: 14px; line-height: 1.4; white-space: pre-wrap; }
 .msj.yo { align-self: flex-end; background: var(--acc); color: #fff; border-bottom-right-radius: 4px; }
-.msj.voz { align-self: flex-start; background: var(--panel-2); border: 1px solid var(--linea); border-bottom-left-radius: 4px; cursor: pointer; }
+.msj.voz::after { content: "🔈"; display: inline-block; margin-left: 6px; font-size: 12px; opacity: .45; }
+.msj.voz.sonando::after { content: "🔊"; opacity: .9; }
+.msj.pensando::after { content: ""; }
+.msj.voz { display: block; align-self: flex-start; background: var(--panel-2); border: 1px solid var(--linea); border-bottom-left-radius: 4px; cursor: pointer; }
 .msj.voz.sonando { border-color: var(--acc); box-shadow: 0 0 0 2px var(--acc-suave); }
 .msj.pensando { color: var(--suave); font-style: italic; }
 .msj .hora { display: block; font-size: 11px; opacity: .6; margin-top: 2px; }
@@ -581,17 +584,22 @@ function pedidoVoz() {
 // ---------- Charlar ----------
 const chAudio = new Audio();
 let chBurbuja = null;
-chAudio.addEventListener("ended", () => chBurbuja?.classList.remove("sonando"));
-chAudio.addEventListener("pause", () => chBurbuja?.classList.remove("sonando"));
+for (const ev of ["ended", "pause"]) chAudio.addEventListener(ev, () => { if (!chBurbuja?._generando) chBurbuja?.classList.remove("sonando"); });
 const vozChat = () => $("clonChat").value;
 function burbuja(m) {
   const d = document.createElement("div");
   d.className = "msj " + m.rol;
   d.textContent = m.texto;
-  if (m.rol === "voz") { d.title = "Tocá para escucharlo"; d.onclick = () => decir(m.texto, d); }
+  if (m.rol === "voz") { d.title = "Tocá para escucharlo"; d.onclick = () => {
+    // Segundo toque mientras suena (o se genera): la detiene.
+    if (chBurbuja === d && (!chAudio.paused || d._generando)) { chTurno++; d._generando = false; chAudio.pause(); d.classList.remove("sonando"); return; }
+    destrabarAudio(); decir(m.texto, d);
+  }; }
   return d;
 }
+let cargado = Promise.resolve();  // se completa cuando llegan las voces (al abrir la página)
 async function abrirCharla() {
+  await cargado;
   $("clonChat").innerHTML = $("clon").innerHTML;
   $("clonChat").value = localStorage.getItem("voz-charla") && vozDe(localStorage.getItem("voz-charla")) ? localStorage.getItem("voz-charla") : $("clon").value;
   await pintarCharla();
@@ -607,11 +615,14 @@ async function pintarCharla() {
 $("clonChat").onchange = () => { localStorage.setItem("voz-charla", vozChat()); chAudio.pause(); pintarCharla(); };
 // Dice la respuesta frase por frase a medida que se genera: la primera suena a los pocos segundos.
 let chTurno = 0;
+// iPhone y Safari solo dejan sonar un audio si se empezó con un toque. Con cada toque (enviar, micrófono,
+// tocar una respuesta) se hace sonar un silencio en el mismo reproductor: después ya puede sonar solo.
+function destrabarAudio() { if (chAudio.paused) { chAudio.src = SILENCIO; chAudio.play().catch(() => {}); } }
 async function decir(texto, d) {
-  if (chBurbuja === d && (!chAudio.paused || d._generando)) { chTurno++; d._generando = false; chAudio.pause(); return; }
   const turno = ++chTurno;
-  chAudio.pause(); chBurbuja?.classList.remove("sonando"); chBurbuja = d; d.classList.add("sonando");
-  if (d._url) { chAudio.src = d._url; chAudio.play(); return; }
+  if (chBurbuja && chBurbuja !== d) { chBurbuja._generando = false; chBurbuja.classList.remove("sonando"); }
+  chBurbuja = d; d.classList.add("sonando");
+  if (d._url) { chAudio.src = d._url; chAudio.play().catch(() => noSuena(d)); return; }
   const r = await fetch("/api/trabajos", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ texto, voz: vozChat(), auto: $("auto").checked && !$("auto").disabled, rapido: $("rapido").value === "max" ? "max" : !!$("rapido").value,
       expresion: $("expresion").value, velocidad: +$("velocidad").value }) });
@@ -624,9 +635,10 @@ async function decir(texto, d) {
     if (t.error) { avisar("Error: " + t.error); break; }
     if (i < t.partes) {
       chAudio.src = `/api/trabajos/${id}/${i}`; i++;
-      await chAudio.play().catch(() => {});
-      await new Promise(res => { chAudio.onended = chAudio.onpause = res; });
-      chAudio.onended = chAudio.onpause = null;
+      const ok = await chAudio.play().then(() => true, () => false);
+      if (!ok) { noSuena(d); break; }
+      await new Promise(res => { chAudio.onended = chAudio.onpause = chAudio.onerror = res; });
+      chAudio.onended = chAudio.onpause = chAudio.onerror = null;
       if (turno !== chTurno || (chAudio.paused && !chAudio.ended)) break;
       continue;
     }
@@ -635,6 +647,10 @@ async function decir(texto, d) {
   }
   d._generando = false;
   if (turno === chTurno) d.classList.remove("sonando");
+}
+function noSuena(d) {
+  d.classList.remove("sonando"); d._generando = false;
+  avisar("El navegador no dejó reproducir el audio. Tocá la respuesta para escucharla.");
 }
 async function enviarCharla(texto) {
   texto = texto.trim(); if (!texto) return;
@@ -654,11 +670,11 @@ async function enviarCharla(texto) {
 }
 const altoChat = () => { const t = $("chTexto"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight + 2, 140) + "px"; };
 $("chTexto").addEventListener("input", altoChat);
-$("chTexto").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); enviarCharla($("chTexto").value); } });
-$("chEnviar").onclick = () => enviarCharla($("chTexto").value);
+$("chTexto").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); destrabarAudio(); enviarCharla($("chTexto").value); } });
+$("chEnviar").onclick = () => { destrabarAudio(); enviarCharla($("chTexto").value); };
 $("chMic").onclick = ev => {
   const b = ev.currentTarget;
-  if (!(b._grabador && b._grabador.state === "recording")) chAudio.pause();
+  if (!(b._grabador && b._grabador.state === "recording")) chAudio.pause(); else destrabarAudio();
   grabarCon(b, async blob => {
     const f = new FormData(); f.append("audio", blob, "voz");
     $("chTexto").placeholder = "Escuchando lo que dijiste…";
@@ -1367,7 +1383,7 @@ function abrirNuevaVoz() {
   $("nvOir").textContent = "▶ Escuchar"; $("nvAvisos").innerHTML = ""; nvPaso(1); $("dlgVoz").showModal();
 }
 $("bNuevaVoz").onclick = abrirNuevaVoz;
-cargar(true).then(() => { ayudaCalidad(); resumenAjustes(); $("bGuardarLibro").disabled = !$("texto").value.trim(); });
+cargado = cargar(true).then(() => { ayudaCalidad(); resumenAjustes(); $("bGuardarLibro").disabled = !$("texto").value.trim(); });
 cargarDicc();
 document.addEventListener("change", e => { if (!e.target.closest("#dDicc, dialog") && e.target.type !== "file") recordar(); });
 </script>
