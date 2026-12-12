@@ -219,6 +219,8 @@ dialog label:not(.boton) { margin-top: 12px; }
 .msj.voz::after { content: "🔈"; display: inline-block; margin-left: 6px; font-size: 12px; opacity: .45; }
 .msj.voz.sonando::after { content: "🔊"; opacity: .9; }
 .msj.pensando::after { content: ""; }
+.msj.voz.preparando::after { content: "preparando la voz…"; font-size: 12px; font-style: italic; opacity: .7; animation: titila 1.2s ease-in-out infinite; }
+@keyframes titila { 50% { opacity: .3; } }
 .msj.voz { display: block; align-self: flex-start; background: var(--panel-2); border: 1px solid var(--linea); border-bottom-left-radius: 4px; cursor: pointer; }
 .msj.voz.sonando { border-color: var(--acc); box-shadow: 0 0 0 2px var(--acc-suave); }
 .msj.pensando { color: var(--suave); font-style: italic; }
@@ -598,6 +600,7 @@ function burbuja(m) {
   d.textContent = m.texto;
   if (m.rol === "voz") { d.title = "Tocá para escucharlo"; d.onclick = () => {
     // Segundo toque mientras suena (o se genera): la detiene.
+    if (d.classList.contains("preparando")) { avisar("Ya viene: se está preparando la voz."); return; }
     if (chBurbuja === d && (!chAudio.paused || d._generando)) { chTurno++; d._generando = false; chAudio.pause(); d.classList.remove("sonando"); return; }
     destrabarAudio(); decir(m.texto, d);
   }; }
@@ -634,13 +637,13 @@ async function decir(texto, d) {
       expresion: $("expresion").value, velocidad: +$("velocidad").value }) });
   if (!r.ok) { d.classList.remove("sonando"); avisar("No pude generar la voz."); return; }
   const { id } = await r.json();
-  d._generando = true;
+  d._generando = true; d.classList.add("preparando");
   let i = 0;
   while (turno === chTurno) {
     const t = await (await fetch("/api/trabajos/" + id)).json();
     if (t.error) { avisar("Error: " + t.error); break; }
     if (i < t.partes) {
-      chAudio.src = `/api/trabajos/${id}/${i}`; i++;
+      chAudio.src = `/api/trabajos/${id}/${i}`; i++; d.classList.remove("preparando");
       const ok = await chAudio.play().then(() => true, () => false);
       if (!ok) { noSuena(d); break; }
       await new Promise(res => { chAudio.onended = chAudio.onpause = chAudio.onerror = res; });
@@ -651,7 +654,7 @@ async function decir(texto, d) {
     if (t.listo) { d._url = `/api/trabajos/${id}/final`; break; }
     await espera(300);
   }
-  d._generando = false;
+  d._generando = false; d.classList.remove("preparando");
   if (turno === chTurno) d.classList.remove("sonando");
 }
 function noSuena(d) {
