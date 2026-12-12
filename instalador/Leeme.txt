@@ -1,7 +1,7 @@
 LOQTOR: texto a voz en tu Mac
 =============================
 
-Necesita una Mac con chip de Apple (M1 o posterior), unos 10 GB libres e internet la primera vez.
+Necesita una Mac con chip de Apple (M1 o posterior), unos 20 GB libres e internet la primera vez.
 
 INSTALAR
 1. Doble clic en «instalar.command».
@@ -9,7 +9,7 @@ INSTALAR
    Ajustes del Sistema → Privacidad y seguridad → abajo de todo, «Abrir igualmente».
 2. Se abre una ventana negra (la Terminal). Si pide la contraseña, es la que usás para entrar a la Mac
    (mientras la escribís no se ve nada: es normal).
-3. Esperá a que diga «Listo». La primera vez tarda (baja unos 10 GB).
+3. Esperá a que diga «Listo». La primera vez tarda (baja unos 15 GB).
 
 USAR
 Abrí «Loqtor» desde Aplicaciones o con Spotlight (Cmd + espacio, «Loqtor»). Se abre en el navegador.

@@ -10,41 +10,40 @@ iPhone / navegador en la tailnet
   → mlx-audio + modelo Qwen3-TTS
 ```
 
-## Tres tipos de voz
+## Solo voces clonadas
 
-| En la web | Modelo | Qué hace |
-|---|---|---|
-| Descripta | `Qwen3-TTS-12Hz-1.7B-VoiceDesign-8bit` | Inventa una voz a partir de una descripción en texto |
-| De fábrica | `…1.7B-CustomVoice-8bit` (o `-4bit`, más rápido) | 9 voces fijas (ryan, aiden, vivian…) + instrucción de tono |
-| Guardadas | `…1.7B-Base-8bit` (o `-4bit`, más rápido) | Voces fijas: copia una voz de un audio de 5 a 15 s + su transcripción |
+Loqtor lee únicamente con **voces clonadas**: copia una voz real a partir de una grabación corta y
+su transcripción, con el modelo `Qwen3-TTS-12Hz-1.7B-Base` (8 bits, o 4 bits / bf16 según la calidad).
+Las voces "Descripta" (VoiceDesign) y "De fábrica" (CustomVoice) se sacaron el 2026-12-12: no aportaban.
 
-- Todo en español (`lang_code="spanish"`). Las voces de fábrica son chinas/inglesas: hablan
-  español con algo de acento. La "Descripta" con acento rioplatense suena mejor.
-- Se usan las versiones comprimidas de 8 bits: en el M4 generan 1 s de audio en unos 0,85 s
-  (la original, bf16, tardaba 1,3 s y la lectura se cortaba entre frases). Las de 4 bits, 0,65 s.
-  La primera
-  vez después de un rato carga el modelo (~10 s).
+- Todo en español (`lang_code="spanish"`).
+- La versión de 8 bits genera 1 s de audio en unos 0,85 s en el M4 (bf16 tarda 1,3 s; 4 bits, 0,65 s).
+  La primera vez después de un rato carga el modelo (~10 s).
 - Hay un solo modelo de voz en memoria (≈4 GB), más el de lenguaje del tono automático. Si no se usa por 15 min, se descarga solo.
 - Los modelos están en `~/.cache/huggingface/hub/` (fuera del backup: se vuelven a bajar).
   El LaunchAgent corre con `HF_HUB_OFFLINE=1`; para bajar uno nuevo:
   `venv/bin/python -c "from huggingface_hub import snapshot_download as s; s('mlx-community/…')"`.
 
-La voz "Descripta" cambia un poco en cada generación. Para dejarla fija: generar una frase
-corta, y si gusta, **Guardar esta voz**. Ese audio queda como referencia en "Guardadas" (se
-clona con el modelo Base) y suena igual en todos los textos.
+**Cómo se arma una voz (para que clone mejor):**
+- **Grabación limpia** (`EMPAREJAR`, al guardar): saca el silencio del principio y del final, baja el
+  ruido de fondo (`afftdn`), saca el retumbe grave (`highpass` 80 Hz) y deja el volumen parejo (`loudnorm`).
+- **Texto exacto** (`texto_de_grabacion`): el modelo clona peor si la transcripción no coincide palabra
+  por palabra con lo que se oye. Al guardar una voz o un tono, `Qwen3-ASR-1.7B-8bit` transcribe el audio
+  original. Si lo escrito coincide, queda lo escrito (tiene el voseo y la puntuación bien); si se
+  salteó o agregó palabras, se corrigen esas; si dice otra cosa, se usa la transcripción. No hace
+  falta escribir nada al subir un audio.
+- **Duración:** avisa si la grabación dura menos de 6 s o más de 30 s (lo ideal, 10 a 20 s).
+- Las voces que ya estaban se reprocesaron el 2026-12-12; la original quedó como `ref.orig.wav` y
+  `ref.orig.txt`.
 
-**Puntuación:** con las voces fijas (De fábrica y Guardadas) el texto se corta en frases
-(después de `. ? ! …` y en cada salto de línea), se genera cada una y se pegan con pausas
-medidas: 0,45 s después de punto, 0,55 s después de `…`, 0,7 s entre párrafos. Las comas
-las maneja el modelo. La "Descripta" se genera de un solo pase, porque si se corta, la voz
-cambia entre frases. Las tildes las lee el modelo tal cual: la pronunciación depende de la voz.
+**Puntuación:** el texto se corta en frases (después de `. ? ! …` y en cada salto de línea), se
+genera cada una y se pegan con pausas medidas: 0,45 s después de punto, 0,55 s después de `…`,
+0,7 s entre párrafos. Las comas las maneja el modelo.
 
-**Tono automático** (casilla en la web, prendida por defecto): antes de generar, un modelo de
-lenguaje local (`mlx-community/Qwen3-4B-Instruct-2507-4bit`, con `mlx-lm`, ~2,3 GB) lee el
-texto como un director de doblaje y escribe una indicación de tono para cada frase (y una
-general). Con "De fábrica" cada frase va con su indicación; con "Descripta" se usa la general,
-en un solo pase. Con "Guardadas" no se puede: el modelo Base, que clona, no acepta
-instrucciones; el tono sale de cómo suena el audio de referencia. Suma unos 5 s por pedido.
+**Tono automático** (casilla en Leer): si la voz tiene tonos grabados, un modelo de lenguaje local
+(`mlx-community/Qwen3-4B-Instruct-2507-4bit`, con `mlx-lm`, ~2,3 GB) elige para cada frase qué
+grabación usar (ver «Voz con varios tonos»). El modelo que clona no acepta instrucciones de tono:
+el tono sale de cómo suena la grabación.
 
 **Misma lectura cada vez:** el modelo elige al azar al generar. Para que el mismo texto salga
 siempre igual, cada pedido usa una semilla fija (`semilla`, 0 por defecto). "+ Probar otra versión" en la
@@ -56,11 +55,13 @@ web suma una versión con la semilla siguiente, sin perder las anteriores; "Leer
 palabra entera (sin importar mayúsculas) por cómo se tiene que decir.
 Cada fila tiene ▶ para escuchar cómo queda antes de guardar (`/api/tts` con `sin_diccionario: true`).
 
-**Pantalla:** cuatro secciones: **Leer** (texto escrito, un PDF o un link), **Biblioteca**, **Voces**
-(elegir la voz, tonos, clonar, exportar/importar, pronunciación) y **Mis audios**. En la compu el menú
-va al costado y el texto se lee en una hoja a la derecha; en el celular el menú va abajo, como en una
-app. El reproductor (anterior, pausa, siguiente y avance) queda fijo abajo en todas las secciones.
-Modo claro y oscuro según el sistema. El texto que se lee usa una letra de libro (Iowan/Charter).
+**Pantalla:** cuatro secciones: **Leer** (la voz se elige arriba; texto escrito, un PDF o un link),
+**Biblioteca**, **Voces** (tarjetas con cada voz: escuchar, tonos, usar, exportar, eliminar; nueva
+voz e importar; pronunciación) y **Mis audios**. En la compu el menú va al costado; sin nada
+leyéndose, Leer es una sola columna angosta, y al leer pasa a dos columnas (controles a la izquierda
+y el texto en una hoja a la derecha). En el celular el menú va abajo, como en una app. El reproductor
+queda fijo abajo en todas las secciones. Modo claro y oscuro según el sistema. Para sumar una sección
+(por ejemplo «Charlar»): un botón en `#pestanas` con `data-p` y un `<section id="pg-…">`.
 
 **Lector (textos largos, PDF, páginas web):** la web pide a `/api/dividir` las frases del texto y
 las muestra; la frase que suena queda resaltada y la pantalla la sigue. Tocar una frase salta ahí;
@@ -68,8 +69,7 @@ hay pausa, anterior y siguiente (también desde la pantalla bloqueada del iPhone
 todo el texto: la web le pide `/api/trabajos` con tandas de frases (`frases`, `desde`) hasta unas
 10 por delante de la que suena; al saltar, cancela la tanda vieja (`DELETE /api/trabajos/{id}`).
 Cuando están todas, `/api/unir` arma el audio entero para guardarlo o bajarlo. Las partes quedan en
-`tmp/trabajos/` y se borran a las 6 horas. Con frases ya cortadas, "Descripta" genera frase por
-frase (puede cambiar un poco la voz entre frases).
+`tmp/trabajos/` y se borran a las 6 horas.
 
 **Biblioteca:** cada PDF o link que se trae queda guardado en `data/libros/<id>.json` (título,
 origen, texto, cantidad de frases y `pos`, la frase donde quedó). Un texto escrito se guarda con
@@ -87,13 +87,13 @@ más lento. Si la Mac se reinicia, sigue desde la última tanda. Hace las descar
 **PDF y link:** `/api/extraer` saca el texto con pypdf (un PDF escaneado no tiene texto) o con
 trafilatura (solo el artículo de la página, sin menús; no anda con páginas que piden login).
 
-**Grabar desde la web:** "Clonar una voz" tiene "Grabar ahora" (micrófono del navegador; Safari
+**Grabar desde la web:** «Nueva voz» (asistente: grabar, probar, tonos) tiene "Grabar ahora" (micrófono del navegador; Safari
 graba mp4 y Chrome webm, y ffmpeg convierte cualquiera). Trae de ejemplo un texto para leer.
 
 **App en el iPhone:** tiene manifest e íconos (`app/iconos/`), así que con Compartir → "Agregar a
 inicio" se abre a pantalla completa como una app.
 
-**Exportar e importar voces:** en "Guardadas", "Exportar" baja la voz como `<Nombre>.voz` (un zip con
+**Exportar e importar voces:** en cada voz, el botón de bajar exporta la voz como `<Nombre>.voz` (un zip con
 `ref.wav`, `ref.txt` y `nombre.txt`); "Importar" la vuelve a cargar (si el nombre ya existe, le
 agrega "(2)"). Con el mismo .voz la voz suena idéntica.
 
@@ -106,13 +106,13 @@ estaban se emparejaron el 2026-12-11; la original quedó al lado como `ref.orig.
 `main.py`). Cinco niveles: Muy estable (0,4), Estable (0,5), Normal (0,65, la predeterminada), Expresiva (0,8) y
 Muy expresiva (0,95, como la de fábrica). Cuanto más expresiva, suena más viva, pero en lecturas largas a veces se le escapa otra tonada.
 
-**Calidad:** se elige en «Leer», al lado de la velocidad, y vale para los tres tipos de voz: Máxima (1.7B original, bf16: la mejor, pero
+**Calidad:** se elige en «Leer», al lado de la velocidad, : Máxima (1.7B original, bf16: la mejor, pero
 genera más lento de lo que se habla y puede pausar entre frases), Normal (1.7B de 8 bits, fluida) o
 Rápida (1.7B de 4 bits). En la API es `rapido`: `"max"`, `false` o `true`. La elección se recuerda en
 cada dispositivo. Los modelos 0.6B
 se dejaron: a veces devolvían audio vacío. Muestras para comparar: `muestras/calidad-*.m4a`.
 
-**Voz guardada con varios tonos:** en "Guardadas" → "Tonos de esta voz" se graba la misma voz
+**Voz con varios tonos:** en Voces → «Tonos» de cada voz se graba la misma voz
 diciendo un texto fijo con cada emoción (alegre, triste, enojado, sorprendido, suave). Quedan en
 `data/voces/<voz>/tonos/<emoción>/ref.wav|ref.txt`. Con "Tono automático", el modelo de lenguaje
 clasifica cada frase (`clasificar()`, prompt `CLASIFICADOR`) entre "neutral" y los tonos grabados, y
@@ -133,9 +133,9 @@ qué tono usó cada frase (`GET /api/ultimos-tonos`). Los tonos entran en el `.v
 
 ## API
 
-- `POST /api/tts` JSON `{texto, modo?: diseno|preset|clon, voz?, tono?, rapido?, formato?: m4a|wav}`
-  → audio m4a. Sin `modo` usa la predeterminada.
-- `GET /api/opciones`, `POST /api/voces` (multipart: nombre, texto, audio),
+- `POST /api/tts` JSON `{texto, voz?, rapido?, auto?, expresion?, velocidad?, formato?: m4a|wav}`
+  → audio m4a. Sin `voz` usa la predeterminada (o la primera).
+- `GET /api/opciones`, `POST /api/voces` (multipart: nombre, texto opcional, audio → `{voz, texto, avisos}`),
   `DELETE /api/voces/{nombre}`.
 - `POST /api/trabajos` (mismo JSON que `/api/tts`, o `frases: [{t, p}]` + `desde` en vez de `texto`) → `{id}`;
   `GET /api/trabajos/{id}` → `{partes, listo, error, tonos}`; `GET /api/trabajos/{id}/{n|final}` → audio;

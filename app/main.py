@@ -34,26 +34,18 @@ TRABAJOS.mkdir(parents=True, exist_ok=True)
 # Versiones comprimidas (8 y 4 bits): generan más rápido de lo que se habla, así la lectura no se corta.
 # La original (bf16) tardaba 1,3 veces lo que dura cada frase.
 MODELOS = {
-    "diseno": "mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-8bit",
-    "diseno-rapido": "mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-4bit",
-    "diseno-max": "mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-bf16",
-    "preset": "mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit",
-    "preset-rapido": "mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-4bit",
     "clon": "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit",
     "clon-rapido": "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-4bit",
     # «Máxima»: la original sin comprimir. Suena apenas mejor, pero genera más lento de lo que se habla
     # (1,3 veces), así que en textos largos puede haber pausas entre frases.
-    "preset-max": "mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-bf16",
     "clon-max": "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16",
 }
-PRESETS = ["ryan", "aiden", "vivian", "serena", "uncle_fu", "dylan", "eric", "ono_anna", "sohee"]
 IDLE_MIN = 15
 MAX_CHARS = 4000
 
 DEFAULT = {
-    "modo": "diseno",
-    "voz": "Voz masculina adulta, cálida y natural, acento rioplatense argentino, tono conversacional y expresivo.",
-    "tono": "",
+    "modo": "clon",
+    "voz": "",
     "auto": True,
     "semilla": 0,
     "velocidad": 1.0,
@@ -84,29 +76,6 @@ _lock = threading.Lock()
 _model = {"key": None, "obj": None, "last": 0.0}
 LLM = "mlx-community/Qwen3-4B-Instruct-2507-4bit"
 _llm = {"obj": None}
-
-DIRECTOR = """Sos director de doblaje. Te paso un texto en español rioplatense dividido en frases numeradas. Para cada frase, escribí una indicación breve (máximo 12 palabras) de cómo decirla: emoción, intensidad, ritmo y entonación, según el sentido de la frase y su contexto. Además, una indicación general para todo el texto. Respondé solo JSON: {"general": "...", "frases": ["...", ...]} con una indicación por frase, en el mismo orden."""
-
-
-def dirigir(lista: list[str]) -> tuple[str, list[str]]:
-    """Un modelo de lenguaje local lee el texto y dice en qué tono va cada frase."""
-    from mlx_lm import generate
-
-    m, tok = llm()
-    u = "\n".join(f"{i + 1}. {f}" for i, f in enumerate(lista))
-    p = tok.apply_chat_template(
-        [{"role": "system", "content": DIRECTOR}, {"role": "user", "content": u}],
-        add_generation_prompt=True, tokenize=False,
-    )
-    r = generate(m, tok, p, max_tokens=60 + 40 * len(lista))
-    try:
-        j = json.loads(r[r.index("{"): r.rindex("}") + 1])
-        tonos = [str(x) for x in j.get("frases", [])]
-        tonos += [""] * (len(lista) - len(tonos))
-        return str(j.get("general", "")), tonos[: len(lista)]
-    except (ValueError, AttributeError):
-        return "", [""] * len(lista)
-
 
 # Tonos que se pueden grabar para una voz guardada (además del audio normal, que es el "neutral").
 EMOCIONES = {
@@ -195,7 +164,72 @@ def slug(s: str) -> str:
 
 # Toda grabación de una voz (la base y cada tono) se empareja al guardarla: mismo volumen
 # y sin el retumbe grave de hablar pegado al micrófono. Así no salta al cambiar de tono.
-EMPAREJAR = "highpass=f=80,loudnorm=I=-23:TP=-3:LRA=11"
+# También saca el silencio del principio y del final y baja un poco el ruido de fondo.
+SIN_SILENCIO = "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.15"
+EMPAREJAR = f"{SIN_SILENCIO},areverse,{SIN_SILENCIO},areverse,afftdn=nf=-25,highpass=f=80,loudnorm=I=-23:TP=-3:LRA=11"
+ASR = "mlx-community/Qwen3-ASR-1.7B-8bit"
+
+
+def _palabras(t: str) -> list[str]:
+    import unicodedata
+    t = unicodedata.normalize("NFD", t.lower())
+    t = "".join(c for c in t if unicodedata.category(c) != "Mn")
+    return re.findall(r"[a-zñ0-9]+", t)
+
+
+def texto_de_grabacion(wav: Path, escrito: str) -> tuple[str, str]:
+    """El modelo clona mejor si el texto coincide palabra por palabra con lo que se oye en la grabación.
+    Transcribe el audio y, si lo escrito no coincide (se salteó o cambió palabras), usa lo transcripto.
+    Devuelve (texto a usar, aviso para mostrar o "")."""
+    import difflib
+    import mlx.core as mx
+    from mlx_audio.stt.utils import load_model as cargar_asr
+
+    with _lock:
+        m = cargar_asr(ASR)
+        oido = m.generate(str(wav), language="Spanish").text.strip()
+        del m
+        mx.clear_cache()
+    if not oido:
+        return escrito.strip(), ""
+    if not escrito.strip():
+        return oido, ""
+    # Se compara palabra por palabra. Lo escrito manda (tiene el voseo y la puntuación bien: la
+    # transcripción a veces pone «sabes» por «sabés»); solo se sacan las palabras que no están en el
+    # audio y se agregan las que se escuchan y no están escritas.
+    esc, oid = escrito.split(), oido.split()
+    k1 = ["".join(_palabras(t)) for t in esc]
+    k2 = ["".join(_palabras(t)) for t in oid]
+    sm = difflib.SequenceMatcher(None, k1, k2, autojunk=False)
+    if sm.ratio() < 0.6:
+        return oido, "La grabación no dice el texto escrito; se usó lo que se escucha en el audio."
+    out, cambio = [], False
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag in ("equal", "replace"):
+            out += esc[i1:i2]
+        elif tag == "insert":
+            out += oid[j1:j2]
+            cambio = True
+        elif tag == "delete" and any(k1[i1:i2]):
+            cambio = True
+    t = " ".join(out).strip()
+    t = t[:1].upper() + t[1:]
+    return t, ("Ajusté el texto a lo que se escucha en la grabación." if cambio else "")
+
+
+def duracion_wav(f: Path) -> float:
+    import soundfile as sf
+    i = sf.info(str(f))
+    return i.frames / i.samplerate
+
+
+def revisar_duracion(f: Path) -> str:
+    s = duracion_wav(f)
+    if s < 6:
+        return f"La grabación dura {s:.0f} s: con menos de 6 s la voz se parece menos. Mejor de 10 a 20 s."
+    if s > 30:
+        return f"La grabación dura {s:.0f} s: con más de 30 s cada frase tarda más en generarse. Mejor de 10 a 20 s."
+    return ""
 
 
 def a_wav24(src: Path, dst: Path):
@@ -205,35 +239,28 @@ def a_wav24(src: Path, dst: Path):
     )
 
 
+def primera_voz() -> str:
+    v = sorted(p.name for p in VOCES.iterdir() if (p / "ref.wav").exists())
+    return v[0] if v else ""
+
+
 def preparar(texto: str, modo: str, voz: str, tono: str, rapido: bool) -> tuple[str, dict, str]:
-    """Valida el pedido y arma los parámetros del modelo. Corre antes de tomar el lock."""
+    """Valida el pedido y arma los parámetros del modelo. Corre antes de tomar el lock.
+    Loqtor lee solo con voces clonadas (`modo` y `tono` quedan por compatibilidad y no se usan)."""
     texto = texto.strip()
     if not texto:
         raise HTTPException(400, "Falta el texto")
     if len(texto) > MAX_CHARS:
         raise HTTPException(400, f"Máximo {MAX_CHARS} caracteres")
-    kw = dict(text=texto, lang_code="spanish")
-    desc = ""
-    if modo == "diseno":
-        key = "diseno-max" if rapido == "max" else "diseno-rapido" if rapido else "diseno"
-        desc = voz or DEFAULT["voz"]
-        kw["instruct"] = f"{desc} {tono}".strip()
-    elif modo == "preset":
-        key = "preset-max" if rapido == "max" else "preset-rapido" if rapido else "preset"
-        if voz.lower() not in PRESETS:
-            raise HTTPException(400, f"Voz desconocida: {voz}")
-        kw["voice"] = voz.lower()
-        kw["instruct"] = f"Habla en español rioplatense, con pausas naturales en las comas. {tono}".strip()
-    elif modo == "clon":
-        key = "clon-max" if rapido == "max" else "clon-rapido" if rapido else "clon"
-        d = VOCES / slug(voz)
-        if not (d / "ref.wav").exists():
-            raise HTTPException(404, f"No existe la voz guardada: {voz}")
-        kw["ref_audio"] = str(d / "ref.wav")
-        kw["ref_text"] = (d / "ref.txt").read_text().strip()
-    else:
-        raise HTTPException(400, "modo: diseno | preset | clon")
-    return key, kw, desc
+    voz = voz or primera_voz()
+    if not voz:
+        raise HTTPException(400, "Todavía no hay voces: creá una en «Voces» → «Nueva voz».")
+    d = VOCES / slug(voz)
+    if not (d / "ref.wav").exists():
+        raise HTTPException(404, f"No existe la voz: {voz}")
+    key = "clon-max" if rapido == "max" else "clon-rapido" if rapido else "clon"
+    kw = dict(text=texto, lang_code="spanish", ref_audio=str(d / "ref.wav"), ref_text=(d / "ref.txt").read_text().strip())
+    return key, kw, ""
 
 
 # «Expresión»: cuánto azar usa el modelo al generar (el de fábrica es 0,9). Cuanto más, suena más viva,
@@ -266,11 +293,10 @@ def segmentos(texto: str, modo: str, voz: str, tono: str, rapido: bool, auto: bo
     with _lock:
         if not por_frase:
             lista = frases(texto)
-        # El tono automático solo sirve donde el modelo acepta instrucciones (no en las Guardadas).
-        general, tonos = dirigir([f for f, _ in lista]) if auto and modo != "clon" else ("", [""] * len(lista))
+        tonos = [""] * len(lista)
         # Voz guardada con tonos grabados: cada frase usa la grabación del tono que le corresponde.
         refs = [None] * len(lista)
-        if modo == "clon" and auto:
+        if auto:
             d = VOCES / slug(voz)
             disp = tonos_de(d)
             if disp and len(lista) > 0:
@@ -279,20 +305,9 @@ def segmentos(texto: str, modo: str, voz: str, tono: str, rapido: bool, auto: bo
                 tonos = etiquetas
         m = get_model(key)
         sr = m.sample_rate
-        if modo == "diseno" and not por_frase:
-            if general:
-                kw["instruct"] = f"{desc} {general} {tono}".strip()
-            # Un solo pase: si se corta en frases, la voz inventada cambia entre una y otra.
-            mx.random.seed(semilla)
-            kw["text"] = texto
-            partes = [np.array(r.audio) for r in m.generate(**kw, split_pattern="")]
-            _model["last"] = time.time()
-            yield recortar(np.concatenate(partes), sr), sr
-            return
         # Voz fija: frase por frase, con pausas medidas según la puntuación.
-        base = kw.get("instruct", "")
         base_ref = (kw.get("ref_audio"), kw.get("ref_text"))
-        ultimo_tono[:] = tonos if modo == "clon" and any(r is not None for r in refs) else []
+        ultimo_tono[:] = tonos if any(r is not None for r in refs) else []
         for i, ((frase, pausa), t) in enumerate(zip(lista, tonos)):
             # Semilla fija: el mismo texto sale siempre igual. Otra semilla, otra lectura.
             mx.random.seed(semilla * 100000 + desde + i)
@@ -300,10 +315,8 @@ def segmentos(texto: str, modo: str, voz: str, tono: str, rapido: bool, auto: bo
             if refs[i] is not None:
                 kw["ref_audio"] = str(refs[i] / "ref.wav")
                 kw["ref_text"] = (refs[i] / "ref.txt").read_text().strip()
-            elif modo == "clon":
+            else:
                 kw["ref_audio"], kw["ref_text"] = base_ref
-            if t and modo != "clon":
-                kw["instruct"] = f"{base} {t}".strip()
             a = np.concatenate([np.array(r.audio) for r in m.generate(**kw, split_pattern="")])
             _model["last"] = time.time()
             yield np.concatenate([igualar(recortar(a, sr), sr).astype(np.float32), np.zeros(int(sr * pausa), dtype=np.float32)]), sr
@@ -429,10 +442,10 @@ def nombre_voz(d: Path) -> str:
 @app.get("/api/opciones")
 def opciones():
     clones = sorted(
-        ({"id": p.name, "nombre": nombre_voz(p), "tonos": tonos_de(p)} for p in VOCES.iterdir() if (p / "ref.wav").exists()),
+        ({"id": p.name, "nombre": nombre_voz(p), "tonos": tonos_de(p), "segundos": round(duracion_wav(p / "ref.wav"), 1)} for p in VOCES.iterdir() if (p / "ref.wav").exists()),
         key=lambda c: c["nombre"].lower(),
     )
-    return {"presets": PRESETS, "emociones": list(EMOCIONES), "clones": clones, "default": cfg(), "voz_base": DEFAULT["voz"], "cargado": _model["key"],
+    return {"emociones": list(EMOCIONES), "clones": clones, "default": cfg(), "cargado": _model["key"],
             "instalador": (BASE / ".git").exists()}
 
 
@@ -453,7 +466,7 @@ def parametros(payload: dict) -> tuple[tuple, dict, float]:
     """Completa el pedido con la voz predeterminada. Devuelve args de segmentos, kwargs y velocidad."""
     d = cfg()
     modo = payload.get("modo") or d["modo"]
-    voz = payload.get("voz") if payload.get("voz") is not None else (d["voz"] if modo == d["modo"] else "")
+    voz = payload.get("voz") or d.get("voz", "")
     tono = payload.get("tono") or d.get("tono", "")
     lista = payload.get("frases")
     if lista is not None:
@@ -732,41 +745,47 @@ def guardar_diccionario(entradas: list[dict]):
 
 
 @app.post("/api/voces")
-async def nueva_voz(nombre: str = Form(...), texto: str = Form(...), audio: UploadFile = File(...)):
+async def nueva_voz(nombre: str = Form(...), texto: str = Form(""), audio: UploadFile = File(...)):
     s = slug(nombre)
-    if not s or not texto.strip():
-        raise HTTPException(400, "Faltan nombre o transcripción")
+    if not s:
+        raise HTTPException(400, "Falta el nombre")
     d = VOCES / s
     d.mkdir(parents=True, exist_ok=True)
     raw = d / f"subida-{uuid.uuid4().hex}"
     raw.write_bytes(await audio.read())
     try:
         await asyncio.to_thread(a_wav24, raw, d / "ref.wav")
+        # Se transcribe el audio original: el limpio pierde detalles y la transcripción sale sin puntuación.
+        txt, aviso = await asyncio.to_thread(texto_de_grabacion, raw, texto)
     finally:
         raw.unlink(missing_ok=True)
-    (d / "ref.txt").write_text(texto.strip())
+    (d / "ref.txt").write_text(txt)
     n = nombre.strip()
     (d / "nombre.txt").write_text(n[:1].upper() + n[1:])
-    return {"ok": True, "voz": s, "nombre": nombre_voz(d)}
+    avisos = [a for a in (revisar_duracion(d / "ref.wav"), aviso) if a]
+    return {"ok": True, "voz": s, "nombre": nombre_voz(d), "texto": txt, "avisos": avisos}
 
 
 @app.post("/api/voces/{nombre}/tonos")
-async def nuevo_tono(nombre: str, emocion: str = Form(...), texto: str = Form(...), audio: UploadFile = File(...)):
+async def nuevo_tono(nombre: str, emocion: str = Form(...), texto: str = Form(""), audio: UploadFile = File(...)):
     d = VOCES / slug(nombre)
     if not (d / "ref.wav").exists():
         raise HTTPException(404, "No existe esa voz")
-    if emocion not in EMOCIONES or not texto.strip():
-        raise HTTPException(400, "Falta el tono o lo que dice el audio")
+    if emocion not in EMOCIONES:
+        raise HTTPException(400, "Tono desconocido")
     t = d / "tonos" / emocion
     t.mkdir(parents=True, exist_ok=True)
     raw = t / f"subida-{uuid.uuid4().hex}"
     raw.write_bytes(await audio.read())
     try:
         await asyncio.to_thread(a_wav24, raw, t / "ref.wav")
+        # Se transcribe el audio original: el limpio pierde detalles y la transcripción sale sin puntuación.
+        txt, aviso = await asyncio.to_thread(texto_de_grabacion, raw, texto)
     finally:
         raw.unlink(missing_ok=True)
-    (t / "ref.txt").write_text(texto.strip())
-    return {"ok": True, "tonos": tonos_de(d)}
+    (t / "ref.txt").write_text(txt)
+    avisos = [a for a in (revisar_duracion(t / "ref.wav"), aviso) if a]
+    return {"ok": True, "tonos": tonos_de(d), "avisos": avisos}
 
 
 @app.get("/api/voces/{nombre}/tonos/{emocion}")
