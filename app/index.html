@@ -643,16 +643,22 @@ async function decir(texto, d) {
   chBurbuja = d; d.classList.add("sonando");
   if (d._url) { chAudio.src = d._url; chAudio.play().catch(() => noSuena(d)); return; }
   const r = await fetch("/api/trabajos", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ texto, voz: vozChat(), auto: $("auto").checked && !$("auto").disabled, rapido: $("rapido").value === "max" ? "max" : !!$("rapido").value,
-      expresion: $("expresion").value, velocidad: +$("velocidad").value, intentos_pregunta: 2 }) });
+    body: JSON.stringify({ texto, voz: vozChat(), ...ajustesChat() }) });
   if (!r.ok) { d.classList.remove("sonando"); avisar("No pude generar la voz."); return; }
   const { id } = await r.json();
+  await sonarTrabajo(id, d, turno);
+}
+const ajustesChat = () => ({ auto: $("auto").checked && !$("auto").disabled, rapido: $("rapido").value === "max" ? "max" : !!$("rapido").value,
+  expresion: $("expresion").value, velocidad: +$("velocidad").value, intentos_pregunta: 2 });
+// Va bajando y haciendo sonar las partes de un trabajo. alTexto: para las respuestas que se escriben a la par.
+async function sonarTrabajo(id, d, turno, alTexto) {
   d._generando = true; d.classList.add("preparando");
   // Mientras suena una frase se bajan las siguientes: al terminar una, la otra ya está lista y no hay cortes.
   const urls = []; let partes = 0, listo = false, error = null;
   (async () => {
     while (turno === chTurno && !listo) {
       const t = await (await fetch("/api/trabajos/" + id)).json();
+      if (alTexto) alTexto(t);
       if (t.error) { error = t.error; break; }
       for (let k = partes; k < t.partes; k++)
         urls[k] = fetch(`/api/trabajos/${id}/${k}`).then(x => x.blob()).then(b => URL.createObjectURL(b));
@@ -674,7 +680,7 @@ async function decir(texto, d) {
       if (turno !== chTurno || (chAudio.paused && !chAudio.ended)) break;
       continue;
     }
-    if (listo) { d._url = `/api/trabajos/${id}/final`; break; }
+    if (listo) { if (partes) d._url = `/api/trabajos/${id}/final`; break; }
     await espera(80);
   }
   d._generando = false; d.classList.remove("preparando");
@@ -692,13 +698,28 @@ async function enviarCharla(texto, audio = "") {
   const p = burbuja({ rol: "pensando", texto: "pensando…" }); p.classList.add("voz");
   $("chLog").append(p); $("chLog").scrollTop = $("chLog").scrollHeight;
   $("chTexto").value = ""; altoChat(); $("chEnviar").disabled = true;
-  const r = await fetch("/api/charla/" + encodeURIComponent(v), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto, audio }) });
-  $("chEnviar").disabled = false;
+  // La respuesta se va escribiendo y, con voz, la primera frase suena mientras se escribe el resto.
+  const conVoz = $("chVoz").checked;
+  const r = await fetch(`/api/charla/${encodeURIComponent(v)}/hablar`, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ texto, audio, tts: conVoz ? ajustesChat() : null }) });
   const j = await r.json();
-  if (!r.ok) { p.remove(); avisar("Error: " + j.detail); return; }
-  const d = burbuja({ rol: "voz", texto: j.respuesta });
-  p.replaceWith(d); $("chLog").scrollTop = $("chLog").scrollHeight;
-  if ($("chVoz").checked) decir(j.respuesta, d);
+  if (!r.ok) { $("chEnviar").disabled = false; p.remove(); avisar("Error: " + j.detail); return; }
+  const m = { rol: "voz", texto: "" }, d = burbuja(m);
+  let mostrada = false;
+  const alTexto = t => {
+    if (t.texto && t.texto !== m.texto) {
+      m.texto = t.texto;
+      if (!mostrada) { mostrada = true; p.replaceWith(d); }
+      d.firstChild ? (d.firstChild.textContent = t.texto) : d.append(t.texto);
+      $("chLog").scrollTop = $("chLog").scrollHeight;
+    }
+    if (t.error) { p.remove(); avisar("Error: " + t.error); }
+  };
+  const turno = ++chTurno;
+  if (chBurbuja && chBurbuja !== d) { chBurbuja._generando = false; chBurbuja.classList.remove("sonando"); }
+  if (conVoz) { chBurbuja = d; d.classList.add("sonando"); await sonarTrabajo(j.id, d, turno, alTexto); }
+  while (true) { const t = await (await fetch("/api/trabajos/" + j.id)).json(); alTexto(t); if (t.listo || t.error) break; await espera(150); }
+  $("chEnviar").disabled = false;
 }
 const altoChat = () => { const t = $("chTexto"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight + 2, 140) + "px"; };
 $("chTexto").addEventListener("input", altoChat);

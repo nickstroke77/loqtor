@@ -1023,7 +1023,9 @@ def _charla(voz: str) -> dict:
 _pcache = {"clave": None, "modelo": None, "cache": None, "toks": []}
 
 
-def _llm_responder(mensajes: list[dict], max_tokens: int, clave: str | None = None) -> str:
+def _llm_stream(mensajes: list[dict], max_tokens: int, clave: str | None = None):
+    """Va devolviendo el texto a medida que el modelo lo escribe. Toma el lock del modelo en cada paso,
+    así quien lo usa puede pausar (dejar de pedir) y mientras tanto generar la voz."""
     from mlx_lm import stream_generate
     from mlx_lm.models.cache import can_trim_prompt_cache, make_prompt_cache, trim_prompt_cache
     from mlx_lm.sample_utils import make_logits_processors, make_sampler
@@ -1044,16 +1046,29 @@ def _llm_responder(mensajes: list[dict], max_tokens: int, clave: str | None = No
                 n = 0
         if cache is None:
             n, cache = 0, make_prompt_cache(m)
-        texto, gen = "", []
-        for resp in stream_generate(m, tok, toks[n:], max_tokens=max_tokens, prompt_cache=cache,
-                                    sampler=make_sampler(temp=0.75, top_p=0.9),
-                                    logits_processors=make_logits_processors(repetition_penalty=1.1, repetition_context_size=64)):
-            texto += resp.text
+        _pcache["clave"] = None  # mientras se escribe, la caché no es confiable
+        it = stream_generate(m, tok, toks[n:], max_tokens=max_tokens, prompt_cache=cache,
+                             sampler=make_sampler(temp=0.75, top_p=0.9),
+                             logits_processors=make_logits_processors(repetition_penalty=1.1, repetition_context_size=64))
+    gen = []
+    try:
+        while True:
+            with _lock:
+                _llm["last"] = time.time()
+                resp = next(it, None)
+            if resp is None:
+                break
             gen.append(resp.token)
-        if clave:
-            hecho = cache[0].offset
-            _pcache.update(clave=clave, modelo=m, cache=cache, toks=(toks + gen)[:hecho])
-    return texto.strip()
+            yield resp.text
+    finally:
+        with _lock:
+            it.close()
+            if clave:
+                _pcache.update(clave=clave, modelo=m, cache=cache, toks=(toks + gen)[:cache[0].offset])
+
+
+def _llm_responder(mensajes: list[dict], max_tokens: int, clave: str | None = None) -> str:
+    return "".join(_llm_stream(mensajes, max_tokens, clave)).strip()
 
 
 def _limpiar_respuesta(t: str) -> str:
@@ -1076,7 +1091,7 @@ def _sin_muletillas(r: str, anteriores: list[str]) -> str:
     return " ".join(quedan).strip() or r
 
 
-def charlar(voz: str, texto: str, audio: str = "") -> dict:
+def _preparar_charla(voz: str, texto: str, audio: str = ""):
     d = VOCES / slug(voz)
     if not (d / "ref.wav").exists():
         raise HTTPException(404, "No existe esa voz")
@@ -1097,15 +1112,114 @@ def charlar(voz: str, texto: str, audio: str = "") -> dict:
     msgs += [{"role": "user" if x["rol"] == "yo" else "assistant", "content": x["texto"]} for x in c["mensajes"]]
     # La hora va al final (no en las instrucciones): así lo de arriba no cambia y se reaprovecha lo ya procesado.
     msgs[-1] = {**msgs[-1], "content": msgs[-1]["content"] + f"\n\n(Ahora es {hoy}.)"}
-    r = _sin_muletillas(_limpiar_respuesta(_llm_responder(msgs, 130, clave=slug(voz))), [x["texto"] for x in c["mensajes"] if x["rol"] == "voz"][-6:])
+    return c, msgs
+
+
+def _ordenar_respuesta(c: dict, r: str, dicho: str = "") -> str:
+    """Limpia la respuesta: sin símbolos, sin repetir muletillas, máximo tres oraciones.
+    `dicho` es el principio que ya sonó: se deja tal cual y se ordena solo lo que sigue."""
+    resto = r[len(dicho):] if dicho and r.startswith(dicho) else r
+    resto = _sin_muletillas(_limpiar_respuesta(resto), [x["texto"] for x in c["mensajes"] if x["rol"] == "voz"][-6:]) if resto.strip() else ""
+    r = (dicho + " " + resto).strip() if dicho else resto
     r = r or "Perdón, me colgué. ¿Me lo repetís?"
-    # Como mucho tres oraciones: lo largo tarda en decirse y cansa. Si se cortó a la mitad, se saca el pedazo.
     ors = re.findall(r"[^.!?…]+[.!?…]+[\"»”)]*", r)
     if ors:
         r = "".join(ors[:3]).strip()
+    return r
+
+
+def _guardar_respuesta(voz: str, c: dict, r: str):
     c["mensajes"].append({"rol": "voz", "texto": r, "hora": time.strftime("%Y-%m-%d %H:%M")})
     _charla_archivo(voz).write_text(json.dumps(c, ensure_ascii=False, indent=1))
+
+
+def charlar(voz: str, texto: str, audio: str = "") -> dict:
+    c, msgs = _preparar_charla(voz, texto, audio)
+    r = _ordenar_respuesta(c, _llm_responder(msgs, 130, clave=slug(voz)))
+    _guardar_respuesta(voz, c, r)
     return {"respuesta": r}
+
+
+
+
+def _hablar(tid: str, voz: str, texto: str, audio: str, tts: dict | None):
+    """Escribe la respuesta y, apenas está la primera frase, la dice; el resto se dice cuando termina de escribir.
+    En el trabajo quedan el texto (que va creciendo) y las partes de audio, como en /api/trabajos."""
+    t = _trabajos[tid]
+    carpeta = TRABAJOS / tid
+    todo, sr = [], 24000
+
+    def decir(lista):
+        nonlocal sr
+        args, kw, vel = parametros({**tts, "texto": None, "frases": [{"t": f, "p": p} for f, p in lista], "desde": len(todo)})
+        gen = segmentos(*args, **kw)
+        try:
+            for a, sr in gen:
+                if t.get("cancelar"):
+                    return
+                todo.append(a)
+                data, _ = codificar(a, sr, "m4a", vel)
+                (carpeta / f"{len(todo) - 1}.m4a").write_bytes(data)
+                t["partes"] = len(todo)
+        finally:
+            gen.close()
+
+    try:
+        c, msgs = _preparar_charla(voz, texto, audio)
+        crudo, dicho = "", ""
+        for trozo in _llm_stream(msgs, 130, clave=slug(voz)):
+            crudo += trozo
+            t["texto"] = _limpiar_respuesta(crudo)
+            lista = frases(t["texto"])
+            if len(lista) >= 4:  # ya tiene tres oraciones enteras: no hace falta más
+                break
+            if tts and not dicho and len(lista) >= 2 and len(lista[0][0]) >= 80:
+                # La primera frase está completa y es larga: se dice ya, y mientras suena se escribe el resto.
+                # Si es corta no conviene: termina de sonar antes de que esté la siguiente y queda un hueco.
+                dicho = lista[0][0]
+                decir(lista[:1])
+        r = _ordenar_respuesta(c, _limpiar_respuesta(crudo), dicho)
+        t["texto"] = r
+        _guardar_respuesta(voz, c, r)
+        if tts and not t.get("cancelar"):
+            resto = frases(r[len(dicho):].strip()) if dicho and r.startswith(dicho) else ([] if dicho else frases(r))
+            # Una primera parte corta termina de sonar antes de que esté la siguiente (la voz se genera a un ritmo
+            # parecido al que se escucha): se junta con la que sigue para que no quede un hueco.
+            if not todo and len(resto) >= 2 and len(resto[0][0]) < 45:
+                resto = [(resto[0][0] + " " + resto[1][0], resto[1][1])] + resto[2:]
+            if resto:
+                decir(resto)
+            if todo:
+                data, _ = codificar(np.concatenate(todo), sr, "m4a", float(tts.get("velocidad") or 1.0))
+                (carpeta / "final.m4a").write_bytes(data)
+        t["listo"] = True
+    except HTTPException as e:
+        t["error"] = e.detail
+    except Exception as e:  # noqa: BLE001
+        t["error"] = str(e)
+
+
+@app.post("/api/charla/{voz}/hablar")
+def hablar_charla(voz: str, payload: dict):
+    """Como POST /api/charla/{voz}, pero devuelve enseguida un trabajo: el texto aparece a medida que se escribe
+    y, con `tts` (los ajustes de la voz), la primera frase suena antes de que termine de escribir el resto."""
+    texto = str(payload.get("texto", "")).strip()[:2000]
+    if not texto:
+        raise HTTPException(400, "Falta el mensaje")
+    if not (VOCES / slug(voz) / "ref.wav").exists():
+        raise HTTPException(404, "No existe esa voz")
+    audio = str(payload.get("audio", ""))
+    if not re.fullmatch(r"[0-9a-f]{32}", audio) or not (CHARLAS / "audios" / f"{audio}.m4a").exists():
+        audio = ""
+    tts = payload.get("tts")
+    if tts is not None:
+        tts = {**tts, "voz": voz}
+        parametros({**tts, "texto": "a"})  # valida
+    tid = uuid.uuid4().hex
+    (TRABAJOS / tid).mkdir()
+    _trabajos[tid] = {"partes": 0, "listo": False, "error": None, "tonos": [], "texto": ""}
+    threading.Thread(target=_hablar, args=(tid, voz, texto, audio, tts), daemon=True).start()
+    return {"id": tid}
 
 
 @app.get("/api/charla/{voz}")

@@ -15,6 +15,12 @@ iPhone / navegador en la tailnet
 sube el tono al final (`subida()`, frecuencia de la voz al final contra el resto; alcanza con +8 %).
 Si la voz tiene grabado el tono «Pregunta», las preguntas sin otra emoción lo usan de referencia.
 
+**Rapidez:** `POST /api/charla/{voz}/hablar` devuelve un trabajo enseguida: el texto va apareciendo mientras
+el modelo escribe (`texto` en `/api/trabajos/{id}`) y las partes de audio salen como en `/api/trabajos`.
+Si la primera frase es larga (80 letras o más) se dice antes de que termine de escribir el resto; si es corta,
+se junta con la siguiente, porque la voz se genera más o menos al ritmo en que se escucha y una parte corta
+dejaría un hueco. Lo ya procesado de la charla se reaprovecha entre mensajes (caché del modelo de lenguaje).
+
 **Tu voz:** lo que decís por micrófono se guarda (`data/charlas/audios/<id>.m4a`, `GET /api/charla-audio/{id}`)
 y tu mensaje se puede tocar para escucharlo. «Olvidar charla» borra también esas grabaciones.
 
