@@ -13,8 +13,8 @@ if (matchMedia("(display-mode: standalone)").matches || navigator.standalone) {
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Loqtor">
-<meta name="theme-color" content="#f4f3f8" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#1a1923" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f5f4f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111017" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/iconos/icono-180.png">
 <link rel="icon" href="/iconos/icono-32.png">
@@ -215,13 +215,13 @@ dialog label:not(.boton) { margin-top: 12px; }
   :root { --abajo: calc(60px + env(safe-area-inset-bottom)); --alto: 40px; }
   body { font-size: 15px; }
   textarea, input, select { font-size: 16px; }  /* 16px: iOS no hace zoom al escribir */
-  header { position: sticky; top: 0; z-index: 15; border-right: 0; border-bottom: 1px solid var(--linea); padding: max(10px, env(safe-area-inset-top)) 16px 10px; }
+  /* Sin barra propia arriba: el título va sobre el fondo, así no parecen dos barras con la del navegador. */
+  header { background: transparent; border: 0; padding: max(12px, env(safe-area-inset-top)) 16px 0; }
   header .pie { display: none; }
   #pestanas { position: fixed; z-index: 25; left: 0; right: 0; bottom: 0; height: var(--abajo); padding: 4px 6px env(safe-area-inset-bottom); display: flex; background: var(--panel); border-top: 1px solid var(--linea); }
   #pestanas button { flex: 1; flex-direction: column; justify-content: center; gap: 3px; font-size: 11px; padding: 4px 2px; background: transparent !important; }
   #pestanas button.on { color: var(--acc); }
   main { padding: 12px 12px calc(var(--abajo) + 20px); }
-  header { padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: 8px; }
   header .tit img { width: 28px; height: 28px; }
   .tarjeta { padding: 14px; }
   textarea#texto { min-height: 130px; }
