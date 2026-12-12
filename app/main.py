@@ -74,8 +74,10 @@ async def solo_propio(request, call_next):
     return await call_next(request)
 _lock = threading.Lock()
 _model = {"key": None, "obj": None, "last": 0.0}
-LLM = "mlx-community/Qwen3-4B-Instruct-2507-4bit"
-_llm = {"obj": None}
+# Un solo modelo de lenguaje para el tono automático y para Charlar (en rioplatense charla mucho mejor
+# que el 4B que se usaba antes). Qwen3 "piensa" antes de responder si no se le pide que no: enable_thinking=False.
+LLM = "mlx-community/Qwen3-8B-4bit"
+_llm = {"obj": None, "last": 0.0}
 
 # Tonos que se pueden grabar para una voz guardada (además del audio normal, que es el "neutral").
 EMOCIONES = {
@@ -94,6 +96,7 @@ def llm():
 
     if _llm["obj"] is None:
         _llm["obj"] = load(LLM)
+    _llm["last"] = time.time()
     return _llm["obj"]
 
 
@@ -106,7 +109,7 @@ def clasificar(lista: list[str], disponibles: list[str]) -> list[str]:
     u = "\n".join(f"{i + 1}. {f}" for i, f in enumerate(lista))
     p = tok.apply_chat_template(
         [{"role": "system", "content": CLASIFICADOR.format(opciones=opciones)}, {"role": "user", "content": u}],
-        add_generation_prompt=True, tokenize=False,
+        add_generation_prompt=True, tokenize=False, enable_thinking=False,
     )
     r = generate(m, tok, p, max_tokens=20 + 8 * len(lista))
     try:
@@ -141,6 +144,20 @@ def get_model(key: str):
     return _model["obj"]
 
 
+_asr = {"obj": None, "last": 0.0}
+
+
+def transcribir(f: Path) -> str:
+    """Pasa una grabación a texto con Qwen3-ASR. El modelo queda cargado hasta 15 min sin uso."""
+    from mlx_audio.stt.utils import load_model as cargar_asr
+
+    with _lock:
+        if _asr["obj"] is None:
+            _asr["obj"] = cargar_asr(ASR)
+        _asr["last"] = time.time()
+        return _asr["obj"].generate(str(f), language="Spanish").text.strip()
+
+
 def _reaper():
     import mlx.core as mx
 
@@ -150,7 +167,12 @@ def _reaper():
             if _model["obj"] is not None and time.time() - _model["last"] > IDLE_MIN * 60:
                 _model["obj"] = None
                 _model["key"] = None
+                mx.clear_cache()
+            if _llm["obj"] is not None and time.time() - _llm["last"] > IDLE_MIN * 60:
                 _llm["obj"] = None
+                mx.clear_cache()
+            if _asr["obj"] is not None and time.time() - _asr["last"] > IDLE_MIN * 60:
+                _asr["obj"] = None
                 mx.clear_cache()
 
 
@@ -182,14 +204,7 @@ def texto_de_grabacion(wav: Path, escrito: str) -> tuple[str, str]:
     Transcribe el audio y, si lo escrito no coincide (se salteó o cambió palabras), usa lo transcripto.
     Devuelve (texto a usar, aviso para mostrar o "")."""
     import difflib
-    import mlx.core as mx
-    from mlx_audio.stt.utils import load_model as cargar_asr
-
-    with _lock:
-        m = cargar_asr(ASR)
-        oido = m.generate(str(wav), language="Spanish").text.strip()
-        del m
-        mx.clear_cache()
+    oido = transcribir(wav)
     if not oido:
         return escrito.strip(), ""
     if not escrito.strip():
@@ -889,6 +904,126 @@ async def nueva_voz(nombre: str = Form(...), texto: str = Form(""), audio: Uploa
     (d / "nombre.txt").write_text(n[:1].upper() + n[1:])
     avisos = [a for a in (revisar_duracion(d / "ref.wav"), aviso) if a]
     return {"ok": True, "voz": s, "nombre": nombre_voz(d), "texto": txt, "avisos": avisos}
+
+
+# ---------- Charlar: conversación con una voz clonada ----------
+CHARLAS = BASE / "data" / "charlas"
+CHARLAS.mkdir(parents=True, exist_ok=True)
+CHARLA_SISTEMA = """Te llamás {nombre}. Sos un compañero de charla por voz: una inteligencia artificial con voz, no una persona. Reglas:
+- Hablás como un porteño: voseo siempre («vos tenés», «andá», «¿y vos?»), nunca «tú», «te encuentras» ni «aquí» (decí «acá»). Palabras de acá: «dale», «re», «posta», «che», sin exagerar.
+- Respondé corto: una a tres oraciones. Sin listas, sin emojis, sin asteriscos, porque se lee en voz alta.
+- No tenés cuerpo ni vida propia: no digas que estás en un lugar, que tomás algo o que hiciste cosas. Podés tener opiniones y gustos.
+- Escuchá y seguí el hilo. A veces preguntá algo, no siempre, y variá: no termines todo con «¿y vos?». Si no sabés algo, decilo.
+- Te acordás de todo lo que se dijo en esta conversación (los mensajes de abajo). De charlas de otros días sabés solo esto, y nada más: no inventes recuerdos.
+Memoria de otros días:
+{memoria}
+
+Ejemplo de tono:
+Persona: Uf, hoy fue un día largo.
+Vos: Uh, ¿qué pasó? Contame, que para eso estoy."""
+CHARLA_RESUMEN = """Sos la memoria de un compañero de charla. Te paso lo que ya se sabía y una parte nueva de la conversación. Escribí la memoria actualizada: datos importantes de la persona (nombre, gustos, planes, gente que nombra, cómo está), temas que charlaron y cosas pendientes. En viñetas cortas con «-», máximo 20 líneas, en español. Respondé solo la memoria."""
+CHARLA_VENTANA = 16  # mensajes que se mandan enteros; los más viejos pasan a la memoria
+
+
+def _charla_archivo(voz: str) -> Path:
+    return CHARLAS / f"{slug(voz)}.json"
+
+
+def _charla(voz: str) -> dict:
+    f = _charla_archivo(voz)
+    return json.loads(f.read_text()) if f.exists() else {"mensajes": [], "memoria": ""}
+
+
+def _llm_responder(mensajes: list[dict], max_tokens: int) -> str:
+    from mlx_lm import generate
+    from mlx_lm.sample_utils import make_logits_processors, make_sampler
+
+    with _lock:
+        m, tok = llm()
+        p = tok.apply_chat_template(mensajes, add_generation_prompt=True, tokenize=False, enable_thinking=False)
+        r = generate(m, tok, p, max_tokens=max_tokens, sampler=make_sampler(temp=0.75, top_p=0.9),
+                     logits_processors=make_logits_processors(repetition_penalty=1.1, repetition_context_size=64))
+    return r.strip()
+
+
+def _limpiar_respuesta(t: str) -> str:
+    t = re.sub(r"[*_#`>]+", "", t)
+    t = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]", "", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def _sin_muletillas(r: str, anteriores: list[str]) -> str:
+    """El modelo tiende a repetir la misma pregunta al final de cada respuesta: si ya la hizo, se saca."""
+    vistas = {"".join(_palabras(o)) for a in anteriores for o in re.split(r"(?<=[.!?…])\s+", a)}
+    partes = re.split(r"(?<=[.!?…])\s+", r)
+    quedan = [p for p in partes if "".join(_palabras(p)) not in vistas or len(_palabras(p)) < 3]
+    # Una pregunta muy parecida a una anterior también se saca (cambia una o dos palabras).
+    import difflib
+    def repetida(p):
+        k = " ".join(_palabras(p))
+        return p.endswith("?") and any(difflib.SequenceMatcher(None, k, " ".join(_palabras(v))).ratio() > 0.75 for v in vistas if v)
+    quedan = [p for p in quedan if not repetida(p)] or quedan[:1]
+    return " ".join(quedan).strip() or r
+
+
+def charlar(voz: str, texto: str) -> dict:
+    d = VOCES / slug(voz)
+    if not (d / "ref.wav").exists():
+        raise HTTPException(404, "No existe esa voz")
+    c = _charla(voz)
+    c["mensajes"].append({"rol": "yo", "texto": texto, "hora": time.strftime("%Y-%m-%d %H:%M")})
+    # Lo viejo pasa a la memoria (un resumen), así el contexto no crece sin fin.
+    viejos = c["mensajes"][:-CHARLA_VENTANA]
+    if len(viejos) >= 6:
+        charla_txt = "\n".join(f"{'Persona' if x['rol'] == 'yo' else 'Vos'}: {x['texto']}" for x in viejos)
+        c["memoria"] = _llm_responder([
+            {"role": "system", "content": CHARLA_RESUMEN},
+            {"role": "user", "content": f"Memoria hasta ahora:\n{c['memoria'] or '(nada)'}\n\nConversación nueva:\n{charla_txt}"},
+        ], 500)
+        c.setdefault("archivo", []).extend(viejos)
+        c["mensajes"] = c["mensajes"][-CHARLA_VENTANA:]
+    hoy = time.strftime("%A %d/%m/%Y, %H:%M")
+    msgs = [{"role": "system", "content": CHARLA_SISTEMA.format(nombre=nombre_voz(d), memoria=c["memoria"] or "(todavía nada: es la primera charla)") + f"\n\nAhora es {hoy}."}]
+    msgs += [{"role": "user" if x["rol"] == "yo" else "assistant", "content": x["texto"]} for x in c["mensajes"]]
+    r = _sin_muletillas(_limpiar_respuesta(_llm_responder(msgs, 220)), [x["texto"] for x in c["mensajes"] if x["rol"] == "voz"][-6:])
+    r = r or "Perdón, me colgué. ¿Me lo repetís?"
+    c["mensajes"].append({"rol": "voz", "texto": r, "hora": time.strftime("%Y-%m-%d %H:%M")})
+    _charla_archivo(voz).write_text(json.dumps(c, ensure_ascii=False, indent=1))
+    return {"respuesta": r}
+
+
+@app.get("/api/charla/{voz}")
+def ver_charla(voz: str):
+    c = _charla(voz)
+    return {"mensajes": c["mensajes"], "memoria": c["memoria"]}
+
+
+@app.post("/api/charla/{voz}")
+async def mensaje_charla(voz: str, payload: dict):
+    texto = str(payload.get("texto", "")).strip()
+    if not texto:
+        raise HTTPException(400, "Falta el mensaje")
+    return await asyncio.to_thread(charlar, voz, texto[:2000])
+
+
+@app.delete("/api/charla/{voz}")
+def olvidar_charla(voz: str):
+    _charla_archivo(voz).unlink(missing_ok=True)
+    return {"ok": True}
+
+
+@app.post("/api/escuchar")
+async def escuchar(audio: UploadFile = File(...)):
+    """Pasa a texto lo que se dijo al micrófono."""
+    with tempfile.TemporaryDirectory() as tmpd:
+        raw, wav = Path(tmpd) / "subida", Path(tmpd) / "voz.wav"
+        raw.write_bytes(await audio.read())
+        r = await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-ac", "1", "-ar", "16000", str(wav)],
+                                    capture_output=True)
+        if r.returncode:
+            raise HTTPException(400, "No pude leer la grabación")
+        texto = await asyncio.to_thread(transcribir, wav)
+    return {"texto": texto}
 
 
 @app.put("/api/voces/{nombre}/nombre")

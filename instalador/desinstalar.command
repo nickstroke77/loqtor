@@ -8,6 +8,6 @@ rm -f "$HOME/Library/LaunchAgents/$ETIQUETA.plist"
 rm -rf "$APPS/Loqtor.app" "$DIR/app" "$DIR/venv" "$DIR/logs" "$DIR/tmp" "$DIR/requirements.txt"
 read -r -p "¿Borrar también tus voces, la Biblioteca y Mis audios? (s/N) " r
 [ "$r" = "s" ] && rm -rf "$DIR"
-echo "Los modelos (unos 15 GB) quedan en ~/.cache/huggingface. Para liberar ese lugar, borrá esa carpeta."
+echo "Los modelos (unos 16 GB) quedan en ~/.cache/huggingface. Para liberar ese lugar, borrá esa carpeta."
 echo "Listo, Loqtor se quitó."
 read -r -p "Tocá Enter para cerrar." _

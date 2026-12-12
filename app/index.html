@@ -212,6 +212,22 @@ dialog label:not(.boton) { margin-top: 12px; }
 .avisos { background: #f0a52422; color: var(--texto); border-radius: 9px; padding: 8px 10px; font-size: 13px; margin-top: 10px; }
 .avisos:empty { display: none; }
 
+/* Charlar */
+#chLog { display: flex; flex-direction: column; gap: 8px; min-height: 240px; max-height: calc(100vh - 330px); overflow-y: auto; padding: 14px; }
+.msj { max-width: 80%; padding: 8px 12px; border-radius: 14px; line-height: 1.4; white-space: pre-wrap; }
+.msj.yo { align-self: flex-end; background: var(--acc); color: #fff; border-bottom-right-radius: 4px; }
+.msj.voz { align-self: flex-start; background: var(--panel-2); border: 1px solid var(--linea); border-bottom-left-radius: 4px; cursor: pointer; }
+.msj.voz.sonando { border-color: var(--acc); box-shadow: 0 0 0 2px var(--acc-suave); }
+.msj.pensando { color: var(--suave); font-style: italic; }
+.msj .hora { display: block; font-size: 11px; opacity: .6; margin-top: 2px; }
+.ch-vacio { margin: auto; text-align: center; color: var(--suave); }
+.ch-redactar { display: flex; gap: 8px; align-items: flex-end; margin-top: 10px; }
+.ch-redactar textarea { flex: 1; resize: none; max-height: 140px; min-height: 42px; }
+.ch-redactar button { width: 42px; min-height: 42px; padding: 0; border-radius: 50%; flex: 0 0 auto; }
+.ch-mic { background: var(--acc-suave); color: var(--acc); }
+.ch-mic.grabando { background: #e5484d; color: #fff; animation: latir 1s infinite; }
+@keyframes latir { 50% { box-shadow: 0 0 0 6px #e5484d33; } }
+
 /* Celular: menú abajo */
 @media (max-width: 999px) {
   :root { --abajo: calc(60px + env(safe-area-inset-bottom)); --alto: 40px; }
@@ -235,6 +251,9 @@ dialog label:not(.boton) { margin-top: 12px; }
   .ajustes { grid-template-columns: 1fr 1fr; }
   .ajustes > :first-child { grid-column: 1 / -1; }
   .acciones { flex-direction: column; }
+  #chLog { max-height: calc(100dvh - 360px - var(--abajo)); min-height: 200px; }
+  #pg-charlar .cab-pagina .fila { width: 100%; }
+  #pg-charlar .cab-pagina .fila > select { flex: 1; }
 }
 @media (max-width: 340px) { .ajustes { grid-template-columns: 1fr; } }
 
@@ -276,6 +295,7 @@ dialog label:not(.boton) { margin-top: 12px; }
   <!-- Para sumar una sección (por ejemplo «Charlar»): un botón acá con data-p="x" y un <section id="pg-x"> en main. -->
   <nav id="pestanas">
     <button data-p="leer" class="on"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z"/></svg><span>Leer</span></button>
+    <button data-p="charlar"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg><span>Charlar</span></button>
     <button data-p="biblio"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg><span>Biblioteca</span></button>
     <button data-p="voces"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg><span>Voces</span></button>
     <button data-p="audios"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span>Mis audios</span></button>
@@ -358,6 +378,22 @@ dialog label:not(.boton) { margin-top: 12px; }
   <div id="versiones"></div>
   <button id="otra" class="sec ancho oculto">+ Probar otra versión</button>
  </div>
+</section>
+
+<!-- ============ CHARLAR ============ -->
+<section id="pg-charlar" class="oculto">
+  <div class="cab-pagina">
+    <div><h2 class="titulo-pagina">Charlar</h2><p class="bajada">Hablá o escribí, y te responde con la voz elegida. Se acuerda de lo que charlan.</p></div>
+    <div class="fila"><select id="clonChat" aria-label="Voz para charlar" style="width:auto;min-width:140px"></select><button id="chOlvidar" class="sec">Olvidar charla</button></div>
+  </div>
+  <div id="chLog" class="tarjeta"></div>
+  <div class="ch-redactar">
+    <button id="chMic" class="ch-mic" title="Hablar"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></button>
+    <textarea id="chTexto" rows="1" placeholder="Escribí o tocá el micrófono…"></textarea>
+    <button id="chEnviar" title="Enviar"><svg class="ico" viewBox="0 0 24 24" fill="currentColor"><path d="M3 20.5 21 12 3 3.5 3 10l12 2-12 2z"/></svg></button>
+  </div>
+  <label class="chk" style="margin-top:10px"><input type="checkbox" id="chVoz" checked> Responder en voz alta</label>
+  <details class="tarjeta" id="chMemoria" style="margin-top:12px"><summary>Lo que recuerda de charlas anteriores</summary><p id="chMemoriaTxt" class="ayuda" style="white-space:pre-line"></p></details>
 </section>
 
 <!-- ============ VOCES ============ -->
@@ -472,10 +508,11 @@ const avisar = t => $("estado").textContent = t;
 // Pestañas
 function pestana(p) {
   document.querySelectorAll("#pestanas button").forEach(b => b.classList.toggle("on", b.dataset.p === p));
-  for (const k of ["leer", "voces", "biblio", "audios"]) $("pg-" + k).classList.toggle("oculto", k !== p);
+  for (const k of ["leer", "charlar", "voces", "biblio", "audios"]) $("pg-" + k).classList.toggle("oculto", k !== p);
   if (p === "audios") listarExportes();
   if (p === "biblio") listarLibros();
   if (p === "voces") pintarVoces();
+  if (p === "charlar") abrirCharla();
   scrollTo({ top: 0 });
 }
 document.querySelectorAll("#pestanas button").forEach(b => b.onclick = () => pestana(b.dataset.p));
@@ -536,6 +573,104 @@ function pedidoVoz() {
   return { modo: "clon", voz: $("clon").value, rapido: $("rapido").value === "max" ? "max" : !!$("rapido").value,
     auto: $("auto").checked, velocidad: +$("velocidad").value, expresion: $("expresion").value };
 }
+
+// ---------- Charlar ----------
+const chAudio = new Audio();
+let chBurbuja = null;
+chAudio.addEventListener("ended", () => chBurbuja?.classList.remove("sonando"));
+chAudio.addEventListener("pause", () => chBurbuja?.classList.remove("sonando"));
+const vozChat = () => $("clonChat").value;
+function burbuja(m) {
+  const d = document.createElement("div");
+  d.className = "msj " + m.rol;
+  d.textContent = m.texto;
+  if (m.rol === "voz") { d.title = "Tocá para escucharlo"; d.onclick = () => decir(m.texto, d); }
+  return d;
+}
+async function abrirCharla() {
+  $("clonChat").innerHTML = $("clon").innerHTML;
+  $("clonChat").value = localStorage.getItem("voz-charla") && vozDe(localStorage.getItem("voz-charla")) ? localStorage.getItem("voz-charla") : $("clon").value;
+  await pintarCharla();
+}
+async function pintarCharla() {
+  const v = vozChat(); if (!v) { $("chLog").innerHTML = "<p class='ch-vacio'>Primero creá una voz en «Voces».</p>"; return; }
+  const j = await (await fetch("/api/charla/" + encodeURIComponent(v))).json();
+  $("chLog").replaceChildren(...j.mensajes.map(burbuja));
+  if (!j.mensajes.length) $("chLog").innerHTML = `<p class="ch-vacio">Saludá a ${esc(vozDe(v)?.nombre || "")} para empezar.<br>Podés escribir o tocar el micrófono y hablar.</p>`;
+  $("chMemoriaTxt").textContent = j.memoria || "Todavía nada. Cuando la charla se hace larga, lo más viejo se resume acá.";
+  $("chLog").scrollTop = $("chLog").scrollHeight;
+}
+$("clonChat").onchange = () => { localStorage.setItem("voz-charla", vozChat()); chAudio.pause(); pintarCharla(); };
+// Dice la respuesta frase por frase a medida que se genera: la primera suena a los pocos segundos.
+let chTurno = 0;
+async function decir(texto, d) {
+  if (chBurbuja === d && (!chAudio.paused || d._generando)) { chTurno++; d._generando = false; chAudio.pause(); return; }
+  const turno = ++chTurno;
+  chAudio.pause(); chBurbuja?.classList.remove("sonando"); chBurbuja = d; d.classList.add("sonando");
+  if (d._url) { chAudio.src = d._url; chAudio.play(); return; }
+  const r = await fetch("/api/trabajos", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ texto, voz: vozChat(), auto: $("auto").checked && !$("auto").disabled, rapido: $("rapido").value === "max" ? "max" : !!$("rapido").value,
+      expresion: $("expresion").value, velocidad: +$("velocidad").value }) });
+  if (!r.ok) { d.classList.remove("sonando"); avisar("No pude generar la voz."); return; }
+  const { id } = await r.json();
+  d._generando = true;
+  let i = 0;
+  while (turno === chTurno) {
+    const t = await (await fetch("/api/trabajos/" + id)).json();
+    if (t.error) { avisar("Error: " + t.error); break; }
+    if (i < t.partes) {
+      chAudio.src = `/api/trabajos/${id}/${i}`; i++;
+      await chAudio.play().catch(() => {});
+      await new Promise(res => { chAudio.onended = chAudio.onpause = res; });
+      chAudio.onended = chAudio.onpause = null;
+      if (turno !== chTurno || (chAudio.paused && !chAudio.ended)) break;
+      continue;
+    }
+    if (t.listo) { d._url = `/api/trabajos/${id}/final`; break; }
+    await espera(300);
+  }
+  d._generando = false;
+  if (turno === chTurno) d.classList.remove("sonando");
+}
+async function enviarCharla(texto) {
+  texto = texto.trim(); if (!texto) return;
+  const v = vozChat(); if (!v) return;
+  $("chLog").querySelector(".ch-vacio")?.remove();
+  $("chLog").append(burbuja({ rol: "yo", texto }));
+  const p = burbuja({ rol: "pensando", texto: "pensando…" }); p.classList.add("voz");
+  $("chLog").append(p); $("chLog").scrollTop = $("chLog").scrollHeight;
+  $("chTexto").value = ""; altoChat(); $("chEnviar").disabled = true;
+  const r = await fetch("/api/charla/" + encodeURIComponent(v), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto }) });
+  $("chEnviar").disabled = false;
+  const j = await r.json();
+  if (!r.ok) { p.remove(); avisar("Error: " + j.detail); return; }
+  const d = burbuja({ rol: "voz", texto: j.respuesta });
+  p.replaceWith(d); $("chLog").scrollTop = $("chLog").scrollHeight;
+  if ($("chVoz").checked) decir(j.respuesta, d);
+}
+const altoChat = () => { const t = $("chTexto"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight + 2, 140) + "px"; };
+$("chTexto").addEventListener("input", altoChat);
+$("chTexto").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); enviarCharla($("chTexto").value); } });
+$("chEnviar").onclick = () => enviarCharla($("chTexto").value);
+$("chMic").onclick = ev => {
+  const b = ev.currentTarget;
+  if (!(b._grabador && b._grabador.state === "recording")) chAudio.pause();
+  grabarCon(b, async blob => {
+    const f = new FormData(); f.append("audio", blob, "voz");
+    $("chTexto").placeholder = "Escuchando lo que dijiste…";
+    const r = await fetch("/api/escuchar", { method: "POST", body: f });
+    $("chTexto").placeholder = "Escribí o tocá el micrófono…";
+    const j = await r.json();
+    if (!r.ok || !j.texto) { avisar(r.ok ? "No se escuchó nada. Probá de nuevo." : "Error: " + j.detail); return; }
+    enviarCharla(j.texto);
+  });
+};
+$("chOlvidar").onclick = async () => {
+  const n = vozDe(vozChat())?.nombre || "";
+  if (!confirm(`¿Olvidar toda la charla con ${n}, también lo que recuerda? No se puede deshacer.`)) return;
+  await fetch("/api/charla/" + encodeURIComponent(vozChat()), { method: "DELETE" });
+  chAudio.pause(); pintarCharla();
+};
 
 // ---------- Voces (tarjetas) ----------
 const oirRef = new Audio();
@@ -614,15 +749,18 @@ async function grabarCon(boton, listo, aviso) {
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
   catch { avisar("No pude usar el micrófono: revisá el permiso del navegador."); return; }
-  const trozos = [], g = new MediaRecorder(stream), t0 = Date.now(), texto = boton.textContent;
+  // Un botón con solo un ícono (el micrófono de Charlar) no cambia su texto: se marca con la clase «grabando».
+  const icono = boton.classList.contains("ch-mic");
+  const trozos = [], g = new MediaRecorder(stream), t0 = Date.now(), texto = boton.innerHTML;
   boton._grabador = g;
   g.ondataavailable = e => e.data.size && trozos.push(e.data);
-  const reloj = setInterval(() => { boton.textContent = `■ Parar (${Math.round((Date.now() - t0) / 1000)} s)`; }, 250);
+  const reloj = icono ? 0 : setInterval(() => { boton.textContent = `■ Parar (${Math.round((Date.now() - t0) / 1000)} s)`; }, 250);
   g.onstop = () => {
-    stream.getTracks().forEach(t => t.stop()); clearInterval(reloj); boton.textContent = texto;
+    stream.getTracks().forEach(t => t.stop()); clearInterval(reloj); boton.innerHTML = texto; boton.classList.remove("grabando");
     listo(new Blob(trozos, { type: g.mimeType || "audio/mp4" }));
   };
-  g.start(); boton.textContent = "■ Parar";
+  g.start();
+  if (icono) boton.classList.add("grabando"); else boton.textContent = "■ Parar";
   if (aviso) aviso();
 }
 async function subirTono(e, archivo) {

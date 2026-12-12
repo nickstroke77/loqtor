@@ -9,7 +9,7 @@ INSTALAR
    Ajustes del Sistema → Privacidad y seguridad → abajo de todo, «Abrir igualmente».
 2. Se abre una ventana negra (la Terminal). Si pide la contraseña, es la que usás para entrar a la Mac
    (mientras la escribís no se ve nada: es normal).
-3. Esperá a que diga «Listo». La primera vez tarda (baja unos 15 GB).
+3. Esperá a que diga «Listo». La primera vez tarda (baja unos 16 GB).
 
 USAR
 Abrí «Loqtor» desde Aplicaciones o con Spotlight (Cmd + espacio, «Loqtor»). Se abre en el navegador.

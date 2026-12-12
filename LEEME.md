@@ -19,7 +19,7 @@ Las voces "Descripta" (VoiceDesign) y "De fábrica" (CustomVoice) se sacaron el 
 - Todo en español (`lang_code="spanish"`).
 - La versión de 8 bits genera 1 s de audio en unos 0,85 s en el M4 (bf16 tarda 1,3 s; 4 bits, 0,65 s).
   La primera vez después de un rato carga el modelo (~10 s).
-- Hay un solo modelo de voz en memoria (≈4 GB), más el de lenguaje del tono automático. Si no se usa por 15 min, se descarga solo.
+- En memoria: un modelo de voz (≈4 GB), el de lenguaje (≈4,6 GB, para el tono automático y Charlar) y el de transcripción (≈2,5 GB, al guardar voces y en Charlar). Cada uno se descarga solo después de 15 min sin uso.
 - Los modelos están en `~/.cache/huggingface/hub/` (fuera del backup: se vuelven a bajar).
   El LaunchAgent corre con `HF_HUB_OFFLINE=1`; para bajar uno nuevo:
   `venv/bin/python -c "from huggingface_hub import snapshot_download as s; s('mlx-community/…')"`.
@@ -41,9 +41,23 @@ genera cada una y se pegan con pausas medidas: 0,45 s después de punto, 0,55 s 
 0,7 s entre párrafos. Las comas las maneja el modelo.
 
 **Tono automático** (casilla en Leer): si la voz tiene tonos grabados, un modelo de lenguaje local
-(`mlx-community/Qwen3-4B-Instruct-2507-4bit`, con `mlx-lm`, ~2,3 GB) elige para cada frase qué
+(`mlx-community/Qwen3-8B-4bit`, con `mlx-lm`, ~4,6 GB; hasta el 2026-12-12 era el Qwen3-4B, que charlaba peor) elige para cada frase qué
 grabación usar (ver «Voz con varios tonos»). El modelo que clona no acepta instrucciones de tono:
 el tono sale de cómo suena la grabación.
+
+**Charlar** (pestaña propia, desde 2026-12-12): una charla con la voz elegida, que recuerda lo que hablaron.
+- Se escribe o se toca el micrófono: `POST /api/escuchar` pasa la grabación a texto con Qwen3-ASR.
+- `POST /api/charla/{voz}` `{texto}` → `{respuesta}`: responde el mismo modelo de lenguaje del tono
+  automático (Qwen3-8B, sin «pensar»), con el prompt `CHARLA_SISTEMA` (rioplatense, corto, sin formato,
+  no se hace pasar por una persona y no inventa recuerdos). `_sin_muletillas` saca la pregunta del final
+  cuando repite una que ya hizo.
+- Memoria por voz en `data/charlas/<voz>.json`: los últimos 16 mensajes van enteros; los más viejos se
+  resumen en `memoria` (viñetas con datos de la persona y temas, prompt `CHARLA_RESUMEN`) y quedan en
+  `archivo`. «Olvidar charla» (`DELETE /api/charla/{voz}`) borra todo.
+- La respuesta se dice frase por frase con `/api/trabajos`, con la calidad, la expresión y el tono
+  automático elegidos en Leer. Tocar una burbuja la repite. Demora: unos 4 s en responder y unos
+  5 s más hasta que suena la primera frase.
+- La web: un botón y una `<section>` más (`pg-charlar`), como cualquier sección.
 
 **Misma lectura cada vez:** el modelo elige al azar al generar. Para que el mismo texto salga
 siempre igual, cada pedido usa una semilla fija (`semilla`, 0 por defecto). "+ Probar otra versión" en la
@@ -55,8 +69,8 @@ web suma una versión con la semilla siguiente, sin perder las anteriores; "Leer
 palabra entera (sin importar mayúsculas) por cómo se tiene que decir.
 Cada fila tiene ▶ para escuchar cómo queda antes de guardar (`/api/tts` con `sin_diccionario: true`).
 
-**Pantalla:** cuatro secciones: **Leer** (la voz se elige arriba; texto escrito, un archivo (libros y documentos de texto) o un link),
-**Biblioteca**, **Voces** (tarjetas con cada voz: escuchar, editar, usar, exportar, eliminar; nueva
+**Pantalla:** cinco secciones: **Leer** (la voz se elige arriba; texto escrito, un archivo (libros y documentos de texto) o un link),
+**Charlar**, **Biblioteca**, **Voces** (tarjetas con cada voz: escuchar, editar, usar, exportar, eliminar; nueva
 voz e importar; pronunciación) y **Mis audios**. En la compu el menú va al costado; sin nada
 leyéndose, Leer es una sola columna angosta, y al leer pasa a dos columnas (controles a la izquierda
 y el texto en una hoja a la derecha). En el celular el menú va abajo, como en una app. El reproductor

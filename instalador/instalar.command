@@ -16,7 +16,7 @@ falla() { printf '\n\033[1;31m✗ %s\033[0m\n\n' "$1"; read -r -p "Tocá Enter p
 clear 2>/dev/null || true
 echo "Instalador de Loqtor"
 echo "===================="
-echo "Tarda un rato (la primera vez baja unos 15 GB). No cierres esta ventana."
+echo "Tarda un rato (la primera vez baja unos 16 GB). No cierres esta ventana."
 
 [ "$(uname -m)" = "arm64" ] || falla "Loqtor necesita una Mac con chip de Apple (M1 o posterior)."
 
@@ -38,14 +38,14 @@ cp "$ORIGEN/requirements.txt" "$DIR/"
 "$DIR/venv/bin/pip" install -q --upgrade pip
 "$DIR/venv/bin/pip" install -q -r "$DIR/requirements.txt" || falla "No se pudieron instalar las dependencias."
 
-paso "3 de 5 · Modelos de voz (lo más largo: unos 15 GB)"
+paso "3 de 5 · Modelos de voz (lo más largo: unos 16 GB)"
 if [ -z "${LOQTOR_SIN_MODELOS:-}" ]; then
   "$DIR/venv/bin/python" - <<'EOF' || falla "No se pudieron bajar los modelos. Revisá internet y volvé a correr el instalador: sigue desde donde quedó."
 from huggingface_hub import snapshot_download
 # Calidad Normal de los tres tipos de voz y el modelo que elige el tono. Máxima y Rápida se bajan solas la primera vez que se eligen.
 for m in ["mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit",
           "mlx-community/Qwen3-ASR-1.7B-8bit",
-          "mlx-community/Qwen3-4B-Instruct-2507-4bit"]:
+          "mlx-community/Qwen3-8B-4bit"]:
     print("  ·", m.split("/")[1], flush=True)
     snapshot_download(m)
 EOF
