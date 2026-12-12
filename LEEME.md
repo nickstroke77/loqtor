@@ -56,7 +56,7 @@ palabra entera (sin importar mayúsculas) por cómo se tiene que decir.
 Cada fila tiene ▶ para escuchar cómo queda antes de guardar (`/api/tts` con `sin_diccionario: true`).
 
 **Pantalla:** cuatro secciones: **Leer** (la voz se elige arriba; texto escrito, un archivo (libros y documentos de texto) o un link),
-**Biblioteca**, **Voces** (tarjetas con cada voz: escuchar, tonos, usar, exportar, eliminar; nueva
+**Biblioteca**, **Voces** (tarjetas con cada voz: escuchar, editar, usar, exportar, eliminar; nueva
 voz e importar; pronunciación) y **Mis audios**. En la compu el menú va al costado; sin nada
 leyéndose, Leer es una sola columna angosta, y al leer pasa a dos columnas (controles a la izquierda
 y el texto en una hoja a la derecha). En el celular el menú va abajo, como en una app. El reproductor
@@ -112,7 +112,11 @@ Rápida (1.7B de 4 bits). En la API es `rapido`: `"max"`, `false` o `true`. La e
 cada dispositivo. Los modelos 0.6B
 se dejaron: a veces devolvían audio vacío. Muestras para comparar: `muestras/calidad-*.m4a`.
 
-**Voz con varios tonos:** en Voces → «Tonos» de cada voz se graba la misma voz
+**Editar una voz:** «Editar» en cada tarjeta abre el nombre (`PUT /api/voces/{id}/nombre`), la
+grabación principal (escuchar, regrabar o subir otra: `POST /api/voces/{id}/principal`; la anterior
+queda como `ref.anterior.wav/txt`) y los tonos.
+
+**Voz con varios tonos:** en Voces → «Editar» de cada voz se graba la misma voz
 diciendo un texto fijo con cada emoción (alegre, triste, enojado, sorprendido, suave). Quedan en
 `data/voces/<voz>/tonos/<emoción>/ref.wav|ref.txt`. Con "Tono automático", el modelo de lenguaje
 clasifica cada frase (`clasificar()`, prompt `CLASIFICADOR`) entre "neutral" y los tonos grabados, y

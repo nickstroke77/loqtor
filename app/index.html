@@ -193,6 +193,8 @@ body:has(#lector:not(.oculto)) #estado { bottom: calc(var(--abajo) + var(--repro
 .voz-nueva .mas { font-size: 26px; line-height: 1; }
 .consejos { margin: 0; padding-left: 18px; color: var(--suave); font-size: 13px; }
 .consejos li { margin: 3px 0; }
+h3.sub { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--suave); margin: 22px 0 6px; padding-top: 16px; border-top: 1px solid var(--linea); }
+.cita { font-size: 13px; margin: 0 0 10px; padding: 8px 10px; border-radius: 8px; background: var(--panel-2); }
 .tono { border-top: 1px solid var(--linea); padding: 10px 0; }
 .tono:first-child { border-top: 0; padding-top: 0; }
 .tono-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -421,15 +423,25 @@ dialog label:not(.boton) { margin-top: 12px; }
   </section>
 
   <section id="nv3" class="oculto">
-    <p class="ayuda" style="margin:0 0 12px">Opcional. Grabá la misma voz diciendo cada texto con esa emoción (unos 10 segundos). Con «Tono automático», cada frase se lee con el tono que le corresponde. Se pueden agregar después, desde «Tonos» en la voz.</p>
+    <p class="ayuda" style="margin:0 0 12px">Opcional. Grabá la misma voz diciendo cada texto con esa emoción (unos 10 segundos). Con «Tono automático», cada frase se lee con el tono que le corresponde. Se pueden agregar después, desde «Editar» en la voz.</p>
     <div id="nvTonos"></div>
     <button id="nvListo" class="ancho" style="margin-top:16px">Listo</button>
   </section>
 </dialog>
 
 <dialog id="dlgTonos">
-  <form method="dialog" class="dlg-cab"><h2 id="dtTitulo">Tonos</h2><button class="ico-b" value="x" title="Cerrar">✕</button></form>
-  <p class="ayuda" style="margin:0 0 14px">Grabá la misma voz diciendo cada texto con esa emoción, unos 10 segundos. Con «Tono automático», cada frase se lee con la grabación del tono que le corresponde; las frases sin emoción clara usan la grabación principal. No hace falta grabarlos todos.</p>
+  <form method="dialog" class="dlg-cab"><h2 id="dtTitulo">Editar voz</h2><button class="ico-b" value="x" title="Cerrar">✕</button></form>
+  <label for="evNombre">Nombre</label>
+  <div class="fila"><input id="evNombre"><button id="evGuardarNombre" class="sec fijo">Guardar</button></div>
+
+  <h3 class="sub">Grabación principal</h3>
+  <p class="ayuda" style="margin:0 0 8px">La que se usa para todas las frases sin un tono especial. Para regrabarla, leé este texto con la voz natural, en un lugar callado:</p>
+  <p class="cita" id="evTexto"></p>
+  <div class="fila"><button id="evGrabar" class="sec chico">● Grabar de nuevo</button><button id="evSubir" class="sec chico">Subir audio</button><button id="evOir" class="sec chico t-oir">▶ Escuchar</button></div>
+  <input id="evArchivo" type="file" accept="audio/*,video/*" class="oculto">
+
+  <h3 class="sub">Tonos</h3>
+  <p class="ayuda" style="margin:0 0 10px">Opcionales. La misma voz diciendo cada texto con esa emoción, unos 10 segundos. Con «Tono automático», cada frase se lee con el tono que le corresponde. Se pueden grabar, regrabar o quitar cuando quieras.</p>
   <div id="dtLugar"><div id="tonos"></div></div>
 </dialog>
 <div id="estado"></div>
@@ -482,7 +494,7 @@ function resumenVoz() {
 function ajustarAuto() {
   const n = tonosVoz().length;
   $("autoTexto").textContent = n ? `Tono automático: elige para cada frase uno de los ${n + 1} tonos grabados`
-    : "Tono automático: grabá tonos para esta voz (en Voces → Tonos) para que interprete cada frase";
+    : "Tono automático: grabá tonos para esta voz (en Voces → Editar) para que interprete cada frase";
   $("auto").disabled = !n;
   resumenVoz();
   if (typeof resumenAjustes === "function") resumenAjustes();
@@ -541,7 +553,7 @@ function pintarVoces() {
         <button class="ico-b vz-exp" title="Exportar (.voz)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/></svg></button>
         <button class="ico-b vz-borrar" title="Eliminar">✕</button></div>
       <div class="chips"><span class="chip si">Normal</span>${Object.entries(TONOS).map(([e, [n]]) => `<span class="chip ${c.tonos.includes(e) ? "si" : ""}">${n.split(",")[0]}</span>`).join("")}</div>
-      <div class="fila"><button class="sec chico vz-oir">▶ Escuchar</button><button class="sec chico vz-tonos">Tonos</button>
+      <div class="fila"><button class="sec chico vz-oir">▶ Escuchar</button><button class="sec chico vz-tonos">Editar</button>
         <button class="chico vz-usar" ${enUso ? "disabled" : ""}>${enUso ? "✓ En uso" : "Usar"}</button></div>`;
     d.querySelector(".vz-usar").onclick = () => { usarVoz(c.id); avisar(`Ahora lee «${c.nombre}».`); };
     d.querySelector(".vz-oir").onclick = ev => {
@@ -564,10 +576,36 @@ function pintarVoces() {
   n.onclick = abrirNuevaVoz; l.append(n);
 }
 let vozTonos = null;  // voz cuyos tonos se están editando
+const TEXTO_BASE = $("cTexto").value;
 function abrirTonos(id) {
-  vozTonos = id; $("dtTitulo").textContent = `Tonos de ${vozDe(id)?.nombre || ""}`;
+  vozTonos = id; $("dtTitulo").textContent = `Editar «${vozDe(id)?.nombre || ""}»`;
+  $("evNombre").value = vozDe(id)?.nombre || ""; $("evTexto").textContent = `«${TEXTO_BASE}»`;
   $("dtLugar").append($("tonos")); pintarTonos(); $("dlgTonos").showModal();
 }
+$("evGuardarNombre").onclick = async () => {
+  const f = new FormData(); f.append("nuevo", $("evNombre").value);
+  const r = await fetch(`/api/voces/${encodeURIComponent(vozTonos)}/nombre`, { method: "PUT", body: f });
+  const j = await r.json();
+  if (!r.ok) { avisar("Error: " + j.detail); return; }
+  await cargar(); $("dtTitulo").textContent = `Editar «${j.nombre}»`; avisar("Nombre guardado.");
+};
+async function subirPrincipal(archivo, grabado) {
+  const f = new FormData(); f.append("texto", grabado ? TEXTO_BASE : ""); f.append("audio", archivo, archivo.name || "grabacion");
+  avisar("Guardando la grabación…");
+  const r = await fetch(`/api/voces/${encodeURIComponent(vozTonos)}/principal`, { method: "POST", body: f });
+  const j = await r.json();
+  if (!r.ok) { avisar("Error: " + j.detail); return; }
+  await cargar();
+  avisar("Grabación principal cambiada." + (j.avisos?.length ? " " + j.avisos.join(" ") : ""));
+}
+$("evGrabar").onclick = ev => grabarCon(ev.currentTarget, b => subirPrincipal(b, true), () => avisar("Grabando: leé el texto de arriba y tocá Parar."));
+$("evSubir").onclick = () => $("evArchivo").click();
+$("evArchivo").onchange = () => { const a = $("evArchivo").files[0]; $("evArchivo").value = ""; if (a) subirPrincipal(a, false); };
+$("evOir").onclick = ev => {
+  const b = ev.currentTarget;
+  if (oirTono.boton === b && !oirTono.paused) { oirTono.pause(); return; }
+  oirTono.src = `/api/voces/${encodeURIComponent(vozTonos)}/tonos/neutral?t=${Date.now()}`; oirTono.boton = b; oirTono.play();
+};
 $("dlgTonos").addEventListener("close", () => { oirTono.pause(); vozTonos = null; pintarVoces(); ajustarAuto(); });
 
 // ---------- Tonos de una voz guardada ----------

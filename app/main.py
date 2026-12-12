@@ -891,6 +891,41 @@ async def nueva_voz(nombre: str = Form(...), texto: str = Form(""), audio: Uploa
     return {"ok": True, "voz": s, "nombre": nombre_voz(d), "texto": txt, "avisos": avisos}
 
 
+@app.put("/api/voces/{nombre}/nombre")
+def renombrar_voz(nombre: str, nuevo: str = Form(...)):
+    """Cambia el nombre que se muestra (la carpeta queda igual)."""
+    d = VOCES / slug(nombre)
+    n = nuevo.strip()
+    if not (d / "ref.wav").exists():
+        raise HTTPException(404, "No existe esa voz")
+    if not n:
+        raise HTTPException(400, "Falta el nombre")
+    (d / "nombre.txt").write_text(n[:1].upper() + n[1:])
+    return {"ok": True, "nombre": nombre_voz(d)}
+
+
+@app.post("/api/voces/{nombre}/principal")
+async def regrabar_voz(nombre: str, texto: str = Form(""), audio: UploadFile = File(...)):
+    """Cambia la grabación principal de una voz. La anterior queda como ref.anterior.wav/txt."""
+    d = VOCES / slug(nombre)
+    if not (d / "ref.wav").exists():
+        raise HTTPException(404, "No existe esa voz")
+    raw = d / f"subida-{uuid.uuid4().hex}"
+    raw.write_bytes(await audio.read())
+    nueva = d / "ref.nueva.wav"
+    try:
+        await asyncio.to_thread(a_wav24, raw, nueva)
+        txt, aviso = await asyncio.to_thread(texto_de_grabacion, raw, texto)
+    finally:
+        raw.unlink(missing_ok=True)
+    shutil.copy(d / "ref.wav", d / "ref.anterior.wav")
+    shutil.copy(d / "ref.txt", d / "ref.anterior.txt")
+    nueva.replace(d / "ref.wav")
+    (d / "ref.txt").write_text(txt)
+    avisos = [a for a in (revisar_duracion(d / "ref.wav"), aviso) if a]
+    return {"ok": True, "texto": txt, "avisos": avisos}
+
+
 @app.post("/api/voces/{nombre}/tonos")
 async def nuevo_tono(nombre: str, emocion: str = Form(...), texto: str = Form(""), audio: UploadFile = File(...)):
     d = VOCES / slug(nombre)
