@@ -1142,6 +1142,11 @@ def charlar(voz: str, texto: str, audio: str = "") -> dict:
 
 
 
+# Decir la primera frase antes de que termine de escribir: arranca un par de segundos antes, pero a veces deja
+# un silencio entre la primera y la segunda frase. Se prefiere que suene de corrido.
+ARRANQUE_TEMPRANO = False
+
+
 def _hablar(tid: str, voz: str, texto: str, audio: str, tts: dict | None):
     """Escribe la respuesta y, apenas está la primera frase, la dice; el resto se dice cuando termina de escribir.
     En el trabajo quedan el texto (que va creciendo) y las partes de audio, como en /api/trabajos."""
@@ -1173,7 +1178,7 @@ def _hablar(tid: str, voz: str, texto: str, audio: str, tts: dict | None):
             lista = frases(t["texto"])
             if len(lista) >= 4:  # ya tiene tres oraciones enteras: no hace falta más
                 break
-            if tts and not dicho and len(lista) >= 2 and len(lista[0][0]) >= 80:
+            if tts and ARRANQUE_TEMPRANO and not dicho and len(lista) >= 2 and len(lista[0][0]) >= 80:
                 # La primera frase está completa y es larga: se dice ya, y mientras suena se escribe el resto.
                 # Si es corta no conviene: termina de sonar antes de que esté la siguiente y queda un hueco.
                 dicho = lista[0][0]
