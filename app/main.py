@@ -297,7 +297,8 @@ ultimo_tono: list[str] = []  # tonos elegidos en la última lectura con una voz 
 
 
 def segmentos(texto: str, modo: str, voz: str, tono: str, rapido: bool, auto: bool = False, semilla: int = 0,
-              diccionario: bool = True, lista: list | None = None, desde: int = 0, expresion: str = "normal"):
+              diccionario: bool = True, lista: list | None = None, desde: int = 0, expresion: str = "normal",
+              intentos: int = 3):
     """Genera el audio de a partes (una por frase con las voces fijas). Cada parte trae su pausa al final.
     Con `lista` (frases ya cortadas, como las muestra el lector) genera exactamente esas, una por parte."""
     import mlx.core as mx
@@ -345,7 +346,7 @@ def segmentos(texto: str, modo: str, voz: str, tono: str, rapido: bool, auto: bo
                 # El modelo a veces dice una pregunta como si afirmara. Se prueban hasta 3 lecturas y queda
                 # la que más sube el tono al final, como cuando alguien pregunta.
                 mejor, nota = a, subida(a, sr)
-                for extra in (1, 2):
+                for extra in range(1, intentos):
                     if nota >= 0.08:
                         break
                     mx.random.seed(semilla * 100000 + desde + i + 7919 * extra)
@@ -564,6 +565,7 @@ def parametros(payload: dict) -> tuple[tuple, dict, float]:
         semilla=int(payload.get("semilla") if payload.get("semilla") is not None else d.get("semilla", 0)),
         diccionario=not payload.get("sin_diccionario"),
         expresion=str(payload.get("expresion") or d.get("expresion", "normal")),
+        intentos=max(1, min(3, int(payload.get("intentos_pregunta") or 3))),
     )
     vel = float(payload.get("velocidad") or d.get("velocidad", 1.0))
     preparar(pronunciar(args[0]), *args[1:])  # valida antes de encolar
