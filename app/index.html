@@ -107,7 +107,11 @@ main > section { max-width: 1040px; margin: 0 auto; }
 .cab-texto { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
 #origen { background: var(--acc-suave); color: var(--texto); padding: 7px 10px; border-radius: 8px; margin: 0 0 10px; }
 .pie-texto { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
-.pie-texto .ayuda { margin: 0; }
+.pie-texto .ayuda { margin: 0; flex: 1; min-width: 0; }
+.pie-texto button { flex: 0 0 auto; margin-left: auto; }
+#dAjustes > summary { min-height: 24px; }
+#dAjustes[open] #ajResumen { display: none; }
+#ajResumen { margin: 0 0 0 auto; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .ajustes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .acciones { display: flex; gap: 8px; }
 .acciones #generar { flex: 1; min-height: 42px; font-size: 15px; box-shadow: 0 4px 14px var(--acc-medio); }
@@ -216,7 +220,12 @@ dialog label:not(.boton) { margin-top: 12px; }
   #pestanas { position: fixed; z-index: 25; left: 0; right: 0; bottom: 0; height: var(--abajo); padding: 4px 6px env(safe-area-inset-bottom); display: flex; background: var(--panel); border-top: 1px solid var(--linea); }
   #pestanas button { flex: 1; flex-direction: column; justify-content: center; gap: 3px; font-size: 11px; padding: 4px 2px; background: transparent !important; }
   #pestanas button.on { color: var(--acc); }
-  main { padding: 14px 12px calc(var(--abajo) + 20px); }
+  main { padding: 12px 12px calc(var(--abajo) + 20px); }
+  header { padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: 8px; }
+  header .tit img { width: 28px; height: 28px; }
+  .tarjeta { padding: 14px; }
+  textarea#texto { min-height: 130px; }
+  .l-form { gap: 10px !important; }
   body:has(#lector:not(.oculto)) main { padding-bottom: calc(var(--abajo) + var(--reproductor) + 20px); }
   #pg-leer:not(.oculto) { display: flex; flex-direction: column; gap: 12px; }
   .l-form, .l-extra { display: flex; flex-direction: column; gap: 12px; }
@@ -289,7 +298,6 @@ dialog label:not(.boton) { margin-top: 12px; }
         <button data-f="pdf">Archivo</button>
         <button data-f="link">Link</button>
       </div>
-      <button id="bGuardarLibro" class="sec chico">Guardar en Biblioteca</button>
     </div>
     <div id="f-pdf" class="oculto" style="margin-bottom:10px">
       <button class="sec ancho" id="bPdf">Elegir un archivo…</button>
@@ -302,10 +310,12 @@ dialog label:not(.boton) { margin-top: 12px; }
     </div>
     <div id="origen" class="ayuda oculto"></div>
     <textarea id="texto" placeholder="Escribí o pegá el texto…"></textarea>
-    <p id="enBiblio" class="ayuda"></p>
+    <div class="pie-texto"><p id="enBiblio" class="ayuda"></p><button id="bGuardarLibro" class="sec chico">Guardar en Biblioteca</button></div>
   </div>
 
-  <div class="tarjeta pila">
+  <details class="tarjeta" id="dAjustes">
+   <summary>Ajustes <span id="ajResumen" class="ayuda"></span></summary>
+   <div class="pila" style="margin-top:12px">
     <div class="ajustes">
       <div><label for="velocidad">Velocidad</label>
         <select id="velocidad">
@@ -319,7 +329,8 @@ dialog label:not(.boton) { margin-top: 12px; }
     </div>
     <p class="ayuda" id="calidadAyuda" style="margin:0"></p>
     <label class="chk"><input type="checkbox" id="auto"> <span id="autoTexto">Tono automático</span></label>
-  </div>
+   </div>
+  </details>
 
   <div class="acciones">
     <button id="generar"><svg class="ico" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>Leer en voz alta</button>
@@ -350,7 +361,7 @@ dialog label:not(.boton) { margin-top: 12px; }
 <!-- ============ VOCES ============ -->
 <section id="pg-voces" class="oculto">
   <div class="cab-pagina">
-    <div><h2 class="titulo-pagina">Voces</h2><p class="bajada">Voces clonadas a partir de una grabación. Tocá una para usarla.</p></div>
+    <div><h2 class="titulo-pagina">Voces</h2><p class="bajada">Voces clonadas a partir de una grabación. «Usar» elige con cuál se lee.</p></div>
     <div class="fila"><button id="cImportar" class="sec">Importar .voz</button><button id="bNuevaVoz">+ Nueva voz</button></div>
   </div>
   <input id="cArchivoVoz" type="file" accept=".voz,.zip,application/zip" class="oculto">
@@ -474,6 +485,7 @@ function ajustarAuto() {
     : "Tono automático: grabá tonos para esta voz (en Voces → Tonos) para que interprete cada frase";
   $("auto").disabled = !n;
   resumenVoz();
+  if (typeof resumenAjustes === "function") resumenAjustes();
 }
 function usarVoz(id) { $("clon").value = id; ajustarAuto(); recordar(); pintarVoces(); }
 $("clon").addEventListener("change", () => { ajustarAuto(); recordar(); });
@@ -1159,6 +1171,12 @@ const AYUDA_EXPRESION = {
   normal: "Expresión normal: natural y sin sorpresas.",
   expresiva: "Expresión expresiva: más viva; rara vez cambia la tonada.",
   "muy-expresiva": "Expresión muy expresiva: la más viva, pero en lecturas largas a veces cambia la tonada." };
+function resumenAjustes() {
+  const t = o => $(o).selectedOptions[0]?.text || "";
+  $("ajResumen").textContent = `${t("velocidad").replace("Normal", "1×")} · Calidad ${t("rapido").toLowerCase()} · Expresión ${t("expresion").toLowerCase()}${$("auto").checked && !$("auto").disabled ? " · Tono auto" : ""}`;
+}
+for (const id of ["velocidad", "rapido", "expresion", "auto"]) $(id).addEventListener("change", resumenAjustes);
+if (matchMedia("(min-width: 1000px)").matches) $("dAjustes").open = true;
 const ayudaCalidad = () => $("calidadAyuda").textContent = `${AYUDA_CALIDAD[$("rapido").value]} ${AYUDA_EXPRESION[$("expresion").value]}`;
 $("rapido").addEventListener("change", () => { resumenVoz(); ayudaCalidad(); });
 fetch("/api/opciones").then(r => r.json()).then(o => $("pieInstalador").classList.toggle("oculto", !o.instalador));
@@ -1169,9 +1187,9 @@ function abrirNuevaVoz() {
   $("nvOir").textContent = "▶ Escuchar"; $("nvAvisos").innerHTML = ""; nvPaso(1); $("dlgVoz").showModal();
 }
 $("bNuevaVoz").onclick = abrirNuevaVoz;
-cargar(true).then(() => { ayudaCalidad(); $("bGuardarLibro").disabled = !$("texto").value.trim(); });
+cargar(true).then(() => { ayudaCalidad(); resumenAjustes(); $("bGuardarLibro").disabled = !$("texto").value.trim(); });
 cargarDicc();
-document.addEventListener("change", e => { if (!e.target.closest("details, dialog") && e.target.type !== "file") recordar(); });
+document.addEventListener("change", e => { if (!e.target.closest("#dDicc, dialog") && e.target.type !== "file") recordar(); });
 </script>
 </body>
 </html>
