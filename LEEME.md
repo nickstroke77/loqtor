@@ -217,4 +217,11 @@ No tiene usuario ni contraseña. Acá solo se llega por Tailscale (solo mis equi
 instalada con el instalador escucha solo en `127.0.0.1` (solo esa Mac). Para que una página cualquiera
 abierta en el navegador no la use por detrás, responde solo a sus propios nombres (`127.0.0.1`,
 `localhost`, `loqtor.npx.ar`, `tts.npx.ar`; se agregan con la variable `LOQTOR_NOMBRES`) y rechaza
-cambios (POST, PUT, DELETE) pedidos desde otro sitio.
+cambios (POST, PUT, DELETE) pedidos desde otro sitio.## Pronunciación porteña
+
+Antes de generar, `sheismo()` cambia «y» y «ll» antes de vocal por «sh» (yo → sho, calle → cashe), porque el
+modelo a veces dice «proiecto». Solo afecta lo que recibe la voz, no el texto que se ve. No toca la «y» sola ni
+la del final de palabra («hoy», «muy»). Para excepciones (marcas en inglés como YouTube), el diccionario de
+pronunciación corre antes.
+
+

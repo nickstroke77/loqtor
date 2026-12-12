@@ -402,7 +402,20 @@ def pronunciar(texto: str) -> str:
     for e in diccionario():
         if e.get("de", "").strip():
             texto = re.sub(r"(?<!\w)" + re.escape(e["de"].strip()) + r"(?!\w)", e.get("a", ""), texto, flags=re.I)
-    return texto
+    return sheismo(texto)
+
+
+# «y» y «ll» antes de vocal suenan «sh», como en el Río de la Plata (yo, ayer, proyecto, calle, lluvia).
+# El modelo a veces las dice «i» («proiecto»): escritas con «sh» las dice siempre bien.
+# No toca la «y» sola (la conjunción) ni la del final («hoy», «muy»).
+_SHEISMO = re.compile(r"(?:ll|y)(?=[aeiouáéíóúü])", re.I)
+
+
+def sheismo(texto: str) -> str:
+    def cambio(m):
+        g = m.group(0)
+        return "SH" if g.isupper() and (len(g) == 2 or m.end() < len(texto) and texto[m.end()].isupper()) else "Sh" if g[0].isupper() else "sh"
+    return _SHEISMO.sub(cambio, texto)
 
 
 # Pausa (en segundos) después de cada signo que cierra una frase.
