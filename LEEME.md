@@ -181,11 +181,17 @@ qué tono usó cada frase (`GET /api/ultimos-tonos`). Los tonos entran en el `.v
 
 En la web, abajo del menú en la compu, «Bajar Loqtor para otra Mac» (`GET /api/instalador`) lo arma en el
 momento con lo que está en el repo. También `sh scripts/empaquetar.sh` arma `dist/Loqtor.zip` (solo el programa, sin datos ni voces de esta Mac).
-En la otra Mac (chip de Apple, unos 10 GB libres) se descomprime y se hace doble clic en
+En la otra Mac (chip de Apple, unos 20 GB libres) se descomprime y se hace doble clic en
 `instalar.command`: instala Homebrew, Python 3.12 y ffmpeg si faltan, el programa en
-`~/Library/Application Support/Loqtor`, los modelos de calidad Normal y el de tono, el LaunchAgent
+`~/Library/Application Support/Loqtor`, el modelo de voz de calidad Normal, el de transcripción y el de lenguaje, el LaunchAgent
 `ar.loqtor` (puerto 18086, solo en esa Mac) y la app «Loqtor» en `~/Applications`, que abre el
-navegador. Volver a correrlo actualiza sin tocar los datos. `desinstalar.command` lo quita.
+navegador. `desinstalar.command` lo quita.
+
+**Actualizar esa Mac:** bajar el instalador de nuevo y volver a correrlo. El zip trae `VERSION`
+(fecha y commit, lo escribe `empaquetar.sh`); el instalador dice qué versión había y a cuál pasa,
+reemplaza el programa y las dependencias, no toca `data/` (voces, Biblioteca, charlas, Mis audios),
+borra los modelos de versiones viejas que ya no se usan y reinicia el servicio (espera a que el viejo
+baje antes de arrancarlo de nuevo). La versión se ve abajo del menú y al final de «Voces» (`/api/opciones` → `version`).
 Las instrucciones para quien lo instala están en `instalador/Leeme.txt`.
 
 ## Seguridad

@@ -98,8 +98,14 @@ cat > "$PLIST" <<EOF
 </dict>
 </plist>
 EOF
+# Al actualizar, el servicio viejo tarda un poco en bajar: se espera, y se reintenta el arranque.
 launchctl bootout "gui/$(id -u)/$ETIQUETA" 2>/dev/null || true
-launchctl bootstrap "gui/$(id -u)" "$PLIST"
+for i in $(seq 20); do launchctl print "gui/$(id -u)/$ETIQUETA" >/dev/null 2>&1 || break; sleep 0.5; done
+for i in 1 2 3 4 5; do
+  launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>/dev/null && break
+  [ "$i" = 5 ] && falla "No pude arrancar Loqtor. Reiniciá la Mac y volvé a correr el instalador."
+  sleep 2
+done
 
 paso "5 de 5 · App «Loqtor» en Aplicaciones"
 mkdir -p "$APPS"
