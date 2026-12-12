@@ -999,7 +999,8 @@ def sistema_charla(d: Path, memoria: str) -> str:
     return (f"PERSONAJE (lo más importante: actuá siempre así, en cada respuesta, con este carácter, "
             f"estos temas y esta forma de hablar):\n{p}\n\n"
             "Lo que sigue son reglas de formato; si chocan con el personaje, gana el personaje, "
-            "salvo responder sin listas ni emojis (se lee en voz alta) y no inventar recuerdos.\n\n" + base)
+            "salvo estas, que valen siempre: respondé corto, una a tres oraciones (se escucha, y lo largo cansa y tarda); "
+            "sin listas ni emojis; no inventar recuerdos.\n\n" + base)
 
 
 CHARLA_RESUMEN = """Sos la memoria de un compañero de charla. Te paso lo que ya se sabía y una parte nueva de la conversación. Escribí la memoria actualizada: datos importantes de la persona (nombre, gustos, planes, gente que nombra, cómo está), temas que charlaron y cosas pendientes. En viñetas cortas con «-», máximo 20 líneas, en español. Respondé solo la memoria."""
@@ -1015,16 +1016,42 @@ def _charla(voz: str) -> dict:
     return json.loads(f.read_text()) if f.exists() else {"mensajes": [], "memoria": ""}
 
 
-def _llm_responder(mensajes: list[dict], max_tokens: int) -> str:
-    from mlx_lm import generate
+# Lo ya procesado de la última charla (instrucciones + mensajes). Leer ~1000 tokens de instrucciones tarda
+# unos 4 s; con esto, en cada mensaje nuevo se procesa solo lo que cambió.
+_pcache = {"clave": None, "modelo": None, "cache": None, "toks": []}
+
+
+def _llm_responder(mensajes: list[dict], max_tokens: int, clave: str | None = None) -> str:
+    from mlx_lm import stream_generate
+    from mlx_lm.models.cache import can_trim_prompt_cache, make_prompt_cache, trim_prompt_cache
     from mlx_lm.sample_utils import make_logits_processors, make_sampler
 
     with _lock:
         m, tok = llm()
-        p = tok.apply_chat_template(mensajes, add_generation_prompt=True, tokenize=False, enable_thinking=False)
-        r = generate(m, tok, p, max_tokens=max_tokens, sampler=make_sampler(temp=0.75, top_p=0.9),
-                     logits_processors=make_logits_processors(repetition_penalty=1.1, repetition_context_size=64))
-    return r.strip()
+        toks = list(tok.apply_chat_template(mensajes, add_generation_prompt=True, tokenize=True, enable_thinking=False))
+        n, cache = 0, None
+        if clave and _pcache["clave"] == clave and _pcache["modelo"] is m and _pcache["cache"] is not None:
+            viejos = _pcache["toks"]
+            while n < min(len(viejos), len(toks)) and viejos[n] == toks[n]:
+                n += 1
+            n = min(n, len(toks) - 1)  # siempre se procesa al menos un token
+            sobra = len(viejos) - n
+            if sobra <= 0 or (can_trim_prompt_cache(_pcache["cache"]) and trim_prompt_cache(_pcache["cache"], sobra) == sobra):
+                cache = _pcache["cache"]
+            else:
+                n = 0
+        if cache is None:
+            n, cache = 0, make_prompt_cache(m)
+        texto, gen = "", []
+        for resp in stream_generate(m, tok, toks[n:], max_tokens=max_tokens, prompt_cache=cache,
+                                    sampler=make_sampler(temp=0.75, top_p=0.9),
+                                    logits_processors=make_logits_processors(repetition_penalty=1.1, repetition_context_size=64)):
+            texto += resp.text
+            gen.append(resp.token)
+        if clave:
+            hecho = cache[0].offset
+            _pcache.update(clave=clave, modelo=m, cache=cache, toks=(toks + gen)[:hecho])
+    return texto.strip()
 
 
 def _limpiar_respuesta(t: str) -> str:
@@ -1064,10 +1091,16 @@ def charlar(voz: str, texto: str) -> dict:
         c.setdefault("archivo", []).extend(viejos)
         c["mensajes"] = c["mensajes"][-CHARLA_VENTANA:]
     hoy = time.strftime("%A %d/%m/%Y, %H:%M")
-    msgs = [{"role": "system", "content": sistema_charla(d, memoria=c["memoria"] or "(todavía nada: es la primera charla)") + f"\n\nAhora es {hoy}."}]
+    msgs = [{"role": "system", "content": sistema_charla(d, memoria=c["memoria"] or "(todavía nada: es la primera charla)")}]
     msgs += [{"role": "user" if x["rol"] == "yo" else "assistant", "content": x["texto"]} for x in c["mensajes"]]
-    r = _sin_muletillas(_limpiar_respuesta(_llm_responder(msgs, 220)), [x["texto"] for x in c["mensajes"] if x["rol"] == "voz"][-6:])
+    # La hora va al final (no en las instrucciones): así lo de arriba no cambia y se reaprovecha lo ya procesado.
+    msgs[-1] = {**msgs[-1], "content": msgs[-1]["content"] + f"\n\n(Ahora es {hoy}.)"}
+    r = _sin_muletillas(_limpiar_respuesta(_llm_responder(msgs, 130, clave=slug(voz))), [x["texto"] for x in c["mensajes"] if x["rol"] == "voz"][-6:])
     r = r or "Perdón, me colgué. ¿Me lo repetís?"
+    # Como mucho tres oraciones: lo largo tarda en decirse y cansa. Si se cortó a la mitad, se saca el pedazo.
+    ors = re.findall(r"[^.!?…]+[.!?…]+[\"»”)]*", r)
+    if ors:
+        r = "".join(ors[:3]).strip()
     c["mensajes"].append({"rol": "voz", "texto": r, "hora": time.strftime("%Y-%m-%d %H:%M")})
     _charla_archivo(voz).write_text(json.dumps(c, ensure_ascii=False, indent=1))
     return {"respuesta": r}
@@ -1103,6 +1136,12 @@ async def escuchar(audio: UploadFile = File(...)):
                                     capture_output=True)
         if r.returncode:
             raise HTTPException(400, "No pude leer la grabación")
+        # Con silencio, el modelo de transcripción inventa («No.»). Se mide el volumen antes.
+        v = await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "info", "-i", str(wav), "-af", "volumedetect", "-f", "null", "-"],
+                                    capture_output=True, text=True)
+        m = re.search(r"max_volume: (-?[\d.]+) dB", v.stderr)
+        if m and float(m.group(1)) < -40:
+            raise HTTPException(400, "No se escuchó nada. Fijate que el navegador use el micrófono correcto y que no esté silenciado.")
         texto = await asyncio.to_thread(transcribir, wav)
     return {"texto": texto}
 
