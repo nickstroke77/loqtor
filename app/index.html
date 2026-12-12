@@ -215,10 +215,14 @@ dialog label:not(.boton) { margin-top: 12px; }
 /* Charlar */
 #chLog { display: flex; flex-direction: column; gap: 8px; min-height: 240px; max-height: calc(100vh - 330px); overflow-y: auto; padding: 14px; }
 .msj { max-width: 80%; padding: 8px 12px; border-radius: 14px; line-height: 1.4; white-space: pre-wrap; }
-.msj.yo { align-self: flex-end; background: var(--acc); color: #fff; border-bottom-right-radius: 4px; }
+.msj.yo { display: block; align-self: flex-end; background: var(--acc); color: #fff; border-bottom-right-radius: 4px; }
 .msj.voz::after { content: "🔈"; display: inline-block; margin-left: 6px; font-size: 12px; opacity: .45; }
 .msj.voz.sonando::after { content: "🔊"; opacity: .9; }
 .msj.pensando::after { content: ""; }
+.msj.yo.con-audio { cursor: pointer; }
+.msj.yo.con-audio::after { content: "🔈"; display: inline-block; margin-left: 6px; font-size: 12px; opacity: .7; }
+.msj.yo.con-audio.sonando::after { content: "🔊"; opacity: 1; }
+.msj.yo.sonando { box-shadow: 0 0 0 2px var(--acc-suave); }
 .msj.voz.preparando::after { content: "preparando la voz…"; font-size: 12px; font-style: italic; opacity: .7; animation: titila 1.2s ease-in-out infinite; }
 @keyframes titila { 50% { opacity: .3; } }
 .msj.voz { display: block; align-self: flex-start; background: var(--panel-2); border: 1px solid var(--linea); border-bottom-left-radius: 4px; cursor: pointer; }
@@ -604,6 +608,12 @@ function burbuja(m) {
     if (chBurbuja === d && (!chAudio.paused || d._generando)) { chTurno++; d._generando = false; chAudio.pause(); d.classList.remove("sonando"); return; }
     destrabarAudio(); decir(m.texto, d);
   }; }
+  // Lo que dijiste por micrófono: se puede volver a escuchar tu grabación.
+  if (m.rol === "yo" && m.audio) { d.classList.add("con-audio"); d.title = "Tocá para escuchar lo que dijiste"; d._url = "/api/charla-audio/" + m.audio; d.onclick = () => {
+    if (chBurbuja === d && !chAudio.paused) { chAudio.pause(); return; }
+    chTurno++; if (chBurbuja && chBurbuja !== d) { chBurbuja._generando = false; chBurbuja.classList.remove("sonando", "preparando"); }
+    chBurbuja = d; d.classList.add("sonando"); chAudio.src = d._url; chAudio.play().catch(() => noSuena(d));
+  }; }
   return d;
 }
 let cargado = Promise.resolve();  // se completa cuando llegan las voces (al abrir la página)
@@ -661,15 +671,15 @@ function noSuena(d) {
   d.classList.remove("sonando"); d._generando = false;
   avisar("El navegador no dejó reproducir el audio. Tocá la respuesta para escucharla.");
 }
-async function enviarCharla(texto) {
+async function enviarCharla(texto, audio = "") {
   texto = texto.trim(); if (!texto) return;
   const v = vozChat(); if (!v) return;
   $("chLog").querySelector(".ch-vacio")?.remove();
-  $("chLog").append(burbuja({ rol: "yo", texto }));
+  $("chLog").append(burbuja({ rol: "yo", texto, audio }));
   const p = burbuja({ rol: "pensando", texto: "pensando…" }); p.classList.add("voz");
   $("chLog").append(p); $("chLog").scrollTop = $("chLog").scrollHeight;
   $("chTexto").value = ""; altoChat(); $("chEnviar").disabled = true;
-  const r = await fetch("/api/charla/" + encodeURIComponent(v), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto }) });
+  const r = await fetch("/api/charla/" + encodeURIComponent(v), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto, audio }) });
   $("chEnviar").disabled = false;
   const j = await r.json();
   if (!r.ok) { p.remove(); avisar("Error: " + j.detail); return; }
@@ -691,7 +701,7 @@ $("chMic").onclick = ev => {
     $("chTexto").placeholder = "Escribí o tocá el micrófono…";
     const j = await r.json();
     if (!r.ok || !j.texto) { avisar(r.ok ? "No se escuchó nada. Probá de nuevo." : "Error: " + j.detail); return; }
-    enviarCharla(j.texto);
+    enviarCharla(j.texto, j.audio);
   });
 };
 $("chOlvidar").onclick = async () => {

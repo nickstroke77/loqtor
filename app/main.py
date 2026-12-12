@@ -1074,12 +1074,12 @@ def _sin_muletillas(r: str, anteriores: list[str]) -> str:
     return " ".join(quedan).strip() or r
 
 
-def charlar(voz: str, texto: str) -> dict:
+def charlar(voz: str, texto: str, audio: str = "") -> dict:
     d = VOCES / slug(voz)
     if not (d / "ref.wav").exists():
         raise HTTPException(404, "No existe esa voz")
     c = _charla(voz)
-    c["mensajes"].append({"rol": "yo", "texto": texto, "hora": time.strftime("%Y-%m-%d %H:%M")})
+    c["mensajes"].append({"rol": "yo", "texto": texto, "hora": time.strftime("%Y-%m-%d %H:%M"), **({"audio": audio} if audio else {})})
     # Lo viejo pasa a la memoria (un resumen), así el contexto no crece sin fin.
     viejos = c["mensajes"][:-CHARLA_VENTANA]
     if len(viejos) >= 6:
@@ -1117,11 +1117,18 @@ async def mensaje_charla(voz: str, payload: dict):
     texto = str(payload.get("texto", "")).strip()
     if not texto:
         raise HTTPException(400, "Falta el mensaje")
-    return await asyncio.to_thread(charlar, voz, texto[:2000])
+    audio = str(payload.get("audio", ""))
+    if not re.fullmatch(r"[0-9a-f]{32}", audio) or not (CHARLAS / "audios" / f"{audio}.m4a").exists():
+        audio = ""
+    return await asyncio.to_thread(charlar, voz, texto[:2000], audio)
 
 
 @app.delete("/api/charla/{voz}")
 def olvidar_charla(voz: str):
+    c = _charla(voz)
+    for m in c["mensajes"] + c.get("archivo", []):
+        if m.get("audio"):
+            (CHARLAS / "audios" / f"{m['audio']}.m4a").unlink(missing_ok=True)
     _charla_archivo(voz).unlink(missing_ok=True)
     return {"ok": True}
 
@@ -1143,7 +1150,20 @@ async def escuchar(audio: UploadFile = File(...)):
         if m and float(m.group(1)) < -40:
             raise HTTPException(400, "No se escuchó nada. Fijate que el navegador use el micrófono correcto y que no esté silenciado.")
         texto = await asyncio.to_thread(transcribir, wav)
-    return {"texto": texto}
+        # Se guarda la grabación para poder volver a escuchar lo que dijiste en la charla.
+        aid = uuid.uuid4().hex
+        (CHARLAS / "audios").mkdir(parents=True, exist_ok=True)
+        await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-i", str(wav), "-c:a", "aac", "-b:a", "64k",
+                                                 str(CHARLAS / "audios" / f"{aid}.m4a")], capture_output=True)
+    return {"texto": texto, "audio": aid}
+
+
+@app.get("/api/charla-audio/{aid}")
+def audio_charla(aid: str):
+    f = CHARLAS / "audios" / f"{aid}.m4a"
+    if not re.fullmatch(r"[0-9a-f]{32}", aid) or not f.exists():
+        raise HTTPException(404)
+    return FileResponse(f, media_type="audio/mp4")
 
 
 @app.put("/api/voces/{nombre}/personalidad")
