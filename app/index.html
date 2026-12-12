@@ -476,6 +476,11 @@ dialog label:not(.boton) { margin-top: 12px; }
   <label for="evNombre">Nombre</label>
   <div class="fila"><input id="evNombre"><button id="evGuardarNombre" class="sec fijo">Guardar</button></div>
 
+  <h3 class="sub">Personalidad para Charlar <span class="ayuda" style="font-weight:normal">(opcional)</span></h3>
+  <p class="ayuda" style="margin:0 0 8px">Cómo es y cómo te responde en «Charlar»: su carácter, de qué sabe, si es formal o en joda, si responde largo o corto… Vacío, es un compañero de charla amable.</p>
+  <textarea id="evPers" rows="4" maxlength="3000" placeholder="Ej.: Sos mi entrenador. Sos exigente pero con humor, me hablás de vos y me retás si no entrené. Respondé corto."></textarea>
+  <div class="fila" style="margin-top:8px;justify-content:flex-end"><button id="evGuardarPers" class="sec fijo">Guardar personalidad</button></div>
+
   <h3 class="sub">Grabación principal</h3>
   <p class="ayuda" style="margin:0 0 8px">La que se usa para todas las frases sin un tono especial. Para regrabarla, leé este texto con la voz natural, en un lugar callado:</p>
   <p class="cita" id="evTexto"></p>
@@ -735,7 +740,7 @@ let vozTonos = null;  // voz cuyos tonos se están editando
 const TEXTO_BASE = $("cTexto").value;
 function abrirTonos(id) {
   vozTonos = id; $("dtTitulo").textContent = `Editar «${vozDe(id)?.nombre || ""}»`;
-  $("evNombre").value = vozDe(id)?.nombre || ""; $("evTexto").textContent = `«${TEXTO_BASE}»`;
+  $("evNombre").value = vozDe(id)?.nombre || ""; $("evPers").value = vozDe(id)?.personalidad || ""; $("evTexto").textContent = `«${TEXTO_BASE}»`;
   $("dtLugar").append($("tonos")); pintarTonos(); $("dlgTonos").showModal();
 }
 $("evGuardarNombre").onclick = async () => {
@@ -744,6 +749,13 @@ $("evGuardarNombre").onclick = async () => {
   const j = await r.json();
   if (!r.ok) { avisar("Error: " + j.detail); return; }
   await cargar(); $("dtTitulo").textContent = `Editar «${j.nombre}»`; avisar("Nombre guardado.");
+};
+$("evGuardarPers").onclick = async () => {
+  const f = new FormData(); f.append("texto", $("evPers").value);
+  const r = await fetch(`/api/voces/${encodeURIComponent(vozTonos)}/personalidad`, { method: "PUT", body: f });
+  const j = await r.json();
+  if (!r.ok) { avisar("Error: " + j.detail); return; }
+  await cargar(); avisar(j.personalidad ? "Personalidad guardada. Se usa desde el próximo mensaje en Charlar." : "Personalidad borrada.");
 };
 async function subirPrincipal(archivo, grabado) {
   const f = new FormData(); f.append("texto", grabado ? TEXTO_BASE : ""); f.append("audio", archivo, archivo.name || "grabacion");

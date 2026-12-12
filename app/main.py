@@ -497,6 +497,12 @@ def icono(nombre: str):
     return FileResponse(f, media_type="image/png")
 
 
+def personalidad(d: Path) -> str:
+    """Texto opcional de la persona: cómo es y cómo responde esta voz en Charlar."""
+    f = d / "personalidad.txt"
+    return f.read_text().strip() if f.exists() else ""
+
+
 def nombre_voz(d: Path) -> str:
     """Nombre como lo escribió la persona, con mayúscula inicial."""
     f = d / "nombre.txt"
@@ -507,7 +513,7 @@ def nombre_voz(d: Path) -> str:
 @app.get("/api/opciones")
 def opciones():
     clones = sorted(
-        ({"id": p.name, "nombre": nombre_voz(p), "tonos": tonos_de(p), "segundos": round(duracion_wav(p / "ref.wav"), 1)} for p in VOCES.iterdir() if (p / "ref.wav").exists()),
+        ({"id": p.name, "nombre": nombre_voz(p), "tonos": tonos_de(p), "segundos": round(duracion_wav(p / "ref.wav"), 1), "personalidad": personalidad(p)} for p in VOCES.iterdir() if (p / "ref.wav").exists()),
         key=lambda c: c["nombre"].lower(),
     )
     return {"emociones": list(EMOCIONES), "clones": clones, "default": cfg(), "cargado": _model["key"],
@@ -975,12 +981,27 @@ CHARLA_SISTEMA = """Te llamás {nombre}. Sos un compañero de charla por voz: un
 - No tenés cuerpo ni vida propia: no digas que estás en un lugar, que tomás algo o que hiciste cosas. Podés tener opiniones y gustos.
 - Escuchá y seguí el hilo. A veces preguntá algo, no siempre, y variá: no termines todo con «¿y vos?». Si no sabés algo, decilo.
 - Te acordás de todo lo que se dijo en esta conversación (los mensajes de abajo). De charlas de otros días sabés solo esto, y nada más: no inventes recuerdos.
-Memoria de otros días:
+{personalidad}Memoria de otros días:
 {memoria}
 
 Ejemplo de tono:
 Persona: Uf, hoy fue un día largo.
 Vos: Uh, ¿qué pasó? Contame, que para eso estoy."""
+
+
+def sistema_charla(d: Path, memoria: str) -> str:
+    """Instrucciones del chat. Con personalidad, esa va primero y manda; sin ella, el compañero amable de siempre."""
+    p = personalidad(d)
+    base = CHARLA_SISTEMA.format(nombre=nombre_voz(d), personalidad="", memoria=memoria)
+    if not p:
+        return base
+    base = base.split("\n\nEjemplo de tono:")[0]  # el ejemplo empuja al tono genérico
+    return (f"PERSONAJE (lo más importante: actuá siempre así, en cada respuesta, con este carácter, "
+            f"estos temas y esta forma de hablar):\n{p}\n\n"
+            "Lo que sigue son reglas de formato; si chocan con el personaje, gana el personaje, "
+            "salvo responder sin listas ni emojis (se lee en voz alta) y no inventar recuerdos.\n\n" + base)
+
+
 CHARLA_RESUMEN = """Sos la memoria de un compañero de charla. Te paso lo que ya se sabía y una parte nueva de la conversación. Escribí la memoria actualizada: datos importantes de la persona (nombre, gustos, planes, gente que nombra, cómo está), temas que charlaron y cosas pendientes. En viñetas cortas con «-», máximo 20 líneas, en español. Respondé solo la memoria."""
 CHARLA_VENTANA = 16  # mensajes que se mandan enteros; los más viejos pasan a la memoria
 
@@ -1043,7 +1064,7 @@ def charlar(voz: str, texto: str) -> dict:
         c.setdefault("archivo", []).extend(viejos)
         c["mensajes"] = c["mensajes"][-CHARLA_VENTANA:]
     hoy = time.strftime("%A %d/%m/%Y, %H:%M")
-    msgs = [{"role": "system", "content": CHARLA_SISTEMA.format(nombre=nombre_voz(d), memoria=c["memoria"] or "(todavía nada: es la primera charla)") + f"\n\nAhora es {hoy}."}]
+    msgs = [{"role": "system", "content": sistema_charla(d, memoria=c["memoria"] or "(todavía nada: es la primera charla)") + f"\n\nAhora es {hoy}."}]
     msgs += [{"role": "user" if x["rol"] == "yo" else "assistant", "content": x["texto"]} for x in c["mensajes"]]
     r = _sin_muletillas(_limpiar_respuesta(_llm_responder(msgs, 220)), [x["texto"] for x in c["mensajes"] if x["rol"] == "voz"][-6:])
     r = r or "Perdón, me colgué. ¿Me lo repetís?"
@@ -1084,6 +1105,21 @@ async def escuchar(audio: UploadFile = File(...)):
             raise HTTPException(400, "No pude leer la grabación")
         texto = await asyncio.to_thread(transcribir, wav)
     return {"texto": texto}
+
+
+@app.put("/api/voces/{nombre}/personalidad")
+def cambiar_personalidad(nombre: str, texto: str = Form("")):
+    """Guarda (o borra, si viene vacía) la personalidad de la voz para Charlar."""
+    d = VOCES / slug(nombre)
+    if not (d / "ref.wav").exists():
+        raise HTTPException(404, "No existe esa voz")
+    t = texto.strip()[:3000]
+    f = d / "personalidad.txt"
+    if t:
+        f.write_text(t)
+    else:
+        f.unlink(missing_ok=True)
+    return {"personalidad": t}
 
 
 @app.put("/api/voces/{nombre}/nombre")
@@ -1176,6 +1212,8 @@ def exportar_voz(nombre: str):
         z.write(d / "ref.wav", "ref.wav")
         z.writestr("ref.txt", (d / "ref.txt").read_text())
         z.writestr("nombre.txt", nombre_voz(d))
+        if personalidad(d):
+            z.writestr("personalidad.txt", personalidad(d))
         for e in tonos_de(d):
             z.write(d / "tonos" / e / "ref.wav", f"tonos/{e}/ref.wav")
             z.writestr(f"tonos/{e}/ref.txt", (d / "tonos" / e / "ref.txt").read_text())
@@ -1194,6 +1232,7 @@ async def importar_voz(archivo: UploadFile = File(...)):
             raise ValueError
         nombre = z.read("nombre.txt").decode().strip() if "nombre.txt" in nombres else Path(archivo.filename or "voz").stem
         ref_wav, ref_txt = z.read("ref.wav"), z.read("ref.txt").decode()
+        pers = z.read("personalidad.txt").decode().strip() if "personalidad.txt" in nombres else ""
         extra = {e: (z.read(f"tonos/{e}/ref.wav"), z.read(f"tonos/{e}/ref.txt").decode())
                  for e in EMOCIONES if {f"tonos/{e}/ref.wav", f"tonos/{e}/ref.txt"} <= nombres}
     except (zipfile.BadZipFile, ValueError, KeyError, UnicodeDecodeError):
@@ -1214,6 +1253,8 @@ async def importar_voz(archivo: UploadFile = File(...)):
         raw.unlink(missing_ok=True)
     (d / "ref.txt").write_text(ref_txt.strip())
     (d / "nombre.txt").write_text(nombre[:1].upper() + nombre[1:])
+    if pers:
+        (d / "personalidad.txt").write_text(pers[:3000])
     for e, (wav, txt) in extra.items():
         t = d / "tonos" / e
         t.mkdir(parents=True)

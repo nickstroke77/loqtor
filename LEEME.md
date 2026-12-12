@@ -14,6 +14,10 @@ iPhone / navegador en la tailnet
 **Preguntas:** una frase que termina en «?» se lee hasta 3 veces (con otra semilla) y queda la que más
 sube el tono al final (`subida()`, frecuencia de la voz al final contra el resto; alcanza con +8 %).
 Si la voz tiene grabado el tono «Pregunta», las preguntas sin otra emoción lo usan de referencia.
+
+**Personalidad (opcional):** en Voces → Editar, cada voz puede tener un texto que dice cómo es y cómo
+responde (`data/voces/<voz>/personalidad.txt`, `PUT /api/voces/{voz}/personalidad`). Si está, va primero
+en las instrucciones y manda sobre el tono por defecto; viaja en el `.voz` al exportar.
 ## Solo voces clonadas
 
 Loqtor lee únicamente con **voces clonadas**: copia una voz real a partir de una grabación corta y
