@@ -55,7 +55,7 @@ web suma una versión con la semilla siguiente, sin perder las anteriores; "Leer
 palabra entera (sin importar mayúsculas) por cómo se tiene que decir.
 Cada fila tiene ▶ para escuchar cómo queda antes de guardar (`/api/tts` con `sin_diccionario: true`).
 
-**Pantalla:** cuatro secciones: **Leer** (la voz se elige arriba; texto escrito, un PDF o un link),
+**Pantalla:** cuatro secciones: **Leer** (la voz se elige arriba; texto escrito, un PDF o EPUB, o un link),
 **Biblioteca**, **Voces** (tarjetas con cada voz: escuchar, tonos, usar, exportar, eliminar; nueva
 voz e importar; pronunciación) y **Mis audios**. En la compu el menú va al costado; sin nada
 leyéndose, Leer es una sola columna angosta, y al leer pasa a dos columnas (controles a la izquierda
@@ -84,7 +84,7 @@ tandas de 8 frases, cada una en su MP3 en `data/exportes/<id>/`, y al final las 
 codificar (64 kbps, mono). Entre tandas suelta el modelo, así se puede seguir usando el lector, aunque
 más lento. Si la Mac se reinicia, sigue desde la última tanda. Hace las descargas de a una.
 
-**PDF y link:** `/api/extraer` saca el texto con pypdf (un PDF escaneado no tiene texto) o con
+**PDF, EPUB y link:** `/api/extraer` saca el texto con pypdf (un PDF escaneado no tiene texto), de un EPUB con `leer_epub` (los capítulos en el orden del libro, sin el índice ni las llamadas a notas; sin dependencias extra) o con
 trafilatura (solo el artículo de la página, sin menús; no anda con páginas que piden login).
 
 **Grabar desde la web:** «Nueva voz» (asistente: grabar, probar, tonos) tiene "Grabar ahora" (micrófono del navegador; Safari

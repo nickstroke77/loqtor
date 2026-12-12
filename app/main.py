@@ -682,14 +682,81 @@ def _limpiar_pdf(texto: str) -> str:
     return "\n".join(re.sub(r"\s+([,.;:?!])", r"\1", re.sub(r"\s{2,}", " ", p)) for p in out if p)
 
 
+def leer_epub(datos: bytes) -> tuple[str, str, int]:
+    """Saca (título, texto, capítulos) de un EPUB: los capítulos en el orden del libro, sin el índice."""
+    import posixpath
+    import xml.etree.ElementTree as ET
+    from html.parser import HTMLParser
+
+    BLOQUES = {"p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "blockquote", "br", "tr", "section", "dd", "dt"}
+
+    class Texto(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.partes, self.saltar = [], 0
+
+        def handle_starttag(self, tag, attrs):
+            if tag in ("script", "style", "head"):
+                self.saltar += 1
+            elif tag in BLOQUES:
+                self.partes.append("\n")
+            if tag == "sup":  # llamadas a notas al pie
+                self.saltar += 1
+
+        def handle_endtag(self, tag):
+            if tag in ("script", "style", "head", "sup"):
+                self.saltar = max(0, self.saltar - 1)
+            elif tag in BLOQUES:
+                self.partes.append("\n")
+
+        def handle_data(self, d):
+            if not self.saltar:
+                self.partes.append(d)
+
+    z = zipfile.ZipFile(io.BytesIO(datos))
+    ns = {"c": "urn:oasis:names:tc:opendocument:xmlns:container", "o": "http://www.idpf.org/2007/opf",
+          "dc": "http://purl.org/dc/elements/1.1/"}
+    opf = ET.fromstring(z.read("META-INF/container.xml")).find(".//c:rootfile", ns).get("full-path")
+    raiz = ET.fromstring(z.read(opf))
+    base = posixpath.dirname(opf)
+    titulo = (raiz.findtext(".//dc:title", "", ns) or "").strip()
+    items = {i.get("id"): i for i in raiz.iterfind(".//o:manifest/o:item", ns)}
+    caps = []
+    for ref in raiz.iterfind(".//o:spine/o:itemref", ns):
+        it = items.get(ref.get("idref"))
+        if it is None or "nav" in (it.get("properties") or "") or "html" not in (it.get("media-type") or ""):
+            continue
+        ruta = posixpath.normpath(posixpath.join(base, it.get("href").split("#")[0]))
+        try:
+            h = Texto()
+            h.feed(z.read(ruta).decode("utf-8", "replace"))
+        except KeyError:
+            continue
+        lineas = [re.sub(r"\s+", " ", l).strip() for l in "".join(h.partes).split("\n")]
+        t = "\n".join(l for l in lineas if l)
+        if t:
+            caps.append(t)
+    return titulo, "\n\n".join(caps), len(caps)
+
+
 @app.post("/api/extraer")
 async def extraer(archivo: UploadFile | None = File(None), url: str = Form("")):
-    """Saca el texto para leer de un PDF o de una página web."""
+    """Saca el texto para leer de un PDF, un EPUB o una página web."""
     if archivo is not None:
         from pypdf import PdfReader
 
+        datos = await archivo.read()
+        if datos[:2] == b"PK":  # EPUB (es un zip)
+            try:
+                titulo, texto, caps = await asyncio.to_thread(leer_epub, datos)
+            except Exception:  # noqa: BLE001
+                raise HTTPException(400, "No pude abrir ese EPUB")
+            if len(texto) < 20:
+                raise HTTPException(400, "Ese EPUB no tiene texto para leer")
+            return {"titulo": titulo or Path(archivo.filename or "Libro").stem, "texto": texto, "capitulos": caps, "tipo": "epub"}
+
         try:
-            r = PdfReader(io.BytesIO(await archivo.read()))
+            r = PdfReader(io.BytesIO(datos))
             crudo = "\n".join((pg.extract_text() or "") for pg in r.pages)
         except Exception:  # noqa: BLE001
             raise HTTPException(400, "No pude abrir ese PDF")
@@ -697,7 +764,7 @@ async def extraer(archivo: UploadFile | None = File(None), url: str = Form("")):
         if len(texto) < 20:
             raise HTTPException(400, "Ese PDF no tiene texto (puede ser escaneado, una foto de las páginas)")
         titulo = (r.metadata.title if r.metadata and r.metadata.title else "") or Path(archivo.filename or "PDF").stem
-        return {"titulo": titulo, "texto": texto, "paginas": len(r.pages)}
+        return {"titulo": titulo, "texto": texto, "paginas": len(r.pages), "tipo": "pdf"}
     url = url.strip()
     if not re.match(r"https?://", url):
         raise HTTPException(400, "Pegá un link que empiece con http:// o https://")

@@ -159,6 +159,7 @@ body:has(#lector:not(.oculto)) #estado { bottom: calc(var(--abajo) + var(--repro
 .libro-cab { display: flex; gap: 12px; align-items: flex-start; }
 .libro-tapa { width: 40px; height: 52px; border-radius: 6px; flex: 0 0 auto; display: grid; place-items: center; font-size: 10px; font-weight: 800; letter-spacing: .04em; color: #fff; background: linear-gradient(160deg, var(--acc), #b06bff); box-shadow: inset -4px 0 0 #0002; }
 .libro-tapa.link { background: linear-gradient(160deg, #1f9d8a, #3cc0a8); }
+.libro-tapa.epub { background: linear-gradient(160deg, #c2456b, #e8739a); font-size: 9px; }
 .libro-tapa.texto { background: linear-gradient(160deg, #d8873a, #f0ae5a); }
 .libro-tit { font-weight: 650; font-size: 14.5px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .barrita { height: 5px; border-radius: 3px; background: var(--linea); margin: 10px 0 8px; overflow: hidden; }
@@ -284,15 +285,15 @@ dialog label:not(.boton) { margin-top: 12px; }
     <div class="cab-texto">
       <div class="seg" id="fuentes">
         <button data-f="texto" class="on">Escribir</button>
-        <button data-f="pdf">PDF</button>
+        <button data-f="pdf">PDF o EPUB</button>
         <button data-f="link">Link</button>
       </div>
       <button id="bGuardarLibro" class="sec chico">Guardar en Biblioteca</button>
     </div>
     <div id="f-pdf" class="oculto" style="margin-bottom:10px">
-      <button class="sec ancho" id="bPdf">Elegir un PDF…</button>
-      <input id="pdf" type="file" accept="application/pdf,.pdf" class="oculto">
-      <p class="ayuda">Saca el texto del PDF. Si es escaneado (fotos de las páginas) no tiene texto para leer.</p>
+      <button class="sec ancho" id="bPdf">Elegir un PDF o un EPUB…</button>
+      <input id="pdf" type="file" accept="application/pdf,.pdf,application/epub+zip,.epub" class="oculto">
+      <p class="ayuda">Saca el texto del libro. Un EPUB se lee capítulo por capítulo, sin el índice. Un PDF escaneado (fotos de las páginas) no tiene texto para leer.</p>
     </div>
     <div id="f-link" class="oculto" style="margin-bottom:10px">
       <div class="fila"><input id="url" type="url" placeholder="https://…"><button id="bTraer" class="sec fijo">Traer texto</button></div>
@@ -366,7 +367,7 @@ dialog label:not(.boton) { margin-top: 12px; }
 
 <!-- ============ BIBLIOTECA ============ -->
 <section id="pg-biblio" class="oculto">
-  <div class="cab-pagina"><div><h2 class="titulo-pagina">Biblioteca</h2><p class="bajada">Los PDF y las páginas que traés quedan acá. Cada uno recuerda la frase donde quedaste, en cualquier dispositivo.</p></div></div>
+  <div class="cab-pagina"><div><h2 class="titulo-pagina">Biblioteca</h2><p class="bajada">Los PDF, los EPUB y las páginas que traés quedan acá. Cada uno recuerda la frase donde quedaste, en cualquier dispositivo.</p></div></div>
   <div id="libros"></div>
 </section>
 
@@ -676,12 +677,12 @@ async function abrirLibro(id, desdeCero) {
 }
 async function listarLibros() {
   const l = await (await fetch("/api/libros")).json();
-  $("libros").innerHTML = l.length ? "" : "<div class='vacio'>Todavía no hay nada.<br>Traé un PDF o un link en «Leer», o guardá un texto con «Guardar en Biblioteca».</div>";
+  $("libros").innerHTML = l.length ? "" : "<div class='vacio'>Todavía no hay nada.<br>Traé un PDF, un EPUB o un link en «Leer», o guardá un texto con «Guardar en Biblioteca».</div>";
   for (const b of l) {
     const d = document.createElement("div"); d.className = "tarjeta";
     const fin = b.pos >= b.total, pct = b.total ? Math.round(100 * b.pos / b.total) : 0;
-    const tipo = { pdf: "PDF", link: "Página web", texto: "Texto" }[b.origen] || "";
-    d.innerHTML = `<div class="libro-cab"><div class="libro-tapa ${b.origen}">${{ pdf: "PDF", link: "WEB", texto: "TXT" }[b.origen] || ""}</div>
+    const tipo = { pdf: "PDF", epub: "EPUB", link: "Página web", texto: "Texto" }[b.origen] || "";
+    d.innerHTML = `<div class="libro-cab"><div class="libro-tapa ${b.origen}">${{ pdf: "PDF", epub: "EPUB", link: "WEB", texto: "TXT" }[b.origen] || ""}</div>
       <div style="min-width:0;flex:1"><div class="libro-tit">${esc(b.titulo)}</div>
       <div class="ayuda" style="margin-top:4px">${tipo} · ${fin ? "Terminado" : b.pos ? `Frase ${b.pos + 1} de ${b.total} · ${pct}&nbsp;%` : `Sin empezar · ${b.total} frases`}</div></div>
       <button class="b-quitar quitar-x" title="Quitar de la Biblioteca" aria-label="Quitar de la Biblioteca">✕</button></div>
@@ -711,11 +712,12 @@ $("bPdf").onclick = () => $("pdf").click();
 $("pdf").onchange = async () => {
   const a = $("pdf").files[0]; if (!a) return;
   const f = new FormData(); f.append("archivo", a);
-  avisar("Sacando el texto del PDF…");
+  avisar("Sacando el texto del libro…");
   const r = await fetch("/api/extraer", { method: "POST", body: f });
   const j = await r.json(); $("pdf").value = "";
   if (!r.ok) { avisar("Error: " + j.detail); return; }
-  textoTraido(j, ` (${j.paginas} ${j.paginas === 1 ? "página" : "páginas"})`, "pdf");
+  textoTraido(j, j.tipo === "epub" ? ` (${j.capitulos} ${j.capitulos === 1 ? "capítulo" : "capítulos"})`
+    : ` (${j.paginas} ${j.paginas === 1 ? "página" : "páginas"})`, j.tipo || "pdf");
 };
 $("bTraer").onclick = async () => {
   const url = $("url").value.trim(); if (!url) return;
