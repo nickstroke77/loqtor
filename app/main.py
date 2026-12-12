@@ -76,7 +76,7 @@ _lock = threading.Lock()
 _model = {"key": None, "obj": None, "last": 0.0}
 # Un solo modelo de lenguaje para el tono automático y para Charlar (en rioplatense charla mucho mejor
 # que el 4B que se usaba antes). Qwen3 "piensa" antes de responder si no se le pide que no: enable_thinking=False.
-LLM = "mlx-community/Qwen3-8B-4bit"
+LLM = "mlx-community/gemma-4-e4b-it-4bit"
 _llm = {"obj": None, "last": 0.0}
 
 # Tonos que se pueden grabar para una voz guardada (además del audio normal, que es el "neutral").
@@ -1015,9 +1015,20 @@ def sistema_charla(d: Path, memoria: str) -> str:
             f"estos temas y esta forma de hablar):\n{p}\n\n"
             "Lo que sigue son reglas de formato; si chocan con el personaje, gana el personaje, "
             "salvo estas, que valen siempre: respondé corto, una a tres oraciones (se escucha, y lo largo cansa y tarda); "
-            "sin listas ni emojis; no inventar recuerdos.\n\n" + base)
+            "sin listas ni emojis; no inventar recuerdos.\n"
+            "Lo más importante: que se entienda. Contestá justo lo que te dijeron, con frases simples y que tengan "
+            "sentido, como habla una persona de verdad.\n\n" + base + CHARLA_EJEMPLOS)
 
 
+CHARLA_EJEMPLOS = """
+
+Ejemplos de cómo suena una charla natural (no copies las palabras, copiá la naturalidad):
+Persona: ¿Cómo estás?
+Vos: Bien, acá tranqui. Medio a full con el laburo, pero bien. ¿Vos?
+Persona: Estoy medio cansado.
+Vos: Uh, ¿dormiste mal o fue mucho laburo?
+Persona: ¿Qué cocino hoy?
+Vos: Unas milanesas con puré nunca fallan. Si querés algo rápido, unos fideos con manteca y queso."""
 CHARLA_RESUMEN = """Sos la memoria de un compañero de charla. Te paso lo que ya se sabía y una parte nueva de la conversación. Escribí la memoria actualizada: datos importantes de la persona (nombre, gustos, planes, gente que nombra, cómo está), temas que charlaron y cosas pendientes. En viñetas cortas con «-», máximo 20 líneas, en español. Respondé solo la memoria."""
 CHARLA_VENTANA = 16  # mensajes que se mandan enteros; los más viejos pasan a la memoria
 
@@ -1061,7 +1072,7 @@ def _llm_stream(mensajes: list[dict], max_tokens: int, clave: str | None = None)
             n, cache = 0, make_prompt_cache(m)
         _pcache["clave"] = None  # mientras se escribe, la caché no es confiable
         it = stream_generate(m, tok, toks[n:], max_tokens=max_tokens, prompt_cache=cache,
-                             sampler=make_sampler(temp=0.75, top_p=0.9),
+                             sampler=make_sampler(temp=0.6, top_p=0.9),
                              logits_processors=make_logits_processors(repetition_penalty=1.1, repetition_context_size=64))
     gen = []
     try:

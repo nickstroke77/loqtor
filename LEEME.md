@@ -58,14 +58,14 @@ genera cada una y se pegan con pausas medidas: 0,45 s después de punto, 0,55 s 
 0,7 s entre párrafos. Las comas las maneja el modelo.
 
 **Tono automático** (casilla en Leer): si la voz tiene tonos grabados, un modelo de lenguaje local
-(`mlx-community/Qwen3-8B-4bit`, con `mlx-lm`, ~4,6 GB; hasta el 2026-12-12 era el Qwen3-4B, que charlaba peor) elige para cada frase qué
+(`mlx-community/gemma-4-e4b-it-4bit`, con `mlx-lm`, ~5 GB; desde el 2026-12-12. Antes Qwen3-4B y Qwen3-8B: el Gemma charla más natural en rioplatense y responde en 2 a 3 s en vez de 5 a 7) elige para cada frase qué
 grabación usar (ver «Voz con varios tonos»). El modelo que clona no acepta instrucciones de tono:
 el tono sale de cómo suena la grabación.
 
 **Charlar** (pestaña propia, desde 2026-12-12): una charla con la voz elegida, que recuerda lo que hablaron.
 - Se escribe o se toca el micrófono: `POST /api/escuchar` pasa la grabación a texto con Qwen3-ASR.
 - `POST /api/charla/{voz}` `{texto}` → `{respuesta}`: responde el mismo modelo de lenguaje del tono
-  automático (Qwen3-8B, sin «pensar»), con el prompt `CHARLA_SISTEMA` (rioplatense, corto, sin formato,
+  automático (Gemma 4 E4B), con el prompt `CHARLA_SISTEMA` (rioplatense, corto, sin formato,
   no se hace pasar por una persona y no inventa recuerdos). `_sin_muletillas` saca la pregunta del final
   cuando repite una que ya hizo.
 - Memoria por voz en `data/charlas/<voz>.json`: los últimos 16 mensajes van enteros; los más viejos se

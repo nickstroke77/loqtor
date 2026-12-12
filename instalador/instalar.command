@@ -54,7 +54,7 @@ from huggingface_hub import snapshot_download
 # Voz (calidad Normal), transcripción y el modelo de lenguaje (tono automático y Charlar). Máxima y Rápida se bajan solas la primera vez que se eligen.
 for m in ["mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit",
           "mlx-community/Qwen3-ASR-1.7B-8bit",
-          "mlx-community/Qwen3-8B-4bit"]:
+          "mlx-community/gemma-4-e4b-it-4bit"]:
     print("  ·", m.split("/")[1], flush=True)
     snapshot_download(m)
 
@@ -65,11 +65,20 @@ cache = Path.home() / ".cache/huggingface/hub"
 for viejo in ["Qwen3-TTS-12Hz-1.7B-VoiceDesign-8bit", "Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit",
               "Qwen3-TTS-12Hz-1.7B-VoiceDesign-4bit", "Qwen3-TTS-12Hz-1.7B-CustomVoice-4bit",
               "Qwen3-TTS-12Hz-1.7B-VoiceDesign-bf16", "Qwen3-TTS-12Hz-1.7B-CustomVoice-bf16",
-              "Qwen3-4B-Instruct-2507-4bit"]:
+              "Qwen3-4B-Instruct-2507-4bit", "Qwen3-8B-4bit",
+              "Qwen3-TTS-12Hz-0.6B-Base-8bit", "Qwen3-TTS-12Hz-0.6B-Base-bf16"]:
     d = cache / f"models--mlx-community--{viejo}"
     if d.exists():
         print("  · borro", viejo, "(ya no se usa)", flush=True)
         shutil.rmtree(d, ignore_errors=True)
+# Los archivos grandes están aparte, en hub/blobs (compartidos): se borran los que ya no usa ningún modelo.
+usados = {str(Path(r, f).resolve()) for m in cache.glob("models--*") for r, _, fs in __import__("os").walk(m) for f in fs}
+if (cache / "blobs").is_dir():
+    for b in (cache / "blobs").rglob("*"):
+        # Solo los datos (nombre = hash de 64 letras); los .refs y .lock son de huggingface y se borran con su dato.
+        if b.is_file() and len(b.name) == 64 and str(b.resolve()) not in usados:
+            for extra in (b, b.with_name(b.name + ".refs"), b.with_name(b.name + ".lock")):
+                extra.unlink(missing_ok=True)
 EOF
 fi
 
