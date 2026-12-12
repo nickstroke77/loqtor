@@ -1115,6 +1115,17 @@ def _sin_muletillas(r: str, anteriores: list[str]) -> str:
     return " ".join(quedan).strip() or r
 
 
+def ahora_en_palabras() -> str:
+    """«sábado 12 de diciembre, 11:40 de la mañana»: en castellano y con el momento del día, para que el modelo
+    no se equivoque (con «Saturday 11:40» decía «un sábado a la noche»)."""
+    t = time.localtime()
+    dias = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+    meses = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+    h = t.tm_hour
+    momento = "de la madrugada" if h < 6 else "de la mañana" if h < 12 else "del mediodía" if h < 14 else "de la tarde" if h < 20 else "de la noche"
+    return f"{dias[t.tm_wday]} {t.tm_mday} de {meses[t.tm_mon - 1]}, {t.tm_hour}:{t.tm_min:02d} {momento}"
+
+
 def _preparar_charla(voz: str, texto: str, audio: str = ""):
     d = VOCES / slug(voz)
     if not (d / "ref.wav").exists():
@@ -1131,11 +1142,11 @@ def _preparar_charla(voz: str, texto: str, audio: str = ""):
         ], 500)
         c.setdefault("archivo", []).extend(viejos)
         c["mensajes"] = c["mensajes"][-CHARLA_VENTANA:]
-    hoy = time.strftime("%A %d/%m/%Y, %H:%M")
+    hoy = ahora_en_palabras()
     msgs = [{"role": "system", "content": sistema_charla(d, memoria=c["memoria"] or "(todavía nada: es la primera charla)")}]
     msgs += [{"role": "user" if x["rol"] == "yo" else "assistant", "content": x["texto"]} for x in c["mensajes"]]
     # La hora va al final (no en las instrucciones): así lo de arriba no cambia y se reaprovecha lo ya procesado.
-    msgs[-1] = {**msgs[-1], "content": msgs[-1]["content"] + f"\n\n(Ahora es {hoy}.)"}
+    msgs[-1] = {**msgs[-1], "content": msgs[-1]["content"] + f"\n\n(Dato, no lo repitas si no viene al caso: ahora es {hoy}.)"}
     return c, msgs
 
 
