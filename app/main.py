@@ -757,7 +757,43 @@ async def extraer(archivo: UploadFile | None = File(None), url: str = Form("")):
             if len(texto.strip()) < 20:
                 raise HTTPException(400, "Ese archivo no tiene texto para leer")
             return {"titulo": Path(nombre).stem, "texto": texto.strip(), "tipo": "doc"}
-        if ext in (".docx", ".doc", ".rtf", ".rtfd", ".odt", ".html", ".htm", ".webarchive", ".wordml"):
+        if ext in (".mobi", ".azw", ".azw3", ".prc"):
+            # Libros de Kindle sin DRM: `mobi` los pasa a EPUB (los nuevos) o a HTML (los viejos).
+            import mobi
+            with tempfile.TemporaryDirectory() as tmpd:
+                ent = Path(tmpd) / ("libro" + ext)
+                ent.write_bytes(datos)
+                try:
+                    carpeta, sal = await asyncio.to_thread(mobi.extract, str(ent))
+                except Exception:  # noqa: BLE001
+                    raise HTTPException(400, "No pude abrir ese libro de Kindle (si tiene DRM, no se puede)")
+                try:
+                    sal = Path(sal)
+                    if sal.suffix.lower() == ".epub":
+                        datos, ext = sal.read_bytes(), ".epub"
+                    else:
+                        datos, ext = sal.read_bytes(), sal.suffix.lower() or ".html"
+                finally:
+                    shutil.rmtree(carpeta, ignore_errors=True)
+            if ext == ".epub":
+                titulo, texto, caps = await asyncio.to_thread(leer_epub, datos)
+                if len(texto) < 20:
+                    raise HTTPException(400, "Ese libro no tiene texto para leer")
+                return {"titulo": titulo or Path(nombre).stem, "texto": texto, "capitulos": caps, "tipo": "epub"}
+        if ext == ".fb2":
+            import xml.etree.ElementTree as ET
+            try:
+                raiz = ET.fromstring(datos)
+            except ET.ParseError:
+                raise HTTPException(400, "No pude abrir ese FB2")
+            q = lambda t: [e for e in raiz.iter() if e.tag.split("}")[-1] == t]
+            titulo = next(("".join(e.itertext()).strip() for e in q("book-title")), "")
+            texto = "\n".join(" ".join("".join(p.itertext()).split()) for b in q("body") for p in b.iter()
+                              if p.tag.split("}")[-1] in ("p", "v", "subtitle"))
+            if len(texto.strip()) < 20:
+                raise HTTPException(400, "Ese libro no tiene texto para leer")
+            return {"titulo": titulo or Path(nombre).stem, "texto": texto.strip(), "tipo": "libro"}
+        if ext in (".docx", ".doc", ".rtf", ".rtfd", ".odt", ".html", ".htm", ".xhtml", ".webarchive", ".wordml"):
             # textutil viene con macOS y convierte todos estos a texto.
             with tempfile.TemporaryDirectory() as tmpd:
                 ent = Path(tmpd) / ("archivo" + ext)
@@ -781,7 +817,7 @@ async def extraer(archivo: UploadFile | None = File(None), url: str = Form("")):
             r = PdfReader(io.BytesIO(datos))
             crudo = "\n".join((pg.extract_text() or "") for pg in r.pages)
         except Exception:  # noqa: BLE001
-            raise HTTPException(400, "No pude abrir ese archivo. Sirven PDF, EPUB, Word, RTF, ODT y TXT.")
+            raise HTTPException(400, "No pude abrir ese archivo. Sirven libros (PDF, EPUB, Kindle sin DRM, FB2) y documentos (Word, RTF, ODT, TXT).")
         texto = _limpiar_pdf(crudo)
         if len(texto) < 20:
             raise HTTPException(400, "Ese PDF no tiene texto (puede ser escaneado, una foto de las páginas)")

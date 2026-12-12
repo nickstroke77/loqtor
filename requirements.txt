@@ -2,6 +2,7 @@ fastapi==0.167.0
 mlx-audio==0.6.10
 mlx-lm==0.32.2
 mlx==0.32.5
+mobi==0.4.1
 pypdf==7.3.1
 python-multipart==0.0.34
 soundfile==0.14.0
