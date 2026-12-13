@@ -108,7 +108,8 @@ main > section { max-width: 1040px; margin: 0 auto; }
 #origen { background: var(--acc-suave); color: var(--texto); padding: 7px 10px; border-radius: 8px; margin: 0 0 10px; }
 .pie-texto { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
 .pie-texto .ayuda { margin: 0; flex: 1; min-width: 0; }
-.pie-texto button { flex: 0 0 auto; margin-left: auto; }
+.pie-texto button { flex: 0 0 auto; }
+.pie-texto #bTraducir, .pie-texto #bTraducir.oculto + #bGuardarLibro { margin-left: auto; }
 #dAjustes > summary { min-height: 24px; }
 #dAjustes[open] #ajResumen { display: none; }
 #ajResumen { margin: 0 0 0 auto; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -342,7 +343,8 @@ dialog label:not(.boton) { margin-top: 12px; }
     </div>
     <div id="origen" class="ayuda oculto"></div>
     <textarea id="texto" placeholder="Escribí o pegá el texto…"></textarea>
-    <div class="pie-texto"><p id="enBiblio" class="ayuda"></p><button id="bGuardarLibro" class="sec chico">Guardar en Biblioteca</button></div>
+    <div class="pie-texto"><p id="enBiblio" class="ayuda"></p><button id="bTraducir" class="sec chico oculto">Traducir al español</button><button id="bGuardarLibro" class="sec chico">Guardar en Biblioteca</button></div>
+    <p id="trAvance" class="ayuda oculto" style="margin:6px 0 0"></p>
   </div>
 
   <details class="tarjeta" id="dAjustes">
@@ -905,7 +907,46 @@ function fuente(f) {
 document.querySelectorAll("#fuentes button").forEach(b => b.onclick = () => fuente(b.dataset.f));
 // ---------- Biblioteca: textos guardados que recuerdan dónde quedó la lectura ----------
 let libro = null; // {id, titulo, pos, total, texto}
+// ---------- Traducir: con el modelo de lenguaje de la Mac, de a pedazos ----------
+// Muestra el botón si el texto no parece estar en español (cuenta palabras comunes de cada idioma).
+function pareceEspanol(t) {
+  const p = t.toLowerCase().slice(0, 4000).match(/[a-záéíóúñü]+/g) || [];
+  if (p.length < 8) return true;
+  const es = new Set("el la los las de del que y en un una es por con para no se lo como más pero sus le ya o este sí porque esta entre cuando muy sin sobre también me hasta hay donde quien desde todo nos durante uno ni contra ese eso".split(" "));
+  return p.filter(w => es.has(w)).length / p.length > 0.12;
+}
+const verTraducir = () => $("bTraducir").classList.toggle("oculto", !$("texto").value.trim() || pareceEspanol($("texto").value) || !!trabajoTr);
+let trabajoTr = null;
+$("bTraducir").onclick = async () => {
+  const texto = $("texto").value.trim(); if (!texto) return;
+  const r = await fetch("/api/traducir", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto }) });
+  const j = await r.json();
+  if (!r.ok) { avisar("Error: " + j.detail); return; }
+  trabajoTr = j.id; verTraducir();
+  const av = $("trAvance"); av.classList.remove("oculto");
+  av.innerHTML = `Traduciendo… <a href="#" id="trCancelar">Cancelar</a>`;
+  $("trCancelar").onclick = e => { e.preventDefault(); fetch("/api/traducir/" + j.id, { method: "DELETE" }); trabajoTr = null; av.classList.add("oculto"); verTraducir(); };
+  const t0 = Date.now();
+  while (trabajoTr === j.id) {
+    await espera(1500);
+    const t = await (await fetch("/api/traducir/" + j.id)).json();
+    if (trabajoTr !== j.id) return;
+    if (t.error) { avisar("No se pudo traducir: " + t.error); break; }
+    if (t.listo) {
+      const antes = libro;
+      $("texto").value = t.texto; $("texto").dispatchEvent(new Event("input"));
+      if (antes) await guardarLibro(antes.titulo + " (en español)", antes.origen || "texto", t.texto);
+      avisar(antes ? "Traducido y guardado en la Biblioteca como «" + antes.titulo + " (en español)». El original sigue ahí." : "Traducido. Tocá «Leer en voz alta».");
+      break;
+    }
+    const falta = t.hechas ? Math.round((Date.now() - t0) / t.hechas * (t.total - t.hechas) / 60000) : null;
+    $("trCancelar").previousSibling.textContent = `Traduciendo… ${t.hechas} de ${t.total} partes` + (falta !== null ? ` (faltan unos ${falta < 1 ? "segundos" : falta + " min"}). ` : ". ");
+  }
+  trabajoTr = null; av.classList.add("oculto"); verTraducir();
+};
+
 function mostrarLibro() {
+  verTraducir();
   $("enBiblio").textContent = libro ? `En la Biblioteca: «${libro.titulo}». Recuerda dónde quedaste.` : "";
   $("bGuardarLibro").classList.toggle("oculto", !!libro); $("bGuardarLibro").disabled = !$("texto").value.trim();
 }
@@ -923,7 +964,7 @@ $("bGuardarLibro").onclick = async () => {
   if (libro) avisar("Guardado en la Biblioteca.");
 };
 // Si se cambia el texto, deja de ser el de la Biblioteca (no se pisa el guardado).
-$("texto").addEventListener("input", () => { botonLeer(); $("bGuardarLibro").disabled = !$("texto").value.trim(); if (libro && $("texto").value.trim() !== libro.texto) { libro = null; mostrarLibro(); $("origen").classList.add("oculto"); } });
+$("texto").addEventListener("input", () => { verTraducir(); botonLeer(); $("bGuardarLibro").disabled = !$("texto").value.trim(); if (libro && $("texto").value.trim() !== libro.texto) { libro = null; mostrarLibro(); $("origen").classList.add("oculto"); } });
 let relojPos;
 function guardarPos(pos) {
   if (!libro) return;

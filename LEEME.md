@@ -27,6 +27,12 @@ y tu mensaje se puede tocar para escucharlo. «Olvidar charla» borra también e
 **Personalidad (opcional):** en Voces → Editar, cada voz puede tener un texto que dice cómo es y cómo
 responde (`data/voces/<voz>/personalidad.txt`, `PUT /api/voces/{voz}/personalidad`). Si está, va primero
 en las instrucciones y manda sobre el tono por defecto; viaja en el `.voz` al exportar.
+
+**Traducir:** si el texto no parece estar en español (cuenta palabras comunes), aparece «Traducir al español».
+`POST /api/traducir` corta el texto en pedazos de ~1200 letras por párrafos y el modelo de lenguaje (Gemma 4 E4B)
+los traduce de a uno (`GET /api/traducir/{id}` da el avance; `DELETE` cancela). Unos 10 s por pedazo: un libro
+de 300 páginas tarda más de una hora. Si el texto venía de la Biblioteca, la traducción se guarda como otro
+libro, «… (en español)», y el original queda.
 ## Solo voces clonadas
 
 Loqtor lee únicamente con **voces clonadas**: copia una voz real a partir de una grabación corta y

@@ -1262,6 +1262,81 @@ def hablar_charla(voz: str, payload: dict):
     return {"id": tid}
 
 
+# Traducción: el modelo de lenguaje (el mismo de Charlar) pasa el texto al español de a pedazos.
+TRADUCIR = """Sos un traductor. Traducí al español el texto que te paso, como se habla en Argentina (voseo en los diálogos).
+Que suene natural, para leerlo en voz alta. Mantené los párrafos y los nombres propios. No agregues nada, no expliques,
+no pongas comillas ni títulos: respondé solo con la traducción. Si una parte ya está en español, dejala igual."""
+_traducciones: dict[str, dict] = {}
+
+
+def _pedazos(texto: str, largo: int = 1200) -> list[str]:
+    """Corta el texto en pedazos de hasta `largo` letras, sin partir párrafos (un párrafo enorme se parte por oraciones)."""
+    unidades = []
+    for par in texto.split("\n"):
+        par = par.strip()
+        if not par:
+            continue
+        if len(par) <= largo:
+            unidades.append(par)
+        else:
+            unidades += [o.strip() for o in re.findall(r"[^.!?…]+[.!?…]*", par) if o.strip()]
+    out, cur = [], []
+    for u in unidades:
+        if cur and sum(len(x) + 1 for x in cur) + len(u) > largo:
+            out.append("\n".join(cur))
+            cur = []
+        cur.append(u)
+    if cur:
+        out.append("\n".join(cur))
+    return out
+
+
+def _traducir(tid: str, pedazos: list[str]):
+    t = _traducciones[tid]
+    try:
+        for p in pedazos:
+            if t.get("cancelar"):
+                return
+            r = _llm_responder([{"role": "system", "content": TRADUCIR}, {"role": "user", "content": p}],
+                               max(400, len(p)))
+            t["partes"].append(r.strip() or p)
+            t["hechas"] = len(t["partes"])
+        t["texto"] = "\n".join(t["partes"])
+        t["listo"] = True
+    except Exception as e:  # noqa: BLE001
+        t["error"] = str(e)
+
+
+@app.post("/api/traducir")
+def traducir(payload: dict):
+    """Empieza a traducir al español. Devuelve un id: GET /api/traducir/{id} dice cuánto va y, al final, el texto."""
+    texto = str(payload.get("texto", "")).strip()
+    if not texto:
+        raise HTTPException(400, "No hay texto para traducir")
+    for k in [k for k, v in _traducciones.items() if v.get("listo") or v.get("error") or v.get("cancelar")]:
+        _traducciones.pop(k, None)
+    pedazos = _pedazos(texto)
+    tid = uuid.uuid4().hex
+    _traducciones[tid] = {"total": len(pedazos), "hechas": 0, "partes": [], "listo": False, "error": None}
+    threading.Thread(target=_traducir, args=(tid, pedazos), daemon=True).start()
+    return {"id": tid, "total": len(pedazos)}
+
+
+@app.get("/api/traducir/{tid}")
+def estado_traduccion(tid: str):
+    t = _traducciones.get(tid)
+    if not t:
+        raise HTTPException(404, "No existe esa traducción")
+    return {k: v for k, v in t.items() if k != "partes"}
+
+
+@app.delete("/api/traducir/{tid}")
+def cancelar_traduccion(tid: str):
+    if tid in _traducciones:
+        _traducciones[tid]["cancelar"] = True
+    return {"ok": True}
+
+
 @app.get("/api/charla/{voz}")
 def ver_charla(voz: str):
     c = _charla(voz)
