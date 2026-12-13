@@ -29,9 +29,12 @@ responde (`data/voces/<voz>/personalidad.txt`, `PUT /api/voces/{voz}/personalida
 en las instrucciones y manda sobre el tono por defecto; viaja en el `.voz` al exportar.
 
 **Traducir:** si el texto no parece estar en español (cuenta palabras comunes), aparece «Traducir al español».
-`POST /api/traducir` corta el texto en pedazos de ~1200 letras por párrafos y el modelo de lenguaje (Gemma 4 E4B)
-los traduce de a uno (`GET /api/traducir/{id}` da el avance; `DELETE` cancela). Unos 10 s por pedazo: un libro
-de 300 páginas tarda más de una hora. Si el texto venía de la Biblioteca, la traducción se guarda como otro
+`POST /api/traducir` corta el texto en pedazos de ~1200 letras por párrafos y un modelo más grande que el de
+Charlar (`mlx-community/gemma-4-12B-it-4bit`, ~7 GB) los traduce de a uno con el prompt `TRADUCIR` (voseo, raya de
+diálogo, modismos por su equivalente) (`GET /api/traducir/{id}` da el avance; `DELETE` cancela). Se compararon
+TranslateGemma 12B (usted/tú, errores) y Gemma 4 E4B (rápido pero erra tiempos verbales): el 12B fue el mejor.
+No entra en memoria junto con el de Charlar: se carga uno u otro. Unos 30 letras por segundo: una página por
+minuto, un libro de 300 páginas unas 5 horas. Si el texto venía de la Biblioteca, la traducción se guarda como otro
 libro, «… (en español)», y el original queda.
 ## Solo voces clonadas
 

@@ -93,10 +93,35 @@ EMOCIONES = {
 CLASIFICADOR = """Te paso frases numeradas de un texto en español rioplatense. Para cada frase, elegí con qué tono la diría un buen locutor, según lo que significa y el contexto del texto. Tonos posibles: {opciones}. Usá "neutral" cuando la frase es informativa o no tiene una emoción clara; no exageres. Respondé solo JSON: {{"tonos": ["...", ...]}}, uno por frase, en el mismo orden."""
 
 
+# Para traducir, uno más grande: traduce bastante mejor (diálogos, tiempos verbales) pero es más lento.
+# No entra junto con el de Charlar en la memoria: se carga uno u otro.
+LLM_TRADUCIR = "mlx-community/gemma-4-12B-it-4bit"
+_trad = {"obj": None, "last": 0.0}
+
+
+def llm_traducir():
+    """Llamar con _lock tomado."""
+    from mlx_lm import load
+    import mlx.core as mx
+
+    if _trad["obj"] is None:
+        if _llm["obj"] is not None:
+            _llm["obj"] = None
+            _pcache["cache"] = None
+            mx.clear_cache()
+        _trad["obj"] = load(LLM_TRADUCIR)
+    _trad["last"] = time.time()
+    return _trad["obj"]
+
+
 def llm():
     from mlx_lm import load
+    import mlx.core as mx
 
     if _llm["obj"] is None:
+        if _trad["obj"] is not None:
+            _trad["obj"] = None
+            mx.clear_cache()
         _llm["obj"] = load(LLM)
     _llm["last"] = time.time()
     return _llm["obj"]
@@ -175,6 +200,9 @@ def _reaper():
                 mx.clear_cache()
             if _llm["obj"] is not None and time.time() - _llm["last"] > IDLE_MIN * 60:
                 _llm["obj"] = None
+                mx.clear_cache()
+            if _trad["obj"] is not None and time.time() - _trad["last"] > IDLE_MIN * 60:
+                _trad["obj"] = None
                 mx.clear_cache()
             if _asr["obj"] is not None and time.time() - _asr["last"] > IDLE_MIN * 60:
                 _asr["obj"] = None
@@ -1263,9 +1291,16 @@ def hablar_charla(voz: str, payload: dict):
 
 
 # Traducción: el modelo de lenguaje (el mismo de Charlar) pasa el texto al español de a pedazos.
-TRADUCIR = """Sos un traductor. Traducí al español el texto que te paso, como se habla en Argentina (voseo en los diálogos).
-Que suene natural, para leerlo en voz alta. Mantené los párrafos y los nombres propios. No agregues nada, no expliques,
-no pongas comillas ni títulos: respondé solo con la traducción. Si una parte ya está en español, dejala igual."""
+TRADUCIR = """Sos un traductor literario profesional. Traducí al español de Argentina el texto que te paso.
+Reglas:
+- Fiel al sentido y al tono del original: no agregues, no quites, no resumas.
+- Las expresiones idiomáticas se traducen por su equivalente natural en castellano, no palabra por palabra.
+- Diálogos y trato informal con voseo («vos tenés», «¿venís?»); nunca «tú» ni «vosotros». El trato formal, con «usted».
+- Los diálogos, con raya de diálogo como en los libros en castellano.
+- Instrucciones técnicas: claras, con voseo («asegurate»), y los términos técnicos que se usan en inglés quedan en inglés.
+- Mantené los párrafos del original.
+- Si una parte ya está en español, dejala igual.
+- Respondé solo con la traducción, sin comentarios."""
 _traducciones: dict[str, dict] = {}
 
 
@@ -1291,14 +1326,41 @@ def _pedazos(texto: str, largo: int = 1200) -> list[str]:
     return out
 
 
+def _traducir_pedazo(texto: str) -> str:
+    """Traduce un pedazo con el modelo grande. Toma el lock en cada paso: la lectura puede seguir mientras tanto."""
+    from mlx_lm import stream_generate
+    from mlx_lm.sample_utils import make_sampler
+
+    with _lock:
+        m, tok = llm_traducir()
+        p = tok.apply_chat_template([{"role": "system", "content": TRADUCIR}, {"role": "user", "content": texto}],
+                                    add_generation_prompt=True, tokenize=False, enable_thinking=False)
+        it = stream_generate(m, tok, p, max_tokens=max(400, len(texto)), sampler=make_sampler(temp=0.2))
+    out = ""
+    try:
+        while True:
+            with _lock:
+                _trad["last"] = time.time()
+                r = next(it, None)
+            if r is None:
+                break
+            out += r.text
+    finally:
+        with _lock:
+            it.close()
+    # Por si igual «piensa» antes de responder: se queda con lo que va después de ese bloque.
+    if "<|channel>" in out or "<channel|>" in out:
+        out = re.split(r"<channel\|>|<\|channel\|?>final", out)[-1]
+    return out.strip()
+
+
 def _traducir(tid: str, pedazos: list[str]):
     t = _traducciones[tid]
     try:
         for p in pedazos:
             if t.get("cancelar"):
                 return
-            r = _llm_responder([{"role": "system", "content": TRADUCIR}, {"role": "user", "content": p}],
-                               max(400, len(p)))
+            r = _traducir_pedazo(p)
             t["partes"].append(r.strip() or p)
             t["hechas"] = len(t["partes"])
         t["texto"] = "\n".join(t["partes"])
