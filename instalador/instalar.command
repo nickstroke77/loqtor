@@ -111,6 +111,16 @@ EOF
 # Al actualizar, el servicio viejo tarda un poco en bajar: se espera, y se reintenta el arranque.
 launchctl bootout "gui/$(id -u)/$ETIQUETA" 2>/dev/null || true
 for i in $(seq 20); do launchctl print "gui/$(id -u)/$ETIQUETA" >/dev/null 2>&1 || break; sleep 0.5; done
+# Si algo sigue usando el puerto (un Loqtor viejo que no bajó, o uno arrancado a mano), el nuevo no podría
+# arrancar y respondería el viejo. Se lo cierra.
+VIEJOS="$(lsof -nP -t -iTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null || true)"
+if [ -n "$VIEJOS" ]; then
+  echo "Cierro lo que seguía usando el puerto $PUERTO (proceso $VIEJOS)."
+  kill $VIEJOS 2>/dev/null || true
+  for i in $(seq 20); do lsof -nP -t -iTCP:"$PUERTO" -sTCP:LISTEN >/dev/null 2>&1 || break; sleep 0.5; done
+  VIEJOS="$(lsof -nP -t -iTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null || true)"
+  [ -z "$VIEJOS" ] || kill -9 $VIEJOS 2>/dev/null || true
+fi
 for i in 1 2 3 4 5; do
   launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>/dev/null && break
   [ "$i" = 5 ] && falla "No pude arrancar Loqtor. Reiniciá la Mac y volvé a correr el instalador."
@@ -149,8 +159,14 @@ codesign --force --deep -s - "$APP" 2>/dev/null || true   # se cambió la app: s
 touch "$APP"
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP" 2>/dev/null || true
 
-for i in $(seq 60); do curl -sf "http://127.0.0.1:$PUERTO/api/opciones" >/dev/null && break; sleep 1; done
-curl -sf "http://127.0.0.1:$PUERTO/api/opciones" >/dev/null || falla "Loqtor no arrancó. Mirá $DIR/logs/loqtor.log"
+# Comprueba que responde la versión nueva (no alcanza con que responda algo).
+version_viva() { curl -sf "http://127.0.0.1:$PUERTO/api/opciones" 2>/dev/null | "$DIR/venv/bin/python" -c 'import json,sys; print(json.load(sys.stdin).get("version",""))' 2>/dev/null || true; }
+VIVA=""
+for i in $(seq 90); do VIVA="$(version_viva)"; [ "$VIVA" = "$NUEVA" ] && break; sleep 1; done
+if [ "$VIVA" != "$NUEVA" ]; then
+  [ -n "$VIVA" ] && falla "Responde otra versión de Loqtor ($VIVA) en vez de la nueva ($NUEVA). Reiniciá la Mac y volvé a correr el instalador. Detalle en $DIR/logs/loqtor.log"
+  falla "Loqtor no arrancó. Mirá $DIR/logs/loqtor.log"
+fi
 
 if [ -n "$ANTES" ]; then printf '\n\033[1;32m✓ Listo. Loqtor quedó actualizado a la versión %s.\033[0m\n' "$NUEVA"
 else printf '\n\033[1;32m✓ Listo. Loqtor quedó instalado (versión %s).\033[0m\n' "$NUEVA"; fi

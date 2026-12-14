@@ -916,9 +916,22 @@ function ajustarAuto() {
 }
 function usarVoz(id) { $("clon").value = id; ajustarAuto(); recordar(); pintarVoces(); }
 
+// La página se recarga sola si en la Mac corre otra versión (después de actualizar o reiniciar): así nunca
+// queda abierta una página vieja hablándole a un programa nuevo. Si está sonando, avisa y espera.
+let VERSION_PAG = null, avisoVersion = false;
+async function revisarVersion() {
+  if (document.hidden || !VERSION_PAG) return;
+  const v = await fetch("/api/opciones").then(r => r.ok ? r.json() : null).then(o => o?.version).catch(() => null);
+  if (!v || v === VERSION_PAG) return;
+  if (!L.sonando) location.reload();
+  else if (!avisoVersion) { avisoVersion = true; setInterval(() => { if (!L.sonando) location.reload(); }, 5000); avisar("Hay una versión nueva de Loqtor: se carga sola cuando dejes de escuchar."); }
+}
+setInterval(revisarVersion, 5 * 60000);
+document.addEventListener("visibilitychange", revisarVersion);
 async function cargar(restaurar = false) {
   const o = await (await fetch("/api/opciones")).json();
   clones = o.clones;
+  VERSION_PAG ??= o.version;
   if (o.version) $("acerca").innerHTML = `<dt>Versión</dt><dd>${esc(o.version)}</dd>` + Object.entries(o.modelos || {}).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
   $("tInstalador").classList.toggle("oculto", !o.instalador);
   const opciones = clones.map(c => `<option value="${c.id}">${esc(c.nombre)}</option>`).join("") || "<option value=''>Sin voces</option>";

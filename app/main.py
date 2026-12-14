@@ -772,7 +772,7 @@ def opciones():
                         "Traducción": LLM_TRADUCIR.split("/")[-1], "Transcripción": ASR.split("/")[-1]}}
 
 
-def version() -> str:
+def _leer_version() -> str:
     """Fecha y código de la versión: del archivo VERSION (Mac instalada) o de git (acá)."""
     f = BASE / "VERSION"
     if f.exists():
@@ -782,6 +782,15 @@ def version() -> str:
     return r.stdout.strip()
 
 
+# Se lee una sola vez, al arrancar: es la versión del programa que está corriendo, no la del disco. Así el
+# instalador puede comprobar que el servicio nuevo es el que responde (y no uno viejo que siguió vivo).
+_VERSION = _leer_version()
+
+
+def version() -> str:
+    return _VERSION
+
+
 @app.get("/api/instalador")
 def instalador():
     """Arma en el momento el instalador para otra Mac, con el programa tal como está en el repo.
@@ -789,10 +798,13 @@ def instalador():
     if not (BASE / ".git").exists():
         raise HTTPException(404, "Esta copia no puede armar el instalador")
     try:
-        subprocess.run(["sh", "scripts/empaquetar.sh"], cwd=BASE, check=True, capture_output=True)
+        r = subprocess.run(["sh", "scripts/empaquetar.sh"], cwd=BASE, check=True, capture_output=True, text=True)
     except subprocess.CalledProcessError as e:
-        raise HTTPException(500, "No pude armar el instalador: " + e.stderr.decode()[-300:])
-    return FileResponse(BASE / "dist" / "Loqtor.zip", media_type="application/zip", filename="Loqtor.zip")
+        raise HTTPException(500, "No pude armar el instalador: " + e.stderr[-300:])
+    zip_ = BASE / r.stdout.strip().splitlines()[-1]
+    # Sin caché: cada descarga es la versión de ese momento.
+    return FileResponse(zip_, media_type="application/zip", filename=zip_.name,
+                        headers={"Cache-Control": "no-store"})
 
 
 def parametros(payload: dict) -> tuple[tuple, dict, float]:
