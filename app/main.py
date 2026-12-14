@@ -1049,11 +1049,12 @@ def preparar_libro(lid: str, payload: dict | None = None):
 
 @app.put("/api/libros/{lid}/pos")
 def posicion_libro(lid: str, payload: dict):
-    f = _libro(lid)
-    d = json.loads(f.read_text())
-    d["pos"] = max(0, min(int(payload.get("pos", 0)), d.get("total", 0)))  # pos == total: terminado
-    d["actualizado"] = time.strftime("%Y-%m-%d %H:%M")
-    f.write_text(json.dumps(d, ensure_ascii=False))
+    with _libros_lock:
+        f = _libro(lid)
+        d = json.loads(f.read_text())
+        d["pos"] = max(0, min(int(payload.get("pos", 0)), d.get("total", 0)))  # pos == total: terminado
+        d["actualizado"] = time.strftime("%Y-%m-%d %H:%M")
+        f.write_text(json.dumps(d, ensure_ascii=False))
     return _resumen(d)
 
 
@@ -1384,14 +1385,14 @@ def _pedazos(texto: str, largo: int = 800, primero: int = 800) -> list[str]:
     return out
 
 
-def _traducir_pedazo(texto: str) -> str:
+def _traducir_pedazo(texto: str, sistema: str = TRADUCIR) -> str:
     """Traduce un pedazo con el modelo grande. Toma el lock en cada paso: la lectura puede seguir mientras tanto."""
     from mlx_lm import stream_generate
     from mlx_lm.sample_utils import make_sampler
 
     with _lock:
         m, tok = llm_traducir()
-        p = tok.apply_chat_template([{"role": "system", "content": TRADUCIR}, {"role": "user", "content": texto}],
+        p = tok.apply_chat_template([{"role": "system", "content": sistema}, {"role": "user", "content": texto}],
                                     add_generation_prompt=True, tokenize=False, enable_thinking=False)
         it = stream_generate(m, tok, p, max_tokens=max(400, len(texto)), sampler=make_sampler(temp=0.2))
     out = ""
@@ -1423,7 +1424,7 @@ def _sin_pensar(out: str) -> str:
 LOTE_TRADUCIR = 4
 
 
-def _traducir_lote(pedazos: list[str], cancelado=lambda: False) -> list[str] | None:
+def _traducir_lote(pedazos: list[str], cancelado=lambda: False, sistemas: list[str] | None = None) -> list[str] | None:
     """Traduce varios pedazos a la vez. Va paso a paso y suelta el lock entre pasos, dándole prioridad a la voz:
     así se puede escuchar mientras traduce, sin que la lectura se trabe. None si se canceló en el medio."""
     import importlib
@@ -1433,8 +1434,9 @@ def _traducir_lote(pedazos: list[str], cancelado=lambda: False) -> list[str] | N
     BatchGenerator = importlib.import_module("mlx_lm.generate").BatchGenerator
     with _lock:
         m, tok = llm_traducir()
-        ps = [tok.apply_chat_template([{"role": "system", "content": TRADUCIR}, {"role": "user", "content": p}],
-                                      add_generation_prompt=True, tokenize=True, enable_thinking=False) for p in pedazos]
+        ps = [tok.apply_chat_template([{"role": "system", "content": s}, {"role": "user", "content": p}],
+                                      add_generation_prompt=True, tokenize=True, enable_thinking=False)
+              for p, s in zip(pedazos, sistemas or [TRADUCIR] * len(pedazos))]
         gen = en_mlx(BatchGenerator, m, stop_tokens=[[t] for t in tok.eos_token_ids], sampler=make_sampler(temp=0.2))
         uids = en_mlx(gen.insert, ps, [max(400, len(p)) for p in pedazos])
         _limitar_cache()
@@ -1484,6 +1486,12 @@ def _guardar_traduccion(tid: str):
 def _traducir(tid: str, pedazos: list[str]):
     t = _traducciones[tid]
     try:
+        # Un libro: antes de traducir se arma su glosario (nombres y términos, siempre traducidos igual).
+        if t.get("libro_id") and glosario_de(t["libro_id"]) is None and not t["partes"]:
+            try:
+                armar_glosario(t["libro_id"], "\n".join(pedazos))
+            except Exception:  # noqa: BLE001  sin glosario igual se traduce
+                traceback.print_exc()
         if t.get("motor") == "google":
             # Traducciones viejas, de cuando se podía elegir Google (pedazos de 4000 letras): las sigue la Mac,
             # con pedazos chicos para que lo primero salga enseguida.
@@ -1497,7 +1505,10 @@ def _traducir(tid: str, pedazos: list[str]):
                 _soltar_traductor()
                 return
             grupo = pedazos[len(t["partes"]):len(t["partes"]) + LOTE_TRADUCIR]
-            resultado = _traducir_lote(grupo, lambda: t.get("cancelar"))
+            # El glosario se vuelve a leer en cada tanda: lo que la persona corrige vale para lo que falta.
+            glos = glosario_de(t["libro_id"]) if t.get("libro_id") else []
+            resultado = _traducir_lote(grupo, lambda: t.get("cancelar"),
+                                       [TRADUCIR + glosario.para_pedazo(glos or [], p) for p in grupo])
             if resultado is None:
                 continue  # se canceló: arriba se corta
             for p, r in zip(grupo, resultado):
@@ -1570,6 +1581,63 @@ def _retomar_traducciones():
 
 
 threading.Thread(target=_retomar_traducciones, daemon=True).start()
+
+
+import glosario  # noqa: E402
+
+_libros_lock = threading.Lock()  # la posición y el glosario reescriben el mismo archivo del libro
+
+
+def glosario_de(lid: str) -> list[dict] | None:
+    """El glosario del libro (None si todavía no se armó). Se guarda en el mismo archivo del libro."""
+    try:
+        g = json.loads(_libro(lid).read_text()).get("glosario")
+    except HTTPException:
+        return []
+    return g if isinstance(g, list) else None
+
+
+def _guardar_glosario(lid: str, entradas: list[dict]):
+    limpio, vistos = [], set()
+    for e in entradas:
+        de, a = str(e.get("de", "")).strip()[:80], str(e.get("a", "")).strip()[:80]
+        if de and a and de not in vistos:
+            vistos.add(de)
+            limpio.append({"de": de, "a": a})
+    with _libros_lock:
+        f = _libro(lid)
+        d = json.loads(f.read_text())
+        d["glosario"] = limpio
+        f.write_text(json.dumps(d, ensure_ascii=False))
+    return limpio
+
+
+def armar_glosario(lid: str, texto: str) -> list[dict]:
+    """Busca los nombres y términos que se repiten y el modelo de traducción decide cómo va cada uno."""
+    t0 = time.time()
+    cands = glosario.candidatos(texto)
+    entradas = glosario.interpretar(_traducir_pedazo("\n".join(cands), glosario.PROMPT), cands) if cands else []
+    print(f"Glosario de {lid[:8]}: {len(entradas)} de {len(cands)} términos en {time.time() - t0:.1f} s", flush=True)
+    return _guardar_glosario(lid, entradas)
+
+
+@app.get("/api/libros/{lid}/glosario")
+def ver_glosario(lid: str):
+    g = glosario_de(lid)
+    return {"armado": g is not None, "entradas": g or []}
+
+
+@app.put("/api/libros/{lid}/glosario")
+def cambiar_glosario(lid: str, entradas: list[dict]):
+    """La persona corrige el glosario: vale para lo que falta traducir (y para la próxima traducción)."""
+    return {"armado": True, "entradas": _guardar_glosario(lid, entradas)}
+
+
+@app.post("/api/libros/{lid}/glosario/armar")
+async def armar_glosario_ya(lid: str):
+    """Lo arma de nuevo desde el texto del libro (tarda: usa el modelo de traducción)."""
+    texto = json.loads(_libro(lid).read_text()).get("texto", "")
+    return {"armado": True, "entradas": await asyncio.to_thread(armar_glosario, lid, texto)}
 
 
 def _armar_pdf_es(t: dict):

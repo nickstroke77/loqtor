@@ -219,6 +219,21 @@ def principal():
             assert not r.get("error") and "tren" in r.get("texto", "").lower(), r
             return r["texto"]
 
+        @paso("glosario: armarlo, corregirlo y que la traducción lo use")
+        def _():
+            texto = ("Snow White lived with Grumpy near the Dark Forest. Every day Grumpy went to the mine. "
+                     "One day Snow White walked into the Dark Forest alone, and Grumpy looked for her.")
+            lid = pedir_json("/api/libros", {"titulo": "Glosario", "origen": "texto", "texto": texto})["id"]
+            g = pedir_json(f"/api/libros/{lid}/glosario/armar", b"", espera=180)
+            de = {e["de"] for e in g["entradas"]}
+            assert {"Snow White", "Grumpy"} <= de, g
+            # Una corrección inventada (nadie la traduciría así sola): tiene que aparecer en la traducción.
+            pedir(f"/api/libros/{lid}/glosario", [{"de": "Grumpy", "a": "Refunfuñón Mayor"}, {"de": "Snow White", "a": "Blancanieves"}], metodo="PUT")
+            tid = pedir_json("/api/traducir", {"texto": texto, "libro": lid})["id"]
+            r = esperar(lambda: (lambda d: d if d.get("listo") or d.get("error") else None)(pedir_json(f"/api/traducir/{tid}")))
+            assert not r.get("error") and "Refunfuñón Mayor" in r["texto"] and "Blancanieves" in r["texto"], r.get("texto")
+            return f"{len(g['entradas'])} términos · " + r["texto"][:70]
+
         @paso("armar un PDF en español de una página")
         def _():
             lib = pedir_json("/api/libros", {"titulo": "Muestra", "origen": "pdf", "texto": pdf["texto"], "original": pdf["original"]})

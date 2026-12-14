@@ -714,6 +714,12 @@ button.abierto, button.ico-b.abierto { background: var(--acc-suave); color: var(
   </section>
 </dialog>
 
+<dialog id="dlgGlosario">
+  <form method="dialog" class="dlg-cab"><h2>Nombres y términos</h2><button class="ico-b" value="x" title="Cerrar" aria-label="Cerrar"><i data-i="x"></i></button></form>
+  <p class="ayuda" id="glAyuda" style="margin-top:6px">Cómo se traduce cada nombre en este libro: la traducción usa siempre lo que dice acá. Lo que corrijas vale para lo que falta traducir.</p>
+  <div id="glLista" style="max-height:50vh;overflow-y:auto"></div>
+  <div class="dlg-pie" style="flex-wrap:wrap"><button class="sec" id="glAgregar" type="button">Agregar</button><button class="sec" id="glArmar" type="button">Buscarlos de nuevo</button><button id="glGuardar" type="button">Guardar</button></div>
+</dialog>
 <dialog id="dlgCopia">
   <form method="dialog">
     <h2 style="font-size:17px">Restaurar la copia</h2>
@@ -1367,6 +1373,7 @@ function accionesLibro(b, { trTxt, trPdf } = {}) {
   else if (b.original && !trPdf) it.push(["traducir", "PDF en español", () => pedirPdfEs(b)]);
   it.push(["bajar", /\(en español\)$/.test(b.titulo) ? "Descargar traducción" : "Descargar el texto", () => bajarTexto(b)]);
   it.push(["editar", "Editar el texto", () => editarTexto(b)]);
+  if (!b.espanol || trTxt || trPdf || b.pdf_es) it.push(["traducir", "Nombres y términos", () => abrirGlosario(b)]);
   it.push("-");
   if (trTxt) it.push(["x", "Cancelar traducción", () => cancelarTraduccion(trTxt), true]);
   if (trPdf) it.push(["x", "Cancelar el PDF en español", () => cancelarTraduccion(trPdf), true]);
@@ -2102,6 +2109,46 @@ $("cArchivoVoz").onchange = async () => {
   if (!r.ok) { avisar("Error: " + j.detail); return; }
   await cargar(); usarVoz(j.voz);
   avisar(`Voz «${j.nombre}» importada.`);
+};
+// ---------- Nombres y términos (glosario de traducción de un libro) ----------
+let GL = null;
+function filaGl(de = "", a = "") {
+  const d = document.createElement("div"); d.className = "fila"; d.style.marginTop = "6px";
+  d.innerHTML = '<input placeholder="En el original"><span style="flex:0">→</span><input placeholder="En español"><button class="sec chico" type="button" title="Quitar" aria-label="Quitar" style="flex:0">' + ICO.x + '</button>';
+  const [i1, i2] = d.querySelectorAll("input"); i1.value = de; i2.value = a;
+  d.querySelector("button").onclick = () => d.remove();
+  $("glLista").append(d);
+  return i1;
+}
+function pintarGl(j) {
+  $("glLista").innerHTML = "";
+  j.entradas.forEach(e => filaGl(e.de, e.a));
+  if (!j.entradas.length) $("glLista").innerHTML = `<p class="nada" style="margin:10px 0">${j.armado ? "No encontré nombres que se repitan." : "Todavía no los busqué: se buscan solos al empezar a traducir, o tocá «Buscarlos ahora»."}</p>`;
+  $("glArmar").textContent = j.armado ? "Buscarlos de nuevo" : "Buscarlos ahora";
+}
+async function abrirGlosario(b) {
+  GL = b;
+  $("glLista").innerHTML = '<p class="nada" style="margin:10px 0">Cargando…</p>';
+  $("dlgGlosario").showModal();
+  const r = await fetch(`/api/libros/${b.id}/glosario`);
+  if (!r.ok) { $("glLista").innerHTML = '<p class="nada">No pude leerlo.</p>'; return; }
+  pintarGl(await r.json());
+}
+$("glAgregar").onclick = () => { $("glLista").querySelector(".nada")?.remove(); filaGl().focus(); };
+$("glArmar").onclick = async () => {
+  const bt = $("glArmar"); bt.disabled = true; bt.textContent = "Buscando… (tarda un rato)";
+  try {
+    const r = await fetch(`/api/libros/${GL.id}/glosario/armar`, { method: "POST" });
+    if (!r.ok) throw new Error((await r.json()).detail || r.status);
+    pintarGl(await r.json());
+  } catch (e) { avisar("No pude buscarlos: " + e.message); bt.textContent = "Buscarlos de nuevo"; }
+  bt.disabled = false;
+};
+$("glGuardar").onclick = async () => {
+  const l = [...$("glLista").querySelectorAll(".fila")].map(d => { const [a, b] = d.querySelectorAll("input"); return { de: a.value.trim(), a: b.value.trim() }; }).filter(e => e.de && e.a);
+  const r = await fetch(`/api/libros/${GL.id}/glosario`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(l) });
+  avisar(r.ok ? "Guardado: la traducción usa estos nombres de acá en adelante." : "No se pudo guardar.");
+  if (r.ok) $("dlgGlosario").close();
 };
 // ---------- Pronunciación ----------
 function filaDicc(de = "", a = "") {
