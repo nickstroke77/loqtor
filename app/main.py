@@ -294,6 +294,10 @@ def _reaper():
     while True:
         try:
             _mantener()
+            if time.time() % 600 < 30:
+                _limpiar_cache_frases()
+                if len(_TONO_FRASE) > 20000:
+                    _TONO_FRASE.clear()
         except Exception as e:  # que un error al cargar no apague el control de la memoria
             print("Control de memoria:", e, flush=True)
         time.sleep(30)
@@ -467,7 +471,13 @@ def _generar_con_lock(lista, por_frase, texto, auto, voz, kw, key, semilla, desd
             d = VOCES / slug(voz)
             disp = tonos_de(d)
             if disp and len(lista) > 0:
-                etiquetas = clasificar([f for f, _ in lista], disp)
+                # El tono de una frase ya clasificada se recuerda: así lo que se preparó antes (arranque
+                # inmediato) y lo que pide el lector después usan el mismo tono, y el audio sale del caché.
+                faltan = [f for f, _ in lista if (voz, tuple(disp), f) not in _TONO_FRASE]
+                if faltan:
+                    for f, e in zip(faltan, clasificar(faltan, disp)):
+                        _TONO_FRASE[(voz, tuple(disp), f)] = e
+                etiquetas = [_TONO_FRASE[(voz, tuple(disp), f)] for f, _ in lista]
                 # Las preguntas sin otra emoción usan la grabación «pregunta», si está.
                 if "pregunta" in disp:
                     etiquetas = ["pregunta" if e == "neutral" and es_pregunta(f) else e for e, (f, _) in zip(etiquetas, lista)]
@@ -486,7 +496,14 @@ def _generar_con_lock(lista, por_frase, texto, auto, voz, kw, key, semilla, desd
                 kw["ref_text"] = (refs[i] / "ref.txt").read_text().strip()
             else:
                 kw["ref_audio"], kw["ref_text"] = base_ref
-            a = en_mlx(_generar_voz, m, kw, semilla * 100000 + desde + i)
+            semilla_i = semilla * 100000 + desde + i
+            cache = _clave_frase(key, kw, semilla_i, intentos)
+            guardado = _de_cache(cache)
+            if guardado is not None:
+                _model["last"] = time.time()
+                yield np.concatenate([guardado, np.zeros(int(sr * pausa), dtype=np.float32)]), sr
+                continue
+            a = en_mlx(_generar_voz, m, kw, semilla_i)
             if es_pregunta(frase):
                 # El modelo a veces dice una pregunta como si afirmara. Se prueban hasta 3 lecturas y queda
                 # la que más sube el tono al final, como cuando alguien pregunta.
@@ -500,7 +517,50 @@ def _generar_con_lock(lista, por_frase, texto, auto, voz, kw, key, semilla, desd
                         mejor, nota = b, nb
                 a = mejor
             _model["last"] = time.time()
-            yield np.concatenate([igualar(recortar(a, sr), sr).astype(np.float32), np.zeros(int(sr * pausa), dtype=np.float32)]), sr
+            a = igualar(recortar(a, sr), sr).astype(np.float32)
+            _a_cache(cache, a)
+            yield np.concatenate([a, np.zeros(int(sr * pausa), dtype=np.float32)]), sr
+
+
+# Caché de frases ya dichas (en tmp/frases): la misma frase, con la misma voz, grabación, calidad, expresión y
+# semilla, sale igual; si ya se generó, no se vuelve a generar. Es lo que hace que «Seguir leyendo» o un salto
+# a una frase ya escuchada suenen al instante. Se borra solo: más de 6 horas o más de 600 MB.
+FRASES = TMP / "frases"
+FRASES.mkdir(parents=True, exist_ok=True)
+_TONO_FRASE: dict = {}
+
+
+def _clave_frase(key: str, kw: dict, semilla: int, intentos: int) -> str:
+    ref = Path(str(kw.get("ref_audio") or ""))
+    marca = ref.stat().st_mtime if ref.exists() else 0
+    datos = [key, kw.get("text"), str(ref), marca, kw.get("ref_text"), semilla, intentos,
+             {k: v for k, v in kw.items() if k not in ("text", "ref_audio", "ref_text")}]
+    return hashlib.sha1(json.dumps(datos, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def _de_cache(clave: str):
+    f = FRASES / f"{clave}.npy"
+    try:
+        a = np.load(f)
+        os.utime(f)
+        return a
+    except (OSError, ValueError):
+        return None
+
+
+def _a_cache(clave: str, a: np.ndarray):
+    tmp = FRASES / f"{clave}.tmp.npy"
+    np.save(tmp, a)
+    tmp.replace(FRASES / f"{clave}.npy")
+
+
+def _limpiar_cache_frases():
+    archivos = sorted(FRASES.glob("*.npy"), key=lambda f: f.stat().st_mtime, reverse=True)
+    total = 0
+    for f in archivos:
+        total += f.stat().st_size
+        if total > 600 << 20 or time.time() - f.stat().st_mtime > 6 * 3600:
+            f.unlink(missing_ok=True)
 
 
 def _generar_voz(m, kw: dict, semilla: int):
@@ -545,6 +605,9 @@ def sintetizar(*args, **kw) -> tuple[np.ndarray, int]:
     return np.concatenate([a for a, _ in partes]), partes[0][1]
 
 
+import normalizar  # noqa: E402
+
+
 def diccionario() -> list[dict]:
     return json.loads(DICCIONARIO.read_text()) if DICCIONARIO.exists() else []
 
@@ -554,7 +617,9 @@ def pronunciar(texto: str) -> str:
     for e in diccionario():
         if e.get("de", "").strip():
             texto = re.sub(r"(?<!\w)" + re.escape(e["de"].strip()) + r"(?!\w)", e.get("a", ""), texto, flags=re.I)
-    return enlazar_s(sheismo(texto))
+    # Números, fechas, siglas, links… dichos como se dicen (normalizar.py). Después del diccionario: lo que la
+    # persona definió ahí manda.
+    return enlazar_s(sheismo(normalizar.normalizar(texto)))
 
 
 # Una «s» final antes de una palabra que empieza con vocal se pronuncia unida a esa vocal («la-ses-ca-le-ras»).
@@ -580,6 +645,7 @@ def sheismo(texto: str) -> str:
     return _SHEISMO.sub(cambio, texto)
 
 
+_ABREV_SIGUE = tuple(" " + k for k in normalizar.NO_CORTAN if k not in ("etc.", "págs.", "pág.")) + (" p.",)
 # Pausa (en segundos) después de cada signo que cierra una frase.
 PAUSAS = {"\n": 0.7, ".": 0.45, "…": 0.55, "?": 0.45, "!": 0.45, ";": 0.3, ":": 0.3}
 # Corta después de . ? ! … si sigue espacio, o en cada salto de línea.
@@ -598,6 +664,14 @@ def frases(texto: str) -> list[tuple[str, float]]:
         out.append((trozo, PAUSAS.get(signo, 0.35)))
     if texto[pos:].strip():
         out.append((texto[pos:].strip(), 0.0))
+    # «El Dr. Pérez», «p. ej. esto», «Av. Corrientes»: la abreviatura no corta la frase.
+    unido = []
+    for t, p in out:
+        if unido and unido[-1][1] < 0.6 and (" " + unido[-1][0]).endswith(_ABREV_SIGUE):
+            unido[-1] = (unido[-1][0] + " " + t, p)
+        else:
+            unido.append((t, p))
+    out = unido
     # Junta frases seguidas del mismo párrafo hasta unas UNIDAD letras: la voz pierde ~1,5 s por cada vez que
     # genera (en la Mac mini), así que muchas frases cortas sueltas salen más lentas de lo que se escuchan.
     # Una pregunta cierra el grupo, para poder repetirla si no sonó como pregunta.
@@ -1134,17 +1208,23 @@ async def extraer(archivo: UploadFile | None = File(None), url: str = Form("")):
             return {"titulo": titulo or Path(archivo.filename or "Libro").stem, "texto": texto, "capitulos": caps, "tipo": "epub"}
 
         try:
-            r = PdfReader(io.BytesIO(datos))
-            crudo = "\n".join((pg.extract_text() or "") for pg in r.pages)
+            # Con la posición de cada renglón: sin encabezados, pies, números de página ni notas (limpiar_pdf.py).
+            import limpiar_pdf
+
+            titulo, texto, paginas = await asyncio.to_thread(limpiar_pdf.texto_de_pdf, datos)
         except Exception:  # noqa: BLE001
-            raise HTTPException(400, "No pude abrir ese archivo. Sirven libros (PDF, EPUB, Kindle sin DRM, FB2) y documentos (Word, RTF, ODT, TXT).")
-        texto = _limpiar_pdf(crudo)
+            try:
+                r = PdfReader(io.BytesIO(datos))
+                texto = _limpiar_pdf("\n".join((pg.extract_text() or "") for pg in r.pages))
+                titulo, paginas = (r.metadata.title if r.metadata and r.metadata.title else ""), len(r.pages)
+            except Exception:  # noqa: BLE001
+                raise HTTPException(400, "No pude abrir ese archivo. Sirven libros (PDF, EPUB, Kindle sin DRM, FB2) y documentos (Word, RTF, ODT, TXT).")
         if len(texto) < 20:
             raise HTTPException(400, "Ese PDF no tiene texto (puede ser escaneado, una foto de las páginas)")
-        titulo = (r.metadata.title if r.metadata and r.metadata.title else "") or Path(archivo.filename or "PDF").stem
+        titulo = titulo or Path(archivo.filename or "PDF").stem
         original = hashlib.sha1(datos).hexdigest()
         (ORIGINALES / f"{original}.pdf").write_bytes(datos)
-        return {"titulo": titulo, "texto": texto, "paginas": len(r.pages), "tipo": "pdf", "original": original}
+        return {"titulo": titulo, "texto": texto, "paginas": paginas, "tipo": "pdf", "original": original}
     url = url.strip()
     if not re.match(r"https?://", url):
         raise HTTPException(400, "Pegá un link que empiece con http:// o https://")
