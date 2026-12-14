@@ -218,9 +218,10 @@ threading.Thread(target=_reaper, daemon=True).start()
 def _limitar_cache():
     # MLX se guarda la memoria que suelta para reusarla. Con la voz y el traductor cargados a la vez, esa reserva
     # llegó a ocupar varios GB y la Mac empezó a usar el disco como memoria (todo se volvía muy lento).
+    # Con 1 GB la traducción iba a un tercio de velocidad (29 letras/s contra 87 con 4 GB).
     import mlx.core as mx
 
-    mx.set_cache_limit(1 << 30)
+    mx.set_cache_limit(4 << 30)
 
 
 _limitar_cache()
