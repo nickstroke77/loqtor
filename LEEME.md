@@ -262,6 +262,11 @@ qué tono usó cada frase (`GET /api/ultimos-tonos`). Los tonos entran en el `.v
   para que «Seguir leyendo», un salto o una relectura suenen al instante. Se borra solo: más de 6 horas o 600 MB.
   Los audiolibros son el caché permanente de un libro.
 
+**Sin basura** (`_sin_basura()` en main.py, cada 10 minutos): se borran solos los pedazos traducidos que no se
+usaron en 60 días, los trabajos de lectura de más de 6 horas, el audio de frases de más de 6 horas o de más de
+600 MB, la copia previa a una migración a los 14 días, el instalador armado hace más de un día y, si el log pasa
+de 5 MB, queda su último MB. Lo que se quita de Loqtor se borra, no se archiva.
+
 ## Lectura y traducción (2026-12-14)
 
 - **PDF** (`app/limpiar_pdf.py`, con PyMuPDF y la posición y el tamaño de cada renglón): saca los encabezados y pies
@@ -357,10 +362,18 @@ En la otra Mac (chip de Apple, unos 20 GB libres) se descomprime y se hace doble
 navegador. `desinstalar.command` lo quita.
 
 **Actualizar esa Mac:** bajar el instalador de nuevo y volver a correrlo. El zip trae `VERSION`
-(fecha y commit, lo escribe `empaquetar.sh`); el instalador dice qué versión había y a cuál pasa,
+(fecha y commit, lo escribe `empaquetar.sh`; el zip también la lleva en el nombre, `Loqtor-<fecha>-<commit>.zip`,
+y se baja sin caché); el instalador dice qué versión había y a cuál pasa,
 reemplaza el programa y las dependencias, no toca `data/` (voces, Biblioteca, audios; al arrancar, la migración la deja al día),
 borra los modelos de versiones viejas que ya no se usan y reinicia el servicio (espera a que el viejo
-baje antes de arrancarlo de nuevo). La versión se ve en Ajustes → Acerca de (`/api/opciones` → `version`).
+baje antes de arrancarlo de nuevo). Al actualizar también baja y borra cualquier otro arranque de Loqtor en el
+mismo puerto y cierra lo que siga escuchando en él; al final comprueba que **responda la versión nueva** (no
+alcanza con que responda algo) y avisa con una notificación de macOS («Loqtor actualizado» o el error). Antes,
+si el servicio viejo seguía vivo en el puerto, el nuevo no podía arrancar («address already in use»), el viejo
+seguía respondiendo y el instalador igual decía «Listo» (reproducido el 2026-12-14). La versión que se muestra es
+la del programa que está corriendo (se lee al arrancar), en Ajustes → Acerca de (`/api/opciones` → `version`). La
+app «Loqtor» abre la página con `?v=<commit>` y la página se recarga sola si en la Mac pasa a correr otra versión
+(si está sonando, espera a que pare). No hay service worker: la página se pide siempre de nuevo (`no-cache`).
 Las instrucciones para quien lo instala están en `instalador/Leeme.txt`.
 
 ## Seguridad

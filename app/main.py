@@ -296,6 +296,7 @@ def _reaper():
             _mantener()
             if time.time() % 600 < 30:
                 _limpiar_cache_frases()
+                _sin_basura()
                 if len(_TONO_FRASE) > 20000:
                     _TONO_FRASE.clear()
         except Exception as e:  # que un error al cargar no apague el control de la memoria
@@ -1534,7 +1535,10 @@ def _clave_trad(pedazo: str, sistema: str) -> str:
 
 def _trad_guardada(clave: str) -> str | None:
     f = CACHE_TRAD / clave[:2] / f"{clave}.txt"
-    return f.read_text() if f.exists() else None
+    if not f.exists():
+        return None
+    os.utime(f)  # usado: no vence
+    return f.read_text()
 
 
 def _guardar_trad(clave: str, texto: str):
@@ -1542,6 +1546,45 @@ def _guardar_trad(clave: str, texto: str):
     f.parent.mkdir(exist_ok=True)
     f.with_suffix(".tmp").write_text(texto)
     f.with_suffix(".tmp").replace(f)
+
+
+def _sin_basura():
+    """Lo que se borra solo, para no juntar basura (cada 10 minutos):
+    - pedazos traducidos que no se usaron en 60 días;
+    - trabajos de lectura de más de 6 horas (las frases sueltas que pidió el lector);
+    - la copia previa a una migración, a los 14 días;
+    - instaladores armados hace más de un día;
+    - el log, si pasa de 5 MB queda el último MB."""
+    ahora = time.time()
+    for f in CACHE_TRAD.glob("*/*.txt"):
+        if ahora - f.stat().st_mtime > 60 * 86400:
+            f.unlink(missing_ok=True)
+    for d in CACHE_TRAD.iterdir():
+        if d.is_dir() and not any(d.iterdir()):
+            d.rmdir()
+    for v in list(TRABAJOS.iterdir()) if TRABAJOS.exists() else []:
+        if v.is_dir() and v.name != "_unir" and ahora - v.stat().st_mtime > 6 * 3600 and v.name not in _trabajos_vivos():
+            shutil.rmtree(v, ignore_errors=True)
+            _trabajos.pop(v.name, None)
+    for d in (DATA / "archivo").glob("pre-migracion-*"):
+        if ahora - d.stat().st_mtime > 14 * 86400:
+            shutil.rmtree(d, ignore_errors=True)
+    if (DATA / "archivo").exists() and not any((DATA / "archivo").iterdir()):
+        (DATA / "archivo").rmdir()
+    if (BASE / "dist").exists() and ahora - (BASE / "dist").stat().st_mtime > 86400:
+        shutil.rmtree(BASE / "dist", ignore_errors=True)
+    for log in (BASE / "logs").glob("*.log"):
+        if log.stat().st_size > 5 << 20:
+            with log.open("r+b") as fh:  # en el lugar: launchd sigue escribiendo en el mismo archivo
+                fh.seek(-(1 << 20), 2)
+                fin = fh.read()
+                fh.seek(0)
+                fh.write(fin)
+                fh.truncate()
+
+
+def _trabajos_vivos() -> set:
+    return {k for k, v in _trabajos.items() if not v.get("listo") and not v.get("error")}
 
 
 def _soltar_traductor():
