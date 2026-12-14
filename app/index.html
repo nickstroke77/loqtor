@@ -1031,6 +1031,7 @@ async function listarLibros() {
     d.querySelector(".b-quitar").onclick = async () => {
       if (!confirm(`¿Cancelar la traducción de «${t.titulo}»?`)) return;
       await fetch("/api/traducir/" + t.id, { method: "DELETE" });
+      if (L.tr === t.id) { L.tr = null; $("bCerrar").click(); } // si se estaba escuchando, se deja de leer
       listarLibros();
     };
     $("libros").append(d);
@@ -1193,7 +1194,8 @@ async function leerTraduciendo(texto) {
     const rt = await fetch(`/api/traducir/${j.id}?desde=${base + partes.length}`);
     const t = await rt.json();
     if (L.sesion !== sesion || L.tr !== j.id) return;
-    if (!rt.ok || t.cancelar) { avisar("Se canceló la traducción."); break; }
+    // Se canceló (desde la Biblioteca, en este u otro dispositivo, o al borrar el libro): la lectura se cierra.
+    if (!rt.ok || t.cancelar) { L.tr = null; $("bCerrar").click(); avisar("Se canceló la traducción, así que dejé de leerla."); return; }
     if (t.error) { avisar("No se pudo traducir: " + t.error); break; }
     if (t.aviso && !L.trAviso) { L.trAviso = true; avisar(t.aviso); }
     for (const p of t.partes || []) {

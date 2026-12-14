@@ -173,6 +173,7 @@ def get_model(key: str):
         mx.clear_cache()
         _model["obj"] = load_model(MODELOS[key])
         _model["key"] = key
+        _limitar_cache()
     _model["last"] = time.time()
     return _model["obj"]
 
@@ -218,10 +219,12 @@ threading.Thread(target=_reaper, daemon=True).start()
 def _limitar_cache():
     # MLX se guarda la memoria que suelta para reusarla. Con la voz y el traductor cargados a la vez, esa reserva
     # llegó a ocupar varios GB y la Mac empezó a usar el disco como memoria (todo se volvía muy lento).
-    # Con 1 GB la traducción iba a un tercio de velocidad (29 letras/s contra 87 con 4 GB).
+    # Con 1 GB la traducción sola iba a un tercio de velocidad (29 letras/s contra 87 con 4 GB); con 4 GB y la voz
+    # cargada a la vez, las dos se arrastraban (la voz a 0,2 s de audio por segundo). Entonces: 4 GB si hay un solo
+    # modelo grande cargado, 1 GB si están los dos.
     import mlx.core as mx
 
-    mx.set_cache_limit(4 << 30)
+    mx.set_cache_limit((1 if _model["obj"] is not None and _trad["obj"] is not None else 4) << 30)
 
 
 _limitar_cache()
@@ -1430,6 +1433,7 @@ def _traducir_lote(pedazos: list[str], cancelado=lambda: False) -> list[str] | N
                                       add_generation_prompt=True, tokenize=True, enable_thinking=False) for p in pedazos]
         gen = BatchGenerator(m, stop_tokens=[[t] for t in tok.eos_token_ids], sampler=make_sampler(temp=0.2))
         uids = gen.insert(ps, [max(400, len(p)) for p in pedazos])
+        _limitar_cache()
     res = {u: [] for u in uids}
     try:
         while True:
