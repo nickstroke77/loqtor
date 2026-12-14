@@ -138,6 +138,11 @@ main > section { max-width: 1040px; margin: 0 auto; }
 #cuerpo span.f:hover { background: var(--acc-suave); }
 #cuerpo span.f.pend { opacity: .5; }
 #cuerpo span.f.act { background: var(--acc-medio); opacity: 1; }
+/* Mientras junta audio (o traduce) antes de seguir: un aviso grande justo debajo de la frase que va a sonar. */
+#espera { display: flex; align-items: center; gap: 12px; margin: 0 auto 1.05em; max-width: 66ch; padding: 12px 16px; border-radius: 12px;
+  background: var(--acc-suave); color: var(--acc-fuerte); font-family: system-ui, -apple-system, sans-serif; font-size: 15px; line-height: 1.4; }
+#espera .giro { width: 18px; height: 18px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: giro .8s linear infinite; flex: 0 0 auto; }
+#espera b { font-variant-numeric: tabular-nums; }
 #lectorVacio { display: none; }
 
 /* Reproductor fijo abajo */
@@ -1274,6 +1279,28 @@ function botonLeer() {
   b.disabled = preparando;
   b.innerHTML = preparando ? "Preparando…" : leyendoEste() ? (L.sonando ? ICO_PAUSA + "Pausar lectura" : ICO_PLAY + "Seguir leyendo") : ICO_PLAY + "Leer en voz alta";
 }
+// Cuánto falta para que suene, en palabras y con cuenta regresiva: si no, parece que no anda.
+const reloj = s => s < 60 ? `${Math.ceil(s / 5) * 5 || 5} s` : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")} min`;
+function textoEspera() {
+  if (!(L.sonando && L.esperando)) return null;
+  if (L.trEspera) return ["Traduciendo el comienzo…", ""];
+  if (L.falta) {
+    const s = Math.max(0, L.falta - (Date.now() - L.faltaT) / 1000);
+    return ["Preparando la voz para que después no se corte. Arranca en ", reloj(s)];
+  }
+  return ["Preparando la voz…", ""];
+}
+function pintarEspera() {
+  const w = textoEspera(), f = L.frases[L.cur];
+  let e = $("espera");
+  if (!w || !f?.el) { e?.remove(); return; }
+  if (!e) { e = document.createElement("div"); e.id = "espera"; e.setAttribute("role", "status"); e.innerHTML = '<span class="giro"></span><span></span>'; }
+  const p = f.el.closest("p") || f.el;
+  if (e.previousElementSibling !== p) p.after(e);
+  e.lastChild.innerHTML = esc(w[0]) + (w[1] ? `<b>${esc(w[1])}</b>` : "");
+  $("lInfo").textContent = w[0] + w[1];
+}
+setInterval(pintarEspera, 1000);
 function actualizarBarra() {
   const n = L.frases.length, hechas = L.frases.filter(f => f.url).length;
   const f = L.frases[L.cur];
@@ -1284,6 +1311,8 @@ function actualizarBarra() {
   $("lProg").firstChild.style.width = (n ? Math.min(100, 100 * (L.cur + 1) / n) : 0) + "%";
   $("bAnt").disabled = L.cur <= 0; $("bSig").disabled = L.cur >= n - 1;
   L.frases.forEach((x, i) => { x.el.classList.toggle("act", i === L.cur); x.el.classList.toggle("pend", !x.url); });
+  if (textoEspera() && !L.trEspera) $("lGen").textContent = (L.tr ? `Traducido ${L.trHechas} de ${L.trTotal} · ` : "") + `Frase ${L.cur + 1} de ${n}`;
+  pintarEspera();
 }
 
 // La voz puede salir más lenta de lo que se escucha (en la Mac mini, un poco más lenta). Para que no se corte,
@@ -1308,7 +1337,7 @@ function reproducir() {
   if (!f.url) { L.esperando = true; actualizarBarra(); bombear(); return; }
   if (L.esperando) {
     const c = colchon();
-    if (c.listo < c.need) { L.falta = c.falta; actualizarBarra(); bombear(); return; }
+    if (c.listo < c.need) { L.falta = c.falta; L.faltaT = Date.now(); actualizarBarra(); bombear(); return; }
   }
   L.esperando = false; L.falta = null;
   vivo.src = f.url; vivo.play().catch(() => {});
