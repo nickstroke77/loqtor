@@ -945,7 +945,7 @@ $("bBajarTexto").onclick = () => {
 };
 $("bTraducir").onclick = async () => {
   const texto = $("texto").value.trim(); if (!texto) return;
-  const r = await fetch("/api/traducir", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto, titulo: libro?.titulo || "", origen: libro?.origen || "", motor: $("motorTr").value }) });
+  const r = await fetch("/api/traducir", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto, titulo: libro?.titulo || "", origen: libro?.origen || "", libro: libro?.id || "", motor: $("motorTr").value }) });
   const j = await r.json();
   if (!r.ok) { avisar("Error: " + j.detail); return; }
   trabajoTr = j.id; verTraducir();
@@ -1168,7 +1168,7 @@ async function leerTraduciendo(texto) {
   versiones = []; proxima = 0; mostrarVersiones();
   semilla = proxima++;
   preparando = true; botonLeer();
-  const r = await fetch("/api/traducir", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto, titulo: libro?.titulo || "", origen: libro?.origen || "", motor: $("motorTr").value }) });
+  const r = await fetch("/api/traducir", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto, titulo: libro?.titulo || "", origen: libro?.origen || "", libro: libro?.id || "", motor: $("motorTr").value }) });
   const j = await r.json();
   preparando = false;
   if (!r.ok) { botonLeer(); avisar("Error: " + j.detail); return; }

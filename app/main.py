@@ -810,6 +810,10 @@ def posicion_libro(lid: str, payload: dict):
 @app.delete("/api/libros/{lid}")
 def borrar_libro(lid: str):
     _libro(lid).unlink()
+    # Si ese libro se estaba traduciendo, la traducción se corta: ya no hay a dónde volver.
+    for t in _traducciones.values():
+        if t.get("libro_id") == lid:
+            t["cancelar"] = True
     return {"ok": True}
 
 
@@ -1440,7 +1444,7 @@ TRADUCCIONES.mkdir(parents=True, exist_ok=True)
 def _guardar_traduccion(tid: str):
     t = _traducciones[tid]
     (TRADUCCIONES / f"{tid}.json").write_text(json.dumps(
-        {k: t[k] for k in ("pedazos", "partes", "titulo", "origen", "guardar", "motor")}, ensure_ascii=False))
+        {k: t.get(k) for k in ("pedazos", "partes", "titulo", "origen", "guardar", "motor", "libro_id")}, ensure_ascii=False))
 
 
 def _traducir(tid: str, pedazos: list[str]):
@@ -1494,8 +1498,8 @@ def _traducir_google(texto: str) -> str:
 
 
 def _empezar_traduccion(tid: str, pedazos: list[str], partes: list[str], titulo: str, origen: str, guardar: bool,
-                        motor: str = "mac"):
-    _traducciones[tid] = {"motor": motor, "total": len(pedazos), "hechas": len(partes), "letras": sum(map(len, pedazos[:len(partes)])),
+                        motor: str = "mac", libro_id: str | None = None):
+    _traducciones[tid] = {"motor": motor, "libro_id": libro_id, "total": len(pedazos), "hechas": len(partes), "letras": sum(map(len, pedazos[:len(partes)])),
                           "letras_total": sum(map(len, pedazos)), "pedazos": pedazos, "partes": list(partes),
                           "titulo": titulo, "origen": origen, "guardar": guardar, "listo": False, "error": None}
     _guardar_traduccion(tid)
@@ -1523,7 +1527,8 @@ def traducir(payload: dict):
             return {"id": k, "total": v["total"]}
     tid = uuid.uuid4().hex
     _empezar_traduccion(tid, pedazos, [], titulo or texto[:50].strip() + "…",
-                        str(payload.get("origen") or "texto"), bool(titulo) or len(texto) > 15000, motor)
+                        str(payload.get("origen") or "texto"), bool(titulo) or len(texto) > 15000, motor,
+                        str(payload.get("libro") or "") or None)
     return {"id": tid, "total": _traducciones[tid]["total"]}
 
 
@@ -1531,7 +1536,7 @@ def _retomar_traducciones():
     for f in TRADUCCIONES.glob("*.json"):
         try:
             d = json.loads(f.read_text())
-            _empezar_traduccion(f.stem, d["pedazos"], d["partes"], d["titulo"], d["origen"], d["guardar"], d.get("motor", "mac"))
+            _empezar_traduccion(f.stem, d["pedazos"], d["partes"], d["titulo"], d["origen"], d["guardar"], d.get("motor", "mac"), d.get("libro_id"))
         except (ValueError, KeyError):
             f.unlink(missing_ok=True)
 
