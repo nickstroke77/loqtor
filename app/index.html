@@ -995,7 +995,10 @@ $("bGuardarLibro").onclick = async () => {
 $("texto").addEventListener("input", () => { verTraducir(); verBajar(); botonLeer(); $("bGuardarLibro").disabled = !$("texto").value.trim(); if (libro && $("texto").value.trim() !== libro.texto) { libro = null; mostrarLibro(); $("origen").classList.add("oculto"); } });
 let relojPos;
 function guardarPos(pos) {
-  if (!libro || L.tr) return; // mientras se traduce, las frases no son las del libro guardado
+  // Mientras se traduce, las frases no son las del libro guardado: se recuerda en qué parte de la traducción iba.
+  if (L.tr) { const f = L.frases[Math.min(pos, L.frases.length - 1)]; if (f && f.trp !== L.trPos) { L.trPos = f.trp; fetch(`/api/traducir/${L.tr}/pos`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pos: f.trp }) }); } return; }
+  if (!libro) return;
+  pos += L.corrida || 0; // la lectura arrancó a mitad de la traducción: las frases de antes no están en pantalla
   libro.pos = pos;
   clearTimeout(relojPos);
   const id = libro.id;
@@ -1149,7 +1152,7 @@ async function leer(nueva) {
   if (L.trabajo) fetch("/api/trabajos/" + L.trabajo.id, { method: "DELETE" });
   // Un texto de la Biblioteca sigue desde donde quedó.
   const inicio = libro && libro.texto === texto && libro.pos < lista.length ? libro.pos : 0;
-  Object.assign(L, { frases: lista.map(f => ({ ...f, url: null, parte: null, tono: "" })), cur: inicio, sonando: true, esperando: true,
+  Object.assign(L, { corrida: 0, frases: lista.map(f => ({ ...f, url: null, parte: null, tono: "" })), cur: inicio, sonando: true, esperando: true,
     trabajo: null, pedido: { ...pedidoVoz(), semilla }, t0: Date.now(), guardada: false, sesion: L.sesion + 1, genT: 0, genA: 0, falta: null,
     // El audio entero (para guardar o bajar) solo se arma con textos cortos leídos desde el principio.
     completo: lista.length <= 80 && inicio === 0 });
@@ -1177,8 +1180,10 @@ async function leerTraduciendo(texto) {
   preparando = false;
   if (!r.ok) { botonLeer(); avisar("Error: " + j.detail); return; }
   if (L.trabajo) fetch("/api/trabajos/" + L.trabajo.id, { method: "DELETE" });
-  Object.assign(L, { texto, frases: [], cur: 0, sonando: true, esperando: true, trabajo: null, pedido: { ...pedidoVoz(), semilla },
+  Object.assign(L, { corrida: 0, texto, frases: [], cur: 0, sonando: true, esperando: true, trabajo: null, pedido: { ...pedidoVoz(), semilla },
     t0: Date.now(), guardada: false, sesion: L.sesion + 1, completo: false, tr: j.id, trSigue: !!libro || texto.length > 15000, trTotal: j.total, trHechas: 0, trEspera: j.total > 1, trFalta: null, genT: 0, genA: 0, falta: null });
+  // Si ya se había escuchado parte de esta traducción, sigue desde esa parte.
+  const base = j.pos || 0; L.trPos = base;
   const sesion = L.sesion, antes = libro, partes = [];
   $("cuerpo").innerHTML = "";
   $("lector").classList.remove("oculto");
@@ -1188,7 +1193,7 @@ async function leerTraduciendo(texto) {
   actualizarBarra();
   let listo = false;
   while (L.sesion === sesion && L.tr === j.id) {
-    const rt = await fetch(`/api/traducir/${j.id}?desde=${partes.length}`);
+    const rt = await fetch(`/api/traducir/${j.id}?desde=${base + partes.length}`);
     const t = await rt.json();
     if (L.sesion !== sesion || L.tr !== j.id) return;
     if (!rt.ok || t.cancelar) { avisar("Se canceló la traducción."); break; }
@@ -1201,9 +1206,10 @@ async function leerTraduciendo(texto) {
       if (!d.ok) continue;
       const lista = await d.json();
       if (lista.length) lista[lista.length - 1].p = 1; // cada parte termina en un párrafo
+      lista.forEach(x => x.trp = base + partes.length - 1);
       agregarFrases(lista);
     }
-    L.trHechas = partes.length;
+    L.trHechas = base + partes.length;
     if (L.trEspera && partes.length) {
       // Apenas llega la primera tanda traducida, empieza a leer; el resto se traduce mientras suena
       // (en la Mac, la voz tiene prioridad y la traducción usa los ratos libres).
@@ -1218,7 +1224,16 @@ async function leerTraduciendo(texto) {
   L.tr = null;
   if (!listo) { actualizarBarra(); return; }
   // Terminó: el texto queda en español (y, si venía de la Biblioteca, se guarda como otro libro).
-  const final = partes.join("\n");
+  const tf = base ? await (await fetch(`/api/traducir/${j.id}`)).json() : null;
+  const final = base ? tf.texto : partes.join("\n");
+  let corrida = 0; // las frases de las partes que se saltearon, para guardar bien dónde quedó
+  if (base) {
+    const pre = await (await fetch(`/api/traducir/${j.id}?desde=0`)).json();
+    const d = await fetch("/api/dividir", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto: pre.partes.slice(0, base).join("\n") }) });
+    corrida = d.ok ? (await d.json()).length : 0;
+  }
+  if (L.sesion !== sesion) return;
+  L.corrida = corrida;
   L.texto = final;
   ultimaTraduccion = final.trim();
   $("texto").value = final; $("texto").dispatchEvent(new Event("input"));

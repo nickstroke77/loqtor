@@ -1473,7 +1473,7 @@ TRADUCCIONES.mkdir(parents=True, exist_ok=True)
 def _guardar_traduccion(tid: str):
     t = _traducciones[tid]
     (TRADUCCIONES / f"{tid}.json").write_text(json.dumps(
-        {k: t.get(k) for k in ("pedazos", "partes", "titulo", "origen", "guardar", "motor", "libro_id", "clave")}, ensure_ascii=False))
+        {k: t.get(k) for k in ("pedazos", "partes", "titulo", "origen", "guardar", "motor", "libro_id", "clave", "pos")}, ensure_ascii=False))
 
 
 def _traducir(tid: str, pedazos: list[str]):
@@ -1584,7 +1584,7 @@ def traducir(payload: dict):
     clave = hashlib.sha1(texto.encode()).hexdigest()
     for k, v in _traducciones.items():
         if (v.get("clave") == clave or (payload.get("libro") and v.get("libro_id") == payload.get("libro"))) and not (v.get("listo") or v.get("error") or v.get("cancelar")):
-            return {"id": k, "total": v["total"]}
+            return {"id": k, "total": v["total"], "pos": v.get("pos") or 0}
     tid = uuid.uuid4().hex
     _empezar_traduccion(tid, pedazos, [], titulo or texto[:50].strip() + "…",
                         str(payload.get("origen") or "texto"), bool(titulo) or len(texto) > 15000, motor,
@@ -1599,6 +1599,7 @@ def _retomar_traducciones():
             d = json.loads(f.read_text())
             _empezar_traduccion(f.stem, d["pedazos"], d["partes"], d["titulo"], d["origen"], d["guardar"], d.get("motor", "mac"), d.get("libro_id"))
             _traducciones[f.stem]["clave"] = d.get("clave")
+            _traducciones[f.stem]["pos"] = d.get("pos") or 0
         except (ValueError, KeyError):
             f.unlink(missing_ok=True)
 
@@ -1624,6 +1625,17 @@ def estado_traduccion(tid: str, desde: int | None = None):
     if desde is not None:
         r["partes"] = t["partes"][desde:]
     return r
+
+
+@app.put("/api/traducir/{tid}/pos")
+def pos_traduccion(tid: str, payload: dict):
+    """En qué parte de la traducción va la lectura: para seguir desde ahí en cualquier dispositivo."""
+    t = _traducciones.get(tid)
+    if not t:
+        raise HTTPException(404, "No existe esa traducción")
+    t["pos"] = max(0, min(int(payload.get("pos") or 0), t["total"] - 1))
+    _guardar_traduccion(tid)
+    return {"ok": True}
 
 
 @app.delete("/api/traducir/{tid}")
