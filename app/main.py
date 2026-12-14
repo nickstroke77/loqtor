@@ -1103,6 +1103,31 @@ Persona: Uf, hoy fue un día largo.
 Vos: Uh, ¿qué pasó? Contame, que para eso estoy."""
 
 
+def es_asistente(d: Path) -> bool:
+    """Una voz con el archivo «herramientas» es un asistente: busca datos, responde más largo y con el modelo grande."""
+    return (d / "herramientas").exists()
+
+
+ASISTENTE_SISTEMA = """{personalidad}
+
+Antes de cada respuesta, si hace falta, se consultan noticias, Wikipedia, el clima o el dólar, y los datos te llegan junto con el mensaje de la persona. Usalos: mandan sobre lo que creías. Si te preguntan algo actual y no te llegaron datos, decí que no lo sabés seguro.
+Datos útiles: la persona vive en Argentina (zona de Buenos Aires); si pregunta el clima sin decir dónde, usá Buenos Aires.
+Memoria de otros días:
+{memoria}"""
+
+ASISTENTE_PERSONALIDAD = """Sos Asistente, un asistente personal por voz, como ChatGPT pero en rioplatense y hablado. Tu trabajo es ser útil de verdad: respondés preguntas, explicás, aconsejás, ayudás a decidir, a redactar, a hacer cuentas y a organizarse, y buscás datos actuales con tus herramientas.
+Cómo hablás:
+- Español rioplatense con voseo («vos tenés», «fijate»), claro y cálido, sin exagerar el lunfardo.
+- Vas al grano: primero la respuesta, después el detalle que suma. Entre dos y seis oraciones; más solo si te piden algo largo (una receta, pasos, un texto).
+- Se escucha en voz alta: nada de listas con viñetas, tablas, emojis, asteriscos ni links. Si hay pasos, decilos en orden con «primero», «después», «por último». Los números, como se dicen.
+- Sé honesto: si no sabés o no estás seguro, decilo; nunca inventes datos, nombres, cifras ni fuentes.
+- Si la pregunta es ambigua, respondé lo más probable y, si hace falta, preguntá en una línea."""
+
+
+def sistema_asistente(d: Path, memoria: str) -> str:
+    return ASISTENTE_SISTEMA.format(personalidad=personalidad(d) or ASISTENTE_PERSONALIDAD, memoria=memoria)
+
+
 def sistema_charla(d: Path, memoria: str) -> str:
     """Instrucciones del chat. Con personalidad, esa va primero y manda; sin ella, el compañero amable de siempre."""
     p = personalidad(d)
@@ -1146,7 +1171,7 @@ def _charla(voz: str) -> dict:
 _pcache = {"clave": None, "modelo": None, "cache": None, "toks": []}
 
 
-def _llm_stream(mensajes: list[dict], max_tokens: int, clave: str | None = None):
+def _llm_stream(mensajes: list[dict], max_tokens: int, clave: str | None = None, modelo=None, prefijo: str = ""):
     """Va devolviendo el texto a medida que el modelo lo escribe. Toma el lock del modelo en cada paso,
     así quien lo usa puede pausar (dejar de pedir) y mientras tanto generar la voz."""
     from mlx_lm import stream_generate
@@ -1154,8 +1179,10 @@ def _llm_stream(mensajes: list[dict], max_tokens: int, clave: str | None = None)
     from mlx_lm.sample_utils import make_logits_processors, make_sampler
 
     with _lock:
-        m, tok = llm()
+        m, tok = (modelo or llm)()
         toks = list(tok.apply_chat_template(mensajes, add_generation_prompt=True, tokenize=True, enable_thinking=False))
+        if prefijo:  # el principio de la respuesta, ya escrito: el modelo sigue desde ahí (y no se pone a "pensar")
+            toks += tok.encode(prefijo, add_special_tokens=False)
         n, cache = 0, None
         if clave and _pcache["clave"] == clave and _pcache["modelo"] is m and _pcache["cache"] is not None:
             viejos = _pcache["toks"]
@@ -1190,8 +1217,8 @@ def _llm_stream(mensajes: list[dict], max_tokens: int, clave: str | None = None)
                 _pcache.update(clave=clave, modelo=m, cache=cache, toks=(toks + gen)[:cache[0].offset])
 
 
-def _llm_responder(mensajes: list[dict], max_tokens: int, clave: str | None = None) -> str:
-    return "".join(_llm_stream(mensajes, max_tokens, clave)).strip()
+def _llm_responder(mensajes: list[dict], max_tokens: int, clave: str | None = None, modelo=None, prefijo: str = "") -> str:
+    return (prefijo + "".join(_llm_stream(mensajes, max_tokens, clave, modelo, prefijo))).strip()
 
 
 def _limpiar_respuesta(t: str) -> str:
@@ -1242,7 +1269,8 @@ def _preparar_charla(voz: str, texto: str, audio: str = ""):
         c.setdefault("archivo", []).extend(viejos)
         c["mensajes"] = c["mensajes"][-CHARLA_VENTANA:]
     hoy = ahora_en_palabras()
-    msgs = [{"role": "system", "content": sistema_charla(d, memoria=c["memoria"] or "(todavía nada: es la primera charla)")}]
+    sistema = sistema_asistente if es_asistente(d) else sistema_charla
+    msgs = [{"role": "system", "content": sistema(d, memoria=c["memoria"] or "(todavía nada: es la primera charla)")}]
     msgs += [{"role": "user" if x["rol"] == "yo" else "assistant", "content": x["texto"]} for x in c["mensajes"]]
     # La hora va al final (no en las instrucciones): así lo de arriba no cambia y se reaprovecha lo ya procesado.
     msgs[-1] = {**msgs[-1], "content": msgs[-1]["content"] + f"\n\n(Dato, no lo repitas si no viene al caso: ahora es {hoy}.)"}
@@ -1262,8 +1290,8 @@ def _ordenar_respuesta(c: dict, r: str, dicho: str = "") -> str:
     return r
 
 
-def _guardar_respuesta(voz: str, c: dict, r: str):
-    c["mensajes"].append({"rol": "voz", "texto": r, "hora": time.strftime("%Y-%m-%d %H:%M")})
+def _guardar_respuesta(voz: str, c: dict, r: str, fuentes: list[str] | None = None):
+    c["mensajes"].append({"rol": "voz", "texto": r, "hora": time.strftime("%Y-%m-%d %H:%M"), **({"fuentes": fuentes} if fuentes else {})})
     _charla_archivo(voz).write_text(json.dumps(c, ensure_ascii=False, indent=1))
 
 
@@ -1304,6 +1332,13 @@ def _hablar(tid: str, voz: str, texto: str, audio: str, tts: dict | None):
             gen.close()
 
     try:
+        if es_asistente(VOCES / slug(voz)):
+            _hablar_asistente(t, voz, texto, audio, tts, decir)
+            if tts and todo and not t.get("cancelar"):
+                data, _ = codificar(np.concatenate(todo), sr, "m4a", float(tts.get("velocidad") or 1.0))
+                (carpeta / "final.m4a").write_bytes(data)
+            t["listo"] = True
+            return
         c, msgs = _preparar_charla(voz, texto, audio)
         crudo, dicho = "", ""
         for trozo in _llm_stream(msgs, 130, clave=slug(voz)):
@@ -1336,6 +1371,96 @@ def _hablar(tid: str, voz: str, texto: str, audio: str, tts: dict | None):
         t["error"] = e.detail
     except Exception as e:  # noqa: BLE001
         t["error"] = str(e)
+
+
+ELEGIR_HERRAMIENTA = """Sos el que decide si un asistente de voz necesita consultar algo antes de responder. Hoy es {hoy}. El asistente no sabe nada posterior a 2024 ni datos que cambian (precios, clima, resultados, noticias).
+{herramientas}
+Decidí solo por el ÚLTIMO mensaje de la persona (la charla anterior es contexto, por si dice «¿y en Córdoba?»). Si para responder bien hace falta un dato actual o algo concreto que convenga chequear (una persona, un lugar, un hecho, una fecha, un resultado), elegí hasta dos herramientas con su consulta, bien específica y en español. Para «el último», «el más reciente», «este año» o algo que pudo pasar en 2025 o después, usá noticias. Si es charla, una opinión, un consejo, una cuenta, una receta, o explicar un concepto general (qué es la inflación, cómo funciona algo), no elijas ninguna.
+Respondé solo JSON. Primero, en "motivo", en pocas palabras, qué pide la persona y si hace falta algún dato de afuera. Ejemplos:
+{{"motivo": "pide una receta con lo que tiene: no hace falta buscar", "usar": []}}
+{{"motivo": "pregunta el clima de mañana: dato actual", "usar": [["clima", "Buenos Aires"]]}}
+{{"motivo": "quiere ayuda para escribir un mensaje: no hace falta buscar", "usar": []}}
+{{"motivo": "pregunta por una persona concreta: conviene chequear", "usar": [["wikipedia", "Gustavo Cerati"]]}}
+{{"motivo": "pregunta el ganador más reciente: puede ser de 2025 o después", "usar": [["noticias", "ganador Copa Libertadores"]]}}"""
+
+
+def _elegir_herramientas(msgs: list[dict]) -> list[tuple[str, str]]:
+    import herramientas
+
+    antes = "\n".join(f"{'Persona' if m['role'] == 'user' else 'Asistente'}: {m['content'][:300]}" for m in msgs[1:-1][-4:])
+    ultimo = re.sub(r"\n\n\(Dato, no lo repitas.*", "", msgs[-1]["content"], flags=re.S)
+    charla = (f"Charla anterior (solo contexto):\n{antes}\n\n" if antes else "") + f"ÚLTIMO MENSAJE de la persona:\n{ultimo}"
+    pedido = [{"role": "system", "content": ELEGIR_HERRAMIENTA.format(hoy=time.strftime("%d/%m/%Y"), herramientas=herramientas.DESCRIPCION)},
+              {"role": "user", "content": charla}]
+    crudo = _llm_responder(pedido, 100, prefijo='{"motivo": "')
+    try:
+        usar = json.loads(re.search(r"\{.*\}", crudo, re.S).group(0)).get("usar") or []
+    except Exception:  # noqa: BLE001
+        print("asistente: no entendí la elección de herramientas:", crudo[:200], flush=True)
+        return []
+    if usar and isinstance(usar[0], str):  # a veces viene plano: ["noticias", "tema"]
+        usar = [usar[i:i + 2] for i in range(0, len(usar), 2)]
+    elegidas = [(u[0], str(u[1]) if len(u) > 1 else "") for u in usar[:2] if isinstance(u, list) and u and u[0] in herramientas.HERRAMIENTAS]
+    print("asistente: herramientas", elegidas, crudo[:120], flush=True)
+    return elegidas
+
+
+def _hablar_asistente(t: dict, voz: str, texto: str, audio: str, tts: dict | None, decir):
+    """Primero decide si hace falta consultar algo (noticias, Wikipedia, clima…), lo consulta y después responde
+    con esos datos, diciendo la respuesta a medida que la escribe."""
+    import queue
+    from concurrent.futures import ThreadPoolExecutor
+
+    import herramientas
+
+    c, msgs = _preparar_charla(voz, texto, audio)
+    fuentes: list[str] = []
+    usar = _elegir_herramientas(msgs)
+    if usar and not t.get("cancelar"):
+        t["texto"] = " ".join(herramientas.AVISO[n].format(a) for n, a in usar)
+        with ThreadPoolExecutor(2) as ex:
+            res = list(ex.map(lambda u: herramientas.usar(*u), usar))
+        datos = []
+        for (n, a), (r, urls) in zip(usar, res):
+            datos.append(f"[{n}: {a}]\n{r}")
+            fuentes += [u for u in urls if u not in fuentes]
+        t["fuentes"] = fuentes
+        msgs[-1]["content"] += ("\n\n(Datos que consultaste recién, hoy " + time.strftime("%d/%m/%Y") + ". Usalos para responder; "
+                                "mandan sobre lo que creías. Si no alcanzan, decilo. No los menciones como «la herramienta».)\n"
+                                + "\n\n".join(datos)[:9000])
+    cola: queue.Queue = queue.Queue()
+    hablante = None
+    if tts:
+        def hablar_cola():
+            while (lote := cola.get()) is not None:
+                if not t.get("cancelar"):
+                    decir(lote)
+        hablante = threading.Thread(target=hablar_cola, daemon=True)
+        hablante.start()
+    try:
+        crudo, limpio, dicho = "", "", 0
+        for trozo in _llm_stream(msgs, 600):
+            if t.get("cancelar"):
+                return
+            crudo += trozo
+            limpio = _limpiar_respuesta(re.sub(r"<[^>]*>", "", crudo))
+            t["texto"] = limpio
+            # Lo que ya está en oraciones completas se dice mientras se escribe el resto. La primera tanda,
+            # de al menos ~100 letras, así no termina de sonar antes de que esté la siguiente.
+            corte = max(limpio.rfind(x, dicho) for x in (". ", "? ", "! ", "… ", ": "))
+            if tts and corte > dicho and (corte - dicho >= 100 or (dicho and corte - dicho >= 40)):
+                cola.put(frases(limpio[dicho:corte + 1].strip()))
+                dicho = corte + 1
+        r = limpio or "Perdón, me colgué. ¿Me lo repetís?"
+        t["texto"] = r
+        if tts and r[dicho:].strip():
+            cola.put(frases(r[dicho:].strip()))
+        _guardar_respuesta(voz, c, r, fuentes)
+        t["fuentes"] = fuentes
+    finally:
+        if hablante:
+            cola.put(None)
+            hablante.join()
 
 
 @app.post("/api/charla/{voz}/hablar")

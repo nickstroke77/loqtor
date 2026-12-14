@@ -73,6 +73,14 @@ escucha desde «Mis audios» («Escuchar con el texto»).
 títulos cortos en mayúsculas) y muestra el botón de índice. El temporizador para dormir para en 10–60 min (pausado
 no cuenta) o al empezar el próximo capítulo.
 
+**Asistente (Charlar):** una voz con el archivo `data/voces/<voz>/herramientas` (vacío) es un asistente tipo
+ChatGPT: su prompt está en `personalidad.txt` (si falta, usa `ASISTENTE_PERSONALIDAD` de main.py). Antes de cada
+respuesta, el E4B decide (JSON, ~1,5 s) si hace falta consultar algo y qué, con `app/herramientas.py`: noticias (RSS
+de Google Noticias), Wikipedia (API), clima (Open-Meteo), dólar (DolarApi) y leer un link (trafilatura). Todo gratis y
+sin claves. No hay buscador web general: DuckDuckGo bloquea a los programas. Los datos van con el mensaje y la
+respuesta muestra las fuentes (no se leen en voz alta). Se probó dejar que el modelo pidiera las herramientas solo: el
+E4B inventaba en vez de buscar y el 12B tardaba 25–50 s y a veces se trababa «pensando».
+
 **Modo conversación (Charlar):** manos libres. Mide el ruido de fondo, graba hasta que dejás de hablar (1,3 s de
 silencio), lo pasa a texto, responde en voz alta y vuelve a escuchar. Tocar el botón mientras responde la corta.
 Se probó Gemma 4 12B para charlar: responde más natural pero tarda ~3 s más por turno y una vez inventó un dato;

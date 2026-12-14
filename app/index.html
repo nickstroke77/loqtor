@@ -261,6 +261,8 @@ dialog label:not(.boton) { margin-top: 12px; }
 .ch-mic { background: var(--acc-suave); color: var(--acc); }
 .ch-mic.grabando { background: #e5484d; color: #fff; animation: latir 1s infinite; }
 #chConversar.on { background: #e5484d; color: #fff; }
+.msj .fuentes { margin-top: 6px; font-size: 12px; opacity: .75; }
+.msj .fuentes a { color: inherit; }
 #chConversar.on.escucha { animation: latir 1s infinite; }
 @keyframes latir { 50% { box-shadow: 0 0 0 6px #e5484d33; } }
 
@@ -642,10 +644,25 @@ const chAudio = new Audio();
 let chBurbuja = null;
 for (const ev of ["ended", "pause"]) chAudio.addEventListener(ev, () => { if (!chBurbuja?._generando) chBurbuja?.classList.remove("sonando"); });
 const vozChat = () => $("clonChat").value;
+// De dónde sacó el dato el Asistente: links chicos debajo de la respuesta (no se leen en voz alta).
+function ponerFuentes(d, fuentes) {
+  if (!fuentes?.length || d._fuentes) return;
+  d._fuentes = true;
+  const f = document.createElement("div"); f.className = "fuentes";
+  f.append("Fuentes: ");
+  fuentes.forEach((u, i) => {
+    const a = document.createElement("a"); a.href = u; a.target = "_blank"; a.rel = "noopener";
+    try { a.textContent = new URL(u).hostname.replace(/^www\./, ""); } catch { a.textContent = u; }
+    a.onclick = e => e.stopPropagation();
+    if (i) f.append(" · "); f.append(a);
+  });
+  d.append(f);
+}
 function burbuja(m) {
   const d = document.createElement("div");
   d.className = "msj " + m.rol;
   d.textContent = m.texto;
+  ponerFuentes(d, m.fuentes);
   if (m.rol === "voz") { d.title = "Tocá para escucharlo"; d.onclick = () => {
     // Segundo toque mientras suena (o se genera): la detiene.
     if (d.classList.contains("preparando")) { avisar("Ya viene: se está preparando la voz."); return; }
@@ -758,6 +775,7 @@ async function enviarCharla(texto, audio = "") {
       $("chLog").scrollTop = $("chLog").scrollHeight;
     }
     if (t.error) { p.remove(); avisar("Error: " + t.error); }
+    if (t.fuentes?.length) ponerFuentes(d, t.fuentes);
   };
   const turno = ++chTurno;
   if (chBurbuja && chBurbuja !== d) { chBurbuja._generando = false; chBurbuja.classList.remove("sonando"); }
