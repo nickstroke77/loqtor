@@ -159,6 +159,38 @@ def principal():
             assert d > 0.8, f"dura {d} s"
             return f"{d:.1f} s de audio"
 
+        @paso("arranque inmediato: «Seguir leyendo» con las frases preparadas")
+        def _():
+            texto = ("Había una vez un pueblo chico al lado de un río.\nTodas las mañanas pasaba un tren de carga.\n"
+                     "Los chicos corrían a verlo desde el puente.\nEl maquinista les tocaba la bocina dos veces.\n"
+                     "Un día el tren no pasó y nadie supo por qué.\nEsa tarde llegó una carta al almacén del pueblo.\n")
+
+            def primera(sufijo, desde):
+                """Lo que hace el lector al tocar «Seguir leyendo»: pide la frase donde quedó y espera el audio."""
+                lista = pedir_json("/api/dividir", {"texto": texto + sufijo})
+                t0 = time.time()
+                tid = pedir_json("/api/trabajos", {"semilla": 0, "desde": desde, "frases": lista[desde:desde + 1]})["id"]
+                while pedir_json(f"/api/trabajos/{tid}")["partes"] < 1:
+                    if time.time() - t0 > 60:
+                        raise TimeoutError("la primera frase no llegó en 60 s")
+                    time.sleep(0.05)
+                return time.time() - t0
+
+            def libro(sufijo):
+                lid = pedir_json("/api/libros", {"titulo": "Arranque " + sufijo, "origen": "texto", "texto": texto + sufijo})["id"]
+                pedir(f"/api/libros/{lid}/pos", {"pos": 3}, metodo="PUT")
+                return lid
+
+            antes = primera("Fin uno.", 3)
+            libro("Fin dos.")
+            lid = [b for b in pedir_json("/api/libros") if b["titulo"] == "Arranque Fin dos."][0]["id"]
+            r = pedir_json(f"/api/libros/{lid}/preparar", {})
+            assert r.get("ok") and r.get("desde") == 3, r
+            esperar(lambda: "Preparado «Arranque Fin dos.»" in log.read_text(), 60)
+            despues = primera("Fin dos.", 3)
+            assert despues < 1.0, f"con la frase preparada tardó {despues:.1f} s"
+            return f"primera frase: {antes:.1f} s sin preparar, {despues:.2f} s preparada"
+
         @paso("traer un link")
         def _():
             cuerpo, tipo = multipart({"url": "https://example.com"})

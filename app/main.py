@@ -993,6 +993,56 @@ def ver_libro(lid: str):
     return json.loads(_libro(lid).read_text())
 
 
+_preparando: set = set()
+
+
+@app.post("/api/libros/{lid}/preparar")
+def preparar_libro(lid: str, payload: dict | None = None):
+    """Arranque inmediato: genera de antemano las primeras frases desde donde quedó la lectura (con la voz y los
+    ajustes del texto), y quedan en el caché de frases. Al tocar «Seguir leyendo» la primera frase ya está.
+    Las mismas frases y semilla que pide el lector (semilla 0, `desde` = número de frase). Si alguien pide la voz
+    mientras tanto, esto se corta: lo que se escucha va primero."""
+    payload = payload or {}
+    d = json.loads(_libro(lid).read_text())
+    texto = (d.get("texto") or "").strip()
+    pos = int(d.get("pos") or 0)
+    if not texto or not parece_espanol(texto):
+        return {"ok": False, "motivo": "otro idioma o sin texto"}
+    lista = frases(texto)
+    if pos >= len(lista):
+        pos = 0
+    n = max(1, min(3, int(payload.get("n") or 3)))
+    aj = d.get("ajustes") or {}
+    voz = aj.get("voz") if aj.get("voz") and (VOCES / slug(aj["voz"])).exists() else cfg().get("voz", "")
+    pedido = {"voz": voz, "semilla": 0, "desde": pos, "frases": [{"t": t, "p": p} for t, p in lista[pos:pos + n]]}
+    if aj.get("expresion"):
+        pedido["expresion"] = aj["expresion"]
+    if "auto" in aj:
+        pedido["auto"] = aj["auto"]
+    args, kw, _ = parametros(pedido)
+    marca = (lid, pos, voz, json.dumps(pedido.get("expresion")), pedido.get("auto"))
+    if marca in _preparando:
+        return {"ok": True, "ya": True}
+    _preparando.add(marca)
+
+    def correr():
+        t0 = time.time()
+        hechas = 0
+        try:
+            for _ in segmentos(*args, **kw):
+                hechas += 1
+                if _voz_espera[0] > 0:
+                    break  # alguien quiere escuchar algo: se le deja la voz
+            print(f"Preparado «{d.get('titulo', '')[:40]}» desde la frase {pos + 1}: {hechas} frases en {time.time() - t0:.1f} s", flush=True)
+        except Exception as e:  # noqa: BLE001
+            print("Preparar:", e, flush=True)
+        finally:
+            _preparando.discard(marca)
+
+    threading.Thread(target=correr, daemon=True).start()
+    return {"ok": True, "desde": pos, "frases": len(pedido["frases"])}
+
+
 @app.put("/api/libros/{lid}/pos")
 def posicion_libro(lid: str, payload: dict):
     f = _libro(lid)

@@ -1288,6 +1288,7 @@ function pintarBiblio() {
       <div class="ayuda" style="margin:0">Vas por la frase ${s.pos + 1} de ${s.total}${(v => v ? ` · <span class="con-voz">${avatarHtml(v)}${esc(v.nombre)}</span>` : "")(vozDe(s.ajustes?.voz) || vozDe($("clon").value))}</div></div>
       <button class="fijo">${activo ? "Abrir" : ICO_PLAY + "Seguir leyendo"}</button></div>`;
     caja.querySelector("button").onclick = () => activo ? vistaLector(true) : abrirLibro(s.id);
+    if (!activo) prepararLibro(s);
   }
   // Traducciones sin libro en la Biblioteca (raro: de antes): igual se ven, con su avance.
   const huerfanas = tr.filter(t => !l.some(b => b.id === t.libro_id) && (!BIB.q || sinTildes(t.titulo).includes(sinTildes(BIB.q))) && ["todo", "traduciendo"].includes(BIB.filtro));
@@ -1344,6 +1345,8 @@ function filaLibro(b) {
     <button class="ico-b g b-mas" title="Más acciones" aria-label="Más acciones">${ICO.mas}</button>`;
   const abrir = () => abrirLibro(b.id, fin);
   d.querySelector(".b-play").onclick = abrir;
+  // Arranque inmediato: con el dedo o el mouse encima de «Seguir leyendo», la Mac ya prepara las primeras frases.
+  if (!fin) for (const ev of ["pointerenter", "touchstart"]) d.querySelector(".b-play").addEventListener(ev, () => prepararLibro(b), { passive: true });
   d.querySelector(".info").onclick = abrir;
   d.querySelector(".b-mas").onclick = ev => abrirMenu(ev.currentTarget, accionesLibro(b, { trTxt, trPdf }));
   return d;
@@ -1515,6 +1518,15 @@ async function leer(nueva, sonar = true) {
   actualizarBarra();
   if (!sonar) return;
   if (L.frases[L.cur]?.url) reproducir(); else bombear();
+}
+// Pide a la Mac que genere de antemano las primeras frases de un texto, desde donde quedó (una vez por posición y voz).
+const PREPARADOS = new Set();
+function prepararLibro(b) {
+  if (L.activa && L.sonando) return; // no le saca la voz a lo que suena
+  const k = `${b.id}|${b.pos}|${b.ajustes?.voz || $("clon").value}|${b.ajustes?.expresion || ""}`;
+  if (PREPARADOS.has(k)) return;
+  PREPARADOS.add(k);
+  fetch(`/api/libros/${b.id}/preparar`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => {});
 }
 async function refrescarAud(lid) {
   const sesion = L.sesion;
