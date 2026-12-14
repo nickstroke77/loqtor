@@ -1198,12 +1198,18 @@ async function leerTraduciendo(texto) {
     }
     L.trHechas = partes.length;
     if (L.trEspera && partes.length) {
-      // Traducir y leer a la vez no da: en la Mac mini la voz sola ya va casi al ritmo de lo que se escucha.
-      // Primero traduce todo (se ve el texto en español a medida que sale) y después lee de corrido.
+      // Arranca a leer cuando lo ya traducido alcanza para que, mientras suena, se traduzca el resto sin cortes.
+      // Se escuchan ~14 letras por segundo. Google traduce muchísimo más rápido: arranca enseguida.
+      // La Mac comparte el chip con la voz: mientras suena, traduce a ~1/4 de su ritmo.
       if (!L.trT1) { L.trT1 = Date.now(); L.trL1 = t.letras; }
       const ritmo = t.letras > L.trL1 ? (t.letras - L.trL1) / ((Date.now() - L.trT1) / 1000) : 30;
-      L.trFalta = (t.letras_total - t.letras) / ritmo;
-      if (t.listo) { L.trEspera = false; L.trFalta = null; L.genT = 0; L.completo = L.frases.length <= 80; } // como siempre: con textos cortos, también el audio entero // la velocidad de la voz se mide desde acá
+      const efectivo = t.motor === "google" ? ritmo : ritmo * 0.25;
+      const meta = t.letras_total * 14 / (14 + efectivo);
+      L.trFalta = Math.max(0, (meta - t.letras) / ritmo);
+      if (t.listo || t.letras >= meta || (t.motor === "google" && t.letras > L.trL1)) {
+        L.trEspera = false; L.trFalta = null; L.genT = 0; // la velocidad de la voz se mide desde acá
+        if (t.listo) L.completo = L.frases.length <= 80; // como siempre: con textos cortos, también el audio entero
+      }
     }
     if (L.esperando && L.sonando) reproducir(); else { actualizarBarra(); bombear(); }
     if (t.listo) { listo = true; break; }
@@ -1258,7 +1264,7 @@ function botonLeer() {
 function actualizarBarra() {
   const n = L.frases.length, hechas = L.frases.filter(f => f.url).length;
   const f = L.frases[L.cur];
-  $("lInfo").textContent = L.trEspera ? (L.trFalta == null ? "Traduciendo el comienzo…" : "Traduciendo; cuando termine, lo lee de corrido. Falta " + (L.trFalta < 60 ? "menos de un minuto" : L.trFalta < 5400 ? "unos " + Math.round(L.trFalta / 60) + " min" : "unas " + Math.round(L.trFalta / 3600) + " horas")) : L.cur >= n ? (L.tr ? "Traduciendo…" : "Terminó") : `Frase ${L.cur + 1} de ${n}` + (f?.tono && f.tono !== "neutral" ? ` · ${TONOS[f.tono]?.[0].split(",")[0].toLowerCase() || f.tono}` : "");
+  $("lInfo").textContent = L.trEspera ? (L.trFalta == null ? "Traduciendo el comienzo…" : "Traduciendo antes de empezar, para que no se corte. Arranca en " + (L.trFalta < 60 ? "menos de un minuto" : L.trFalta < 5400 ? "unos " + Math.round(L.trFalta / 60) + " min" : "unas " + Math.round(L.trFalta / 3600) + " horas")) : L.cur >= n ? (L.tr ? "Traduciendo…" : "Terminó") : `Frase ${L.cur + 1} de ${n}` + (f?.tono && f.tono !== "neutral" ? ` · ${TONOS[f.tono]?.[0].split(",")[0].toLowerCase() || f.tono}` : "");
   $("lGen").textContent = (L.tr ? `Traducido ${L.trHechas} de ${L.trTotal}` + (n ? " · " : "") : "") + (!n ? "" : hechas < n ? (L.esperando && L.sonando ? (L.falta ? "Juntando audio para que no se corte: arranca en " + (L.falta < 50 ? "unos segundos" : L.falta < 90 ? "un minuto" : "unos " + Math.round(L.falta / 60) + " min") : "Generando…") : L.completo ? `Generadas ${hechas} de ${n}` : "") : "Todo generado");
   $("bPlay").innerHTML = L.sonando ? ICO_PAUSA : ICO_PLAY; $("bPlay").title = L.sonando ? "Pausa" : "Seguir";
   botonLeer();
