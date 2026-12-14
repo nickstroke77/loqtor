@@ -153,6 +153,14 @@ main > section { max-width: 1040px; margin: 0 auto; }
 #barra #bPlay { width: 46px; height: 46px; background: var(--acc); color: #fff; box-shadow: 0 4px 12px var(--acc-medio); }
 #barra #bPlay:hover { background: var(--acc-fuerte); }
 #barra .info { flex: 1; min-width: 0; padding: 0 10px; }
+#barra #bDormir { width: auto; min-width: 40px; padding: 0 8px; border-radius: 20px; gap: 4px; display: inline-flex; align-items: center; justify-content: center; }
+#barra #bDormir.on { background: var(--acc-suave); color: var(--acc-fuerte); }
+#dormirResta { font-size: 13px; font-variant-numeric: tabular-nums; }
+#dormirResta:empty { display: none; }
+.lista-dlg { list-style: none; margin: 12px 0 0; padding: 0; max-height: 60vh; overflow-y: auto; }
+.lista-dlg button { width: 100%; text-align: left; background: transparent; color: var(--texto); border-radius: 10px; padding: 10px 12px; min-height: 0; font-weight: 400; }
+.lista-dlg button:hover { background: var(--acc-suave); }
+.lista-dlg button.on { background: var(--acc-medio); font-weight: 600; }
 #lInfo { font-weight: 600; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #lGen { font-size: 12px; color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #lProg { height: 4px; border-radius: 2px; background: var(--linea); margin-top: 5px; overflow: hidden; }
@@ -397,6 +405,8 @@ dialog label:not(.boton) { margin-top: 12px; }
       <button id="bPlay" title="Pausa"><svg class="ico" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg></button>
       <button id="bSig" title="Frase siguiente"><svg class="ico" viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
       <div class="info"><div id="lInfo"></div><div id="lGen"></div><div id="lProg"><i></i></div></div>
+      <button id="bIndice" class="oculto" title="Capítulos" aria-label="Capítulos"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg></button>
+      <button id="bDormir" title="Temporizador para dormir" aria-label="Temporizador para dormir"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span id="dormirResta"></span></button>
       <button id="bCerrar" title="Cerrar el lector"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
     </div>
     <div id="cuerpo"></div>
@@ -460,6 +470,14 @@ dialog label:not(.boton) { margin-top: 12px; }
 
 </main>
 
+<dialog id="dlgIndice">
+  <form method="dialog" class="dlg-cab"><h2>Capítulos</h2><button class="ico-b" value="x" title="Cerrar">✕</button></form>
+  <ul id="indice" class="lista-dlg"></ul>
+</dialog>
+<dialog id="dlgDormir">
+  <form method="dialog" class="dlg-cab"><h2>Dejar de leer…</h2><button class="ico-b" value="x" title="Cerrar">✕</button></form>
+  <ul id="dormirOpc" class="lista-dlg"></ul>
+</dialog>
 <dialog id="dlgVoz">
   <form method="dialog" class="dlg-cab"><h2>Nueva voz</h2><button class="ico-b" value="x" title="Cerrar">✕</button></form>
   <ol class="pasos" id="nvPasos"><li class="on">Grabar</li><li>Probar</li><li>Tonos</li></ol>
@@ -1287,7 +1305,81 @@ function agregarFrases(lista) {
     f.el = s; p.append(s); L.frases.push(f);
     if (f.p >= 0.7) { p.dataset.fin = 1; p = null; }
   }
+  verIndice();
 }
+
+// ---------- Capítulos ----------
+// Títulos sueltos en su propio renglón: «Capítulo 3», «Chapter IV», «Prólogo», un número romano solo,
+// o un título corto todo en mayúsculas (así vienen los cuentos en muchos PDF).
+const CLAVE_CAP = /^(cap[ií]tulo|chapter|parte|part|libro|book|pr[oó]logo|ep[ií]logo|introducci[oó]n|prologue|epilogue|introduction|cuento)\b/i;
+function capitulos() {
+  const res = [];
+  L.frases.forEach((f, i) => {
+    const t = f.t.trim(), solo = f.p >= 0.7 && (i === 0 || L.frases[i - 1].p >= 0.7);
+    if (!solo || t.length > 70 || t.split(/\s+/).length > 9) return;
+    const letras = t.replace(/[^A-Za-zÀ-ÿ]/g, "");
+    const mayus = letras.length >= 4 && letras === letras.toUpperCase() && !/[.!?]$/.test(t);
+    if (CLAVE_CAP.test(t) || /^[IVXLC]+\.?$/.test(t) || mayus) res.push({ i, t, clave: CLAVE_CAP.test(t) });
+  });
+  // Muchísimos títulos en mayúsculas suelen ser encabezados repetidos de página: entonces solo los de «Capítulo…».
+  const l = res.length > 400 ? res.filter(c => c.clave) : res;
+  // El mismo título repetido muy seguido (encabezado de cada página) se cuenta una vez.
+  return l.filter((c, k) => !l.slice(Math.max(0, k - 3), k).some(o => o.t.toLowerCase() === c.t.toLowerCase()));
+}
+function verIndice() {
+  L.caps = capitulos();
+  $("bIndice").classList.toggle("oculto", L.caps.length < 2);
+}
+$("bIndice").onclick = () => {
+  const actual = [...L.caps].reverse().find(c => c.i <= L.cur);
+  $("indice").replaceChildren(...L.caps.map(c => {
+    const li = document.createElement("li"), b = document.createElement("button");
+    b.textContent = c.t.length > 60 ? c.t.slice(0, 60) + "…" : c.t;
+    if (c === actual) b.className = "on";
+    b.onclick = () => { $("dlgIndice").close(); saltar(c.i); };
+    li.append(b); return li;
+  }));
+  $("dlgIndice").showModal();
+  $("indice").querySelector(".on")?.scrollIntoView({ block: "center" });
+};
+
+// ---------- Temporizador para dormir ----------
+// Para en N minutos, o al llegar al próximo capítulo. Se cuenta solo mientras suena.
+const DORMIR = { hasta: 0, cap: false, reloj: null };
+function pararPorDormir() {
+  DORMIR.hasta = 0; DORMIR.cap = false;
+  if (L.sonando) { L.sonando = false; vivo.pause(); }
+  pintarDormir(); actualizarBarra();
+  avisar("Temporizador: dejé de leer. Tocá ▶ para seguir.");
+}
+function pintarDormir() {
+  const on = DORMIR.hasta || DORMIR.cap;
+  $("bDormir").classList.toggle("on", !!on);
+  $("dormirResta").textContent = DORMIR.cap ? "cap." : DORMIR.hasta ? Math.max(1, Math.ceil((DORMIR.hasta - Date.now()) / 60000)) + " min" : "";
+}
+setInterval(() => {
+  if (!DORMIR.hasta) return;
+  if (!L.sonando || L.esperando) DORMIR.hasta += 1000; // pausado no cuenta
+  if (Date.now() >= DORMIR.hasta) pararPorDormir(); else pintarDormir();
+}, 1000);
+$("bDormir").onclick = () => {
+  const opc = [[0, "Apagado"], [10, "En 10 minutos"], [20, "En 20 minutos"], [30, "En 30 minutos"], [45, "En 45 minutos"], [60, "En 1 hora"]];
+  if (L.caps?.length >= 2) opc.push(["cap", "Al terminar este capítulo"]);
+  const actual = DORMIR.cap ? "cap" : DORMIR.hasta ? null : 0;
+  $("dormirOpc").replaceChildren(...opc.map(([v, t]) => {
+    const li = document.createElement("li"), b = document.createElement("button");
+    b.textContent = t; if (v === actual) b.className = "on";
+    b.onclick = () => {
+      $("dlgDormir").close();
+      DORMIR.cap = v === "cap"; DORMIR.hasta = typeof v === "number" && v ? Date.now() + v * 60000 : 0;
+      DORMIR.capDesde = L.cur;
+      pintarDormir();
+      if (v) avisar(v === "cap" ? "Deja de leer al terminar este capítulo." : `Deja de leer en ${t.replace("En ", "")}.`);
+    };
+    li.append(b); return li;
+  }));
+  $("dlgDormir").showModal();
+};
 
 function pintarLector() {
   const c = $("cuerpo"); c.innerHTML = "";
@@ -1299,6 +1391,7 @@ function pintarLector() {
     if (f.p >= 0.7 && i < L.frases.length - 1) { c.append(p); p = document.createElement("p"); }
   });
   c.append(p);
+  verIndice();
 }
 
 // «Leer en voz alta»: mientras ese mismo texto se está leyendo, hace de pausa y seguir.
@@ -1370,6 +1463,8 @@ function reproducir() {
     if (c.listo < c.need) { L.falta = c.falta; L.faltaT = Date.now(); actualizarBarra(); bombear(); return; }
   }
   L.esperando = false; L.falta = null;
+  // «Al terminar este capítulo»: si la frase que toca abre otro capítulo, para acá.
+  if (DORMIR.cap && L.cur > DORMIR.capDesde && L.caps?.some(c => c.i === L.cur)) { pararPorDormir(); return; }
   vivo.src = f.url; vivo.play().catch(() => {});
   guardarPos(L.cur);
   f.el.scrollIntoView({ behavior: "smooth", block: "center" });
