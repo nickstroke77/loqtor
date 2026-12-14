@@ -914,7 +914,11 @@ def unir(payload: dict):
     out = lst.with_suffix(".m4a")
     lst.write_text("".join(f"file '{a}'\n" for a in archivos))
     try:
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(lst),
+        # Las frases están a velocidad normal: el audio entero queda a la velocidad que se estaba escuchando,
+        # con atempo (cambia la velocidad sin cambiar el tono).
+        vel = min(max(float(payload.get("velocidad") or 1.0), 0.5), 2.0)
+        filtro = ["-filter:a", f"atempo={vel}"] if abs(vel - 1) > 0.01 else []
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(lst), *filtro,
                         "-c:a", "aac", "-b:a", "96k", str(out)], check=True)
         return Response(out.read_bytes(), media_type="audio/mp4")
     finally:
@@ -1949,6 +1953,10 @@ threading.Thread(target=_exportador, daemon=True).start()
 def _resumen_exp(d: Path) -> dict:
     m = _meta(d)
     m["id"] = d.name
+    try:  # a qué velocidad quedó grabado: el lector lo compensa al escuchar a otra velocidad
+        m["velocidad"] = float(json.loads((d / "pedido.json").read_text()).get("velocidad") or 1.0)
+    except (OSError, ValueError):
+        m["velocidad"] = 1.0
     hechas, total = m.get("hechas", 0), m.get("total", 0)
     m["porcentaje"] = round(100 * hechas / total) if total else 0
     m["faltan_seg"] = None

@@ -595,7 +595,8 @@ button.abierto, button.ico-b.abierto { background: var(--acc-suave); color: var(
         <div><label for="velocidad">Velocidad</label>
           <select id="velocidad">
             <option value="0.8">0,8×</option><option value="0.9">0,9×</option><option value="1" selected>Normal</option>
-            <option value="1.1">1,1×</option><option value="1.2">1,2×</option><option value="1.3">1,3×</option>
+            <option value="1.1">1,1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option>
+            <option value="1.75">1,75×</option><option value="2">2×</option>
           </select></div>
         <div><label for="rapido">Calidad</label>
           <select id="rapido"><option value="max">Máxima</option><option value="">Normal</option><option value="1">Rápida</option></select></div>
@@ -871,6 +872,9 @@ function tonosVoz(id = $("clon").value) { return vozDe(id)?.tonos || []; }
 function nombreVoz(id = $("clon").value) { return vozDe(id)?.nombre || "—"; }
 const rapidoDe = v => v === "max" ? "max" : !!v;
 const valorCal = r => r === "max" ? "max" : r ? "1" : "";
+// Una velocidad guardada que ya no está en la lista (1,2× o 1,3× de antes) pasa a la más cercana.
+const VELS = [0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+const velCercana = v => String(VELS.reduce((a, b) => Math.abs(b - (+v || 1)) < Math.abs(a - (+v || 1)) ? b : a));
 function pedidoDefault() {
   return { modo: "clon", voz: $("clon").value, rapido: rapidoDe($("rapido").value), auto: $("auto").checked && !$("auto").disabled,
     velocidad: +$("velocidad").value, expresion: $("expresion").value };
@@ -883,7 +887,7 @@ function pedidoVoz() {
 function ponerLector(a) {
   const d = pedidoDefault(); a = { ...d, ...(a || {}) };
   $("lVoz").value = vozDe(a.voz) ? a.voz : d.voz;
-  $("lVel").value = String(a.velocidad || 1); if (!$("lVel").value) $("lVel").value = "1";
+  $("lVel").value = velCercana(a.velocidad);
   $("lCal").value = valorCal(a.rapido);
   $("lExp").value = a.expresion || "normal"; if (!$("lExp").value) $("lExp").value = "normal";
   $("lAuto").checked = a.auto !== false;
@@ -921,7 +925,7 @@ async function cargar(restaurar = false) {
   if (restaurar) {
     if (vozDe(d.voz)) $("clon").value = d.voz;
     $("auto").checked = d.auto !== false;
-    $("velocidad").value = String(d.velocidad || 1);
+    $("velocidad").value = velCercana(d.velocidad);
     $("rapido").value = valorCal(d.rapido);
     if (d.expresion) $("expresion").value = d.expresion;
     // Vuelve a lo último que se usó en este dispositivo.
@@ -929,7 +933,7 @@ async function cargar(restaurar = false) {
     if (u) {
       if (vozDe(u.voz)) $("clon").value = u.voz;
       $("auto").checked = u.auto !== false;
-      if (u.velocidad) $("velocidad").value = String(u.velocidad);
+      if (u.velocidad) $("velocidad").value = velCercana(u.velocidad);
       if (u.expresion) $("expresion").value = u.expresion;
       if (u.rapido !== undefined) $("rapido").value = valorCal(u.rapido);
     }
@@ -1534,7 +1538,7 @@ async function refrescarAud(lid) {
   const a = await fetch(`/api/libros/${lid}/audiolibro`).then(r => r.ok ? r.json() : null).catch(() => null);
   if (sesion !== L.sesion || !a) return;
   L.aud = { ...a, libro: lid };
-  for (let i = 0; i < Math.min(a.hechas, L.frases.length); i++) if (!L.frases[i].url) L.frases[i].url = `/api/exportes/${a.id}/f/${i}`;
+  for (let i = 0; i < Math.min(a.hechas, L.frases.length); i++) if (!L.frases[i].url) { L.frases[i].url = `/api/exportes/${a.id}/f/${i}`; L.frases[i].deAud = true; }
 }
 
 // Un texto en otro idioma: se traduce por partes y se va leyendo en español mientras sigue traduciendo.
@@ -1758,7 +1762,16 @@ const capActual = () => [...(L.caps || [])].reverse().find(c => c.i <= L.cur);
 // La voz puede salir más lenta de lo que se escucha (en la Mac mini, un poco más lenta). Para que no se corte,
 // antes de arrancar (y si alguna vez se queda sin audio) junta lo justo para llegar al final sin pausas,
 // hasta unos 3 minutos de audio como mucho: con un libro, a lo sumo una pausa cada tanto, nunca una por frase.
-const durEst = f => f.dur || f.t.length / 14 / (L.pedido?.velocidad || 1) + (f.p || 0);
+const durEst = f => (f.dur || f.t.length / 14 + (f.p || 0)) / ritmo(f);
+// La voz se genera siempre a velocidad normal y se acelera o frena al escucharla, sin cambiar el tono
+// (playbackRate con preservesPitch). Cambiar la velocidad es instantáneo y no vuelve a generar nada.
+// Las frases de un audiolibro ya vienen a la velocidad con que se preparó: se compensa.
+const ritmo = f => Math.min(4, Math.max(0.25, (+$("lVel").value || 1) / (f?.deAud ? (L.aud?.velocidad || 1) : 1)));
+function ponerRitmo() {
+  const r = ritmo(L.frases[L.cur]);
+  vivo.preservesPitch = vivo.mozPreservesPitch = vivo.webkitPreservesPitch = true;
+  vivo.defaultPlaybackRate = r; vivo.playbackRate = r;
+}
 function colchon() {
   let listo = 0, resto = 0, i = L.cur;
   for (; i < L.frases.length && L.frases[i].url; i++) listo += durEst(L.frases[i]);
@@ -1782,7 +1795,7 @@ function reproducir() {
   L.esperando = false; L.falta = null;
   // «Al terminar este capítulo»: si la frase que toca abre otro capítulo, para acá.
   if (DORMIR.cap && L.cur > DORMIR.capDesde && L.caps?.some(c => c.i === L.cur)) { pararPorDormir(); return; }
-  vivo.src = f.url; vivo.play().catch(() => {});
+  vivo.src = f.url; ponerRitmo(); vivo.play().catch(() => {});
   guardarPos(L.cur);
   f.el.scrollIntoView({ behavior: "smooth", block: "center" });
   actualizarBarra();
@@ -1793,7 +1806,7 @@ vivo.onended = () => { if (vivo.src === SILENCIO || !L.sonando) return; L.cur++;
 vivo.onerror = () => {
   // La parte ya no está en la Mac (pasó mucho tiempo): se vuelve a generar.
   const f = L.frases[L.cur]; if (!f || vivo.src === SILENCIO) return;
-  f.url = null; f.parte = null; reproducir();
+  f.url = null; f.parte = null; f.deAud = false; reproducir();
 };
 function saltar(i) {
   if (i < 0 || i >= L.frases.length) return;
@@ -1859,10 +1872,13 @@ function aplicarCambios() {
   pintarLAjustes(); ayudaCalidad();
   guardarAjustes();
   if (!L.activa) return;
+  const antes = L.pedido;
   L.pedido = { ...pedidoVoz(), semilla };
+  // Solo cambió la velocidad: se aplica al toque, lo ya generado sirve igual.
+  if (antes && JSON.stringify({ ...antes, velocidad: 0 }) === JSON.stringify({ ...L.pedido, velocidad: 0 })) { ponerRitmo(); actualizarBarra(); return; }
   if (L.trabajo?.id) fetch("/api/trabajos/" + L.trabajo.id, { method: "DELETE" });
   L.trabajo = null; L.aud = null; L.completo = false; L.genT = 0;
-  for (let i = L.cur; i < L.frases.length; i++) { const f = L.frases[i]; f.tok = (f.tok || 0) + 1; f.url = null; f.parte = null; f.bajando = false; f.dur = null; }
+  for (let i = L.cur; i < L.frases.length; i++) { const f = L.frases[i]; f.tok = (f.tok || 0) + 1; f.url = null; f.parte = null; f.bajando = false; f.dur = null; f.deAud = false; }
   actualizarMini();
   if (L.sonando) { vivo.pause(); L.esperando = true; reproducir(); } else actualizarBarra();
 }
@@ -1926,7 +1942,7 @@ async function bombear() {
   L.trabajo = t;
   try {
     const r = await fetch("/api/trabajos", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...L.pedido, desde: i, frases: L.frases.slice(i, j).map(f => ({ t: f.t, p: f.p })) }) });
+      body: JSON.stringify({ ...L.pedido, velocidad: 1, desde: i, frases: L.frases.slice(i, j).map(f => ({ t: f.t, p: f.p })) }) });
     if (!r.ok) throw new Error((await r.json()).detail || r.status);
     t.id = (await r.json()).id;
     for (;;) {
@@ -1956,7 +1972,7 @@ async function listoTodo() {
   L.guardada = true;
   const sesion = L.sesion;
   const r = await fetch("/api/unir", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ partes: L.frases.map(f => f.parte) }) });
+    body: JSON.stringify({ partes: L.frases.map(f => f.parte), velocidad: +$("lVel").value || 1 }) });
   if (sesion !== L.sesion) return;
   if (!r.ok) { avisar("No pude armar el audio entero: " + ((await r.json()).detail || r.status)); return; }
   const blob = await r.blob();
