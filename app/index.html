@@ -355,7 +355,7 @@ dialog label:not(.boton) { margin-top: 12px; }
     <div id="origen" class="ayuda oculto"></div>
     <div id="importa" class="importa oculto" role="status"><span class="giro"></span><span id="impTxt" class="imp-txt"></span><span id="impBarra" class="imp-barra sin-fin"><i></i></span></div>
     <textarea id="texto" placeholder="Escribí o pegá el texto…"></textarea>
-    <div class="pie-texto"><p id="enBiblio" class="ayuda"></p><select id="motorTr" class="chico oculto" title="Con qué traducir" aria-label="Traducir con"><option value="mac">Con la Mac (mejor)</option><option value="google">Con Google (rápido)</option></select><button id="bTraducir" class="sec chico oculto">Traducir al español</button><button id="bBajarTexto" class="sec chico oculto" title="Descargar la traducción como archivo de texto">Bajar traducción</button><button id="bGuardarLibro" class="sec chico">Guardar en Biblioteca</button></div>
+    <div class="pie-texto"><p id="enBiblio" class="ayuda"></p><button id="bTraducir" class="sec chico oculto">Traducir al español</button><button id="bBajarTexto" class="sec chico oculto" title="Descargar la traducción como archivo de texto">Bajar traducción</button><button id="bGuardarLibro" class="sec chico">Guardar en Biblioteca</button></div>
     <p id="trAvance" class="ayuda oculto" style="margin:6px 0 0"></p>
   </div>
 
@@ -930,10 +930,7 @@ function pareceEspanol(t) {
 const verTraducir = () => {
   const no = !$("texto").value.trim() || pareceEspanol($("texto").value);
   $("bTraducir").classList.toggle("oculto", no || !!trabajoTr);
-  $("motorTr").classList.toggle("oculto", no); // también decide con qué traduce «Leer en voz alta»
 };
-$("motorTr").value = localStorage.getItem("motorTr") || "mac";
-$("motorTr").onchange = () => localStorage.setItem("motorTr", $("motorTr").value);
 let trabajoTr = null;
 // Después de traducir: se puede bajar el texto en español (mientras no se lo cambie).
 let ultimaTraduccion = "";
@@ -946,7 +943,7 @@ $("bBajarTexto").onclick = () => {
 };
 $("bTraducir").onclick = async () => {
   const texto = $("texto").value.trim(); if (!texto) return;
-  const r = await fetch("/api/traducir", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto, titulo: libro?.titulo || "", origen: libro?.origen || "", libro: libro?.id || "", motor: $("motorTr").value }) });
+  const r = await fetch("/api/traducir", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto, titulo: libro?.titulo || "", origen: libro?.origen || "", libro: libro?.id || "" }) });
   const j = await r.json();
   if (!r.ok) { avisar("Error: " + j.detail); return; }
   trabajoTr = j.id; verTraducir();
@@ -1022,10 +1019,10 @@ async function listarLibros() {
   // Traducciones en curso: siguen en la Mac aunque se cierre la página, y al terminar aparecen acá como libro.
   for (const t of tr) {
     const d = document.createElement("div"); d.className = "tarjeta";
-    const pct = Math.floor(100 * t.letras / Math.max(1, t.letras_total)), horas = (t.letras_total - t.letras) / 85 / 3600;
+    const pct = Math.floor(1000 * t.letras / Math.max(1, t.letras_total)) / 10, horas = (t.letras_total - t.letras) / 85 / 3600;
     d.innerHTML = `<div class="libro-cab"><div class="libro-tapa texto">ES</div>
       <div style="min-width:0;flex:1"><div class="libro-tit">${esc(t.titulo)} (en español)</div>
-      <div class="ayuda" style="margin-top:4px">Traduciendo · ${pct}&nbsp;% · falta${horas < 1 ? " menos de una hora" : `n unas ${Math.round(horas)} horas`}. Cuando termine, aparece acá.</div></div>
+      <div class="ayuda" style="margin-top:4px">Traduciendo · ${pct.toLocaleString("es-AR")}&nbsp;% · falta${horas < 1 ? " menos de una hora" : `n unas ${Math.round(horas)} horas`}. Cuando termine, aparece acá.</div></div>
       <button class="b-quitar quitar-x" title="Cancelar la traducción" aria-label="Cancelar la traducción">✕</button></div>
       <div class="barrita"><i style="width:${pct}%"></i></div>
       ${t.libro_id ? '<div class="fila"><button class="chico b-seguir">▶ Escuchar lo ya traducido</button></div>' : ""}`;
@@ -1175,7 +1172,7 @@ async function leerTraduciendo(texto) {
   versiones = []; proxima = 0; mostrarVersiones();
   semilla = proxima++;
   preparando = true; botonLeer();
-  const r = await fetch("/api/traducir", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto, titulo: libro?.titulo || "", origen: libro?.origen || "", libro: libro?.id || "", motor: $("motorTr").value }) });
+  const r = await fetch("/api/traducir", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto, titulo: libro?.titulo || "", origen: libro?.origen || "", libro: libro?.id || "" }) });
   const j = await r.json();
   preparando = false;
   if (!r.ok) { botonLeer(); avisar("Error: " + j.detail); return; }

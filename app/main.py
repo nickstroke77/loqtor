@@ -1480,41 +1480,22 @@ def _guardar_traduccion(tid: str):
 def _traducir(tid: str, pedazos: list[str]):
     t = _traducciones[tid]
     try:
+        if t.get("motor") == "google":
+            # Traducciones viejas, de cuando se podía elegir Google (pedazos de 4000 letras): las sigue la Mac,
+            # con pedazos chicos para que lo primero salga enseguida.
+            hechos = len(t["partes"])
+            pedazos[hechos:] = [q for p in pedazos[hechos:] for q in _pedazos(p)]
+            t.update(motor="mac", pedazos=pedazos, total=len(pedazos))
+            _guardar_traduccion(tid)
         while len(t["partes"]) < len(pedazos):
             if t.get("cancelar"):
                 (TRADUCCIONES / f"{tid}.json").unlink(missing_ok=True)
                 _soltar_traductor()
                 return
-            resultado = None
-            if t["motor"] == "google":
-                # De a poco: las primeras partes enseguida, y después una cada 30 s. Cada parte son ~5 minutos
-                # de lectura, así que va muy por delante de lo que se escucha y Google no corta por exceso.
-                if len(t["partes"]) >= GOOGLE_ENSEGUIDA:
-                    for _ in range(GOOGLE_PAUSA):
-                        if t.get("cancelar"):
-                            break
-                        time.sleep(1)
-                    if t.get("cancelar"):
-                        continue
-                grupo = pedazos[len(t["partes"]):len(t["partes"]) + 1]
-                try:
-                    resultado = [_traducir_google(grupo[0])]
-                except RuntimeError:
-                    # Google corta si se le piden muchas cosas seguidas: lo que falta lo traduce la Mac.
-                    t["motor"] = "mac"
-                    t["aviso"] = "Google dejó de responder; lo que falta lo traduce la Mac."
-                    # Los pedazos de Google son largos (4000 letras); la Mac va mejor con pedazos chicos: el primero
-                    # sale en segundos y la lectura arranca antes.
-                    hechos = len(t["partes"])
-                    pedazos[hechos:] = [q for p in pedazos[hechos:] for q in _pedazos(p)]
-                    t["pedazos"], t["total"] = pedazos, len(pedazos)
-                    _guardar_traduccion(tid)
-                    continue  # vuelve arriba: si mientras tanto se canceló, corta ahí
+            grupo = pedazos[len(t["partes"]):len(t["partes"]) + LOTE_TRADUCIR]
+            resultado = _traducir_lote(grupo, lambda: t.get("cancelar"))
             if resultado is None:
-                grupo = pedazos[len(t["partes"]):len(t["partes"]) + LOTE_TRADUCIR]
-                resultado = _traducir_lote(grupo, lambda: t.get("cancelar"))
-                if resultado is None:
-                    continue  # se canceló: arriba se corta
+                continue  # se canceló: arriba se corta
             for p, r in zip(grupo, resultado):
                 t["partes"].append(r.strip() or p)
                 t["letras"] += len(p)
@@ -1530,30 +1511,6 @@ def _traducir(tid: str, pedazos: list[str]):
         t["error"] = str(e)
         if t.get("cancelar"):
             (TRADUCCIONES / f"{tid}.json").unlink(missing_ok=True)
-
-
-GOOGLE_ENSEGUIDA, GOOGLE_PAUSA = 3, 30
-
-
-def _traducir_google(texto: str) -> str:
-    """Google Translate, el que usa la página pública (sin clave). Instantáneo, pero menos fiel que el de la Mac
-    (usa «tú», a veces cambia una palabra por otra). Reintenta si Google corta por exceso de pedidos."""
-    import urllib.parse
-    import urllib.request
-
-    datos = urllib.parse.urlencode({"client": "gtx", "sl": "auto", "tl": "es", "dt": "t", "q": texto}).encode()
-    for intento in range(5):
-        try:
-            req = urllib.request.Request("https://translate.googleapis.com/translate_a/single", data=datos,
-                                         headers={"User-Agent": "Mozilla/5.0"})
-            r = json.loads(urllib.request.urlopen(req, timeout=30).read())
-            time.sleep(1)  # sin apurar a Google: con muchos pedidos seguidos corta un rato
-            return "".join(x[0] for x in r[0] if x and x[0])
-        except Exception:  # noqa: BLE001
-            if intento == 4:
-                raise RuntimeError("Google Translate no respondió. Probá de nuevo en un rato o traducí con la Mac.")
-            time.sleep(5 * (intento + 1))
-    return texto
 
 
 def _empezar_traduccion(tid: str, pedazos: list[str], partes: list[str], titulo: str, origen: str, guardar: bool,
@@ -1577,11 +1534,9 @@ def traducir(payload: dict):
     for k in [k for k, v in _traducciones.items() if v.get("listo") or v.get("error") or v.get("cancelar")]:
         _traducciones.pop(k, None)
     titulo = str(payload.get("titulo") or "").strip()
-    motor = "google" if payload.get("motor") == "google" else "mac"
-    # Google acepta hasta ~5000 letras por pedido: pedazos más grandes, menos pedidos.
-    pedazos = _pedazos(texto, 4000, 4000) if motor == "google" else _pedazos(texto)
+    motor = "mac"
+    pedazos = _pedazos(texto)
     # El mismo texto ya se está traduciendo (por ejemplo, se tocó Play dos veces): se usa esa misma traducción,
-    # aunque se haya elegido otro traductor o Google haya cortado y la siga la Mac.
     clave = hashlib.sha1(texto.encode()).hexdigest()
     for k, v in _traducciones.items():
         if (v.get("clave") == clave or (payload.get("libro") and v.get("libro_id") == payload.get("libro"))) and not (v.get("listo") or v.get("error") or v.get("cancelar")):

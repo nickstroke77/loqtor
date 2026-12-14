@@ -51,10 +51,9 @@ queda también el audio entero de la lectura traducida, como siempre («Guardar�
 párrafo hasta ~160 letras (`UNIDAD`); una pregunta cierra el grupo. Con eso la calidad Normal pasó de 1,2 a 1,0 segundos
 por segundo de audio, Rápida de 1,3 a 0,8 y Máxima de 1,6 a 1,4.
 
-**Traducir con Google:** junto a «Traducir al español» hay un selector «Traducir con la Mac (mejor) / con Google
-(instantáneo)» (se recuerda en el navegador; la Mac por defecto). Google usa el endpoint público
-`translate.googleapis.com/translate_a/single?client=gtx` sin clave, en pedazos de ~4000 letras: un libro en minutos,
-pero menos fiel (usa «tú», a veces cambia palabras). La Mac traduce de a 4 pedazos (`LOTE_TRADUCIR`), ~90 letras/s.
+**Traductor:** traduce solo la Mac (Gemma 4 12B), de a 4 pedazos (`LOTE_TRADUCIR`), ~87 letras/s. Hubo un selector
+para usar Google Translate (el endpoint público, sin clave), pero con un libro entero Google bloquea la conexión por
+exceso de pedidos durante horas: se sacó en dic 2026.
 
 **Importar:** mientras sube un archivo (con porcentaje) o trae un link, se ve un aviso con barra y los botones quedan
 apagados hasta que el texto está listo y guardado en la Biblioteca.
