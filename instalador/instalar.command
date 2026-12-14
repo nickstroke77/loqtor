@@ -11,7 +11,8 @@ APPS="${LOQTOR_APPS:-$HOME/Applications}"
 PLIST="$HOME/Library/LaunchAgents/$ETIQUETA.plist"
 
 paso() { printf '\n\033[1;35m▸ %s\033[0m\n' "$1"; }
-falla() { printf '\n\033[1;31m✗ %s\033[0m\n\n' "$1"; read -r -p "Tocá Enter para cerrar." _; exit 1; }
+aviso() { osascript -e "display notification \"$2\" with title \"$1\"" >/dev/null 2>&1 || true; }
+falla() { printf '\n\033[1;31m✗ %s\033[0m\n\n' "$1"; aviso "Loqtor no se pudo instalar" "$1"; [ -n "${LOQTOR_NO_ABRIR:-}" ] || read -r -p "Tocá Enter para cerrar." _; exit 1; }
 
 clear 2>/dev/null || true
 NUEVA="$(cat "$ORIGEN/VERSION" 2>/dev/null || echo "?")"
@@ -111,6 +112,16 @@ EOF
 # Al actualizar, el servicio viejo tarda un poco en bajar: se espera, y se reintenta el arranque.
 launchctl bootout "gui/$(id -u)/$ETIQUETA" 2>/dev/null || true
 for i in $(seq 20); do launchctl print "gui/$(id -u)/$ETIQUETA" >/dev/null 2>&1 || break; sleep 0.5; done
+# Otro LaunchAgent de Loqtor con otro nombre en el mismo puerto (de una instalación vieja o hecha a mano): se lo
+# baja y se borra, si no launchd lo volvería a arrancar y le ganaría el puerto al nuevo.
+for p in "$HOME"/Library/LaunchAgents/*.plist; do
+  [ -f "$p" ] && [ "$p" != "$PLIST" ] || continue
+  grep -q uvicorn "$p" && grep -q "<string>$PUERTO</string>" "$p" && grep -qi loqtor "$p" || continue
+  viejo="$(/usr/libexec/PlistBuddy -c 'Print :Label' "$p" 2>/dev/null || true)"
+  echo "Quito un arranque viejo de Loqtor ($viejo)."
+  [ -n "$viejo" ] && launchctl bootout "gui/$(id -u)/$viejo" 2>/dev/null || true
+  rm -f "$p"
+done
 # Si algo sigue usando el puerto (un Loqtor viejo que no bajó, o uno arrancado a mano), el nuevo no podría
 # arrancar y respondería el viejo. Se lo cierra.
 VIEJOS="$(lsof -nP -t -iTCP:"$PUERTO" -sTCP:LISTEN 2>/dev/null || true)"
@@ -131,16 +142,17 @@ paso "5 de 5 · App «Loqtor» en Aplicaciones"
 mkdir -p "$APPS"
 APP="$APPS/Loqtor.app"
 rm -rf "$APP"
-osacompile -o "$APP" -e "
-do shell script \"launchctl kickstart gui/$(id -u)/$ETIQUETA >/dev/null 2>&1 || true\"
-repeat 90 times
-  try
-    do shell script \"curl -sf http://127.0.0.1:$PUERTO/api/opciones >/dev/null\"
-    exit repeat
-  end try
-  delay 1
-end repeat
-open location \"http://127.0.0.1:$PUERTO\""
+# Lo que hace la app: arranca el servicio si hiciera falta, espera que responda y abre la página con la versión
+# en la dirección (?v=…), así el navegador nunca muestra una página vieja guardada.
+cat > "$DIR/abrir.sh" <<ABRIR
+#!/bin/sh
+launchctl kickstart "gui/\$(id -u)/$ETIQUETA" >/dev/null 2>&1 || true
+for i in \$(seq 90); do curl -sf "http://127.0.0.1:$PUERTO/api/opciones" -o /dev/null && break; sleep 1; done
+V="\$("$DIR/venv/bin/python" -c 'import json,urllib.request; print(json.load(urllib.request.urlopen("http://127.0.0.1:$PUERTO/api/opciones")).get("version","").split("(")[-1].strip(")"))' 2>/dev/null)"
+open "http://127.0.0.1:$PUERTO/?v=\$V"
+ABRIR
+chmod +x "$DIR/abrir.sh"
+osacompile -o "$APP" -e "do shell script quoted form of \"$DIR/abrir.sh\""
 # Ícono de Loqtor. osacompile deja el ícono genérico en Assets.car y el Info.plist apunta ahí (CFBundleIconName),
 # así que se saca eso y se usa AppIcon.icns, hecho con el logo en todos los tamaños (16 a 1024).
 ICONO="$DIR/logo/loqtor.png"; [ -f "$ICONO" ] || ICONO="$DIR/app/iconos/icono-512.png"
@@ -168,8 +180,8 @@ if [ "$VIVA" != "$NUEVA" ]; then
   falla "Loqtor no arrancó. Mirá $DIR/logs/loqtor.log"
 fi
 
-if [ -n "$ANTES" ]; then printf '\n\033[1;32m✓ Listo. Loqtor quedó actualizado a la versión %s.\033[0m\n' "$NUEVA"
-else printf '\n\033[1;32m✓ Listo. Loqtor quedó instalado (versión %s).\033[0m\n' "$NUEVA"; fi
+if [ -n "$ANTES" ]; then printf '\n\033[1;32m✓ Listo. Loqtor quedó actualizado a la versión %s.\033[0m\n' "$NUEVA"; aviso "Loqtor actualizado" "Versión $NUEVA. Ya está funcionando."
+else printf '\n\033[1;32m✓ Listo. Loqtor quedó instalado (versión %s).\033[0m\n' "$NUEVA"; aviso "Loqtor instalado" "Versión $NUEVA. Abrilo desde Aplicaciones."; fi
 echo "Para usarlo, abrí «Loqtor» desde Aplicaciones (o con Spotlight). Se abre en el navegador."
 echo "Arranca solo cada vez que prendés la Mac."
 [ -n "${LOQTOR_NO_ABRIR:-}" ] || open "$APP"
