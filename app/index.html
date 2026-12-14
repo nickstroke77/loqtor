@@ -343,7 +343,7 @@ dialog label:not(.boton) { margin-top: 12px; }
     </div>
     <div id="origen" class="ayuda oculto"></div>
     <textarea id="texto" placeholder="Escribí o pegá el texto…"></textarea>
-    <div class="pie-texto"><p id="enBiblio" class="ayuda"></p><button id="bTraducir" class="sec chico oculto">Traducir al español</button><button id="bGuardarLibro" class="sec chico">Guardar en Biblioteca</button></div>
+    <div class="pie-texto"><p id="enBiblio" class="ayuda"></p><button id="bTraducir" class="sec chico oculto">Traducir al español</button><button id="bBajarTexto" class="sec chico oculto" title="Descargar la traducción como archivo de texto">Bajar traducción</button><button id="bGuardarLibro" class="sec chico">Guardar en Biblioteca</button></div>
     <p id="trAvance" class="ayuda oculto" style="margin:6px 0 0"></p>
   </div>
 
@@ -917,6 +917,15 @@ function pareceEspanol(t) {
 }
 const verTraducir = () => $("bTraducir").classList.toggle("oculto", !$("texto").value.trim() || pareceEspanol($("texto").value) || !!trabajoTr);
 let trabajoTr = null;
+// Después de traducir: se puede bajar el texto en español (mientras no se lo cambie).
+let ultimaTraduccion = "";
+const verBajar = () => $("bBajarTexto").classList.toggle("oculto", !ultimaTraduccion || $("texto").value.trim() !== ultimaTraduccion);
+$("bBajarTexto").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([ultimaTraduccion + "\n"], { type: "text/plain;charset=utf-8" }));
+  a.download = ((libro?.titulo || ultimaTraduccion.slice(0, 40)).replace(/[\\/:*?"<>|\n]/g, "").trim() || "Traducción") + ".txt";
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
 $("bTraducir").onclick = async () => {
   const texto = $("texto").value.trim(); if (!texto) return;
   const r = await fetch("/api/traducir", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto }) });
@@ -934,6 +943,7 @@ $("bTraducir").onclick = async () => {
     if (t.error) { avisar("No se pudo traducir: " + t.error); break; }
     if (t.listo) {
       const antes = libro;
+      ultimaTraduccion = t.texto.trim();
       $("texto").value = t.texto; $("texto").dispatchEvent(new Event("input"));
       if (antes) await guardarLibro(antes.titulo + " (en español)", antes.origen || "texto", t.texto);
       avisar(antes ? "Traducido y guardado en la Biblioteca como «" + antes.titulo + " (en español)». El original sigue ahí." : "Traducido. Tocá «Leer en voz alta».");
@@ -964,7 +974,7 @@ $("bGuardarLibro").onclick = async () => {
   if (libro) avisar("Guardado en la Biblioteca.");
 };
 // Si se cambia el texto, deja de ser el de la Biblioteca (no se pisa el guardado).
-$("texto").addEventListener("input", () => { verTraducir(); botonLeer(); $("bGuardarLibro").disabled = !$("texto").value.trim(); if (libro && $("texto").value.trim() !== libro.texto) { libro = null; mostrarLibro(); $("origen").classList.add("oculto"); } });
+$("texto").addEventListener("input", () => { verTraducir(); verBajar(); botonLeer(); $("bGuardarLibro").disabled = !$("texto").value.trim(); if (libro && $("texto").value.trim() !== libro.texto) { libro = null; mostrarLibro(); $("origen").classList.add("oculto"); } });
 let relojPos;
 function guardarPos(pos) {
   if (!libro || L.tr) return; // mientras se traduce, las frases no son las del libro guardado
@@ -1131,7 +1141,7 @@ async function leerTraduciendo(texto) {
       if (!L.trT1) { L.trT1 = Date.now(); L.trL1 = t.letras; }
       const ritmo = t.letras > L.trL1 ? (t.letras - L.trL1) / ((Date.now() - L.trT1) / 1000) : 30;
       L.trFalta = (t.letras_total - t.letras) / ritmo;
-      if (t.listo) { L.trEspera = false; L.trFalta = null; L.genT = 0; } // la velocidad de la voz se mide desde acá
+      if (t.listo) { L.trEspera = false; L.trFalta = null; L.genT = 0; L.completo = L.frases.length <= 80; } // como siempre: con textos cortos, también el audio entero // la velocidad de la voz se mide desde acá
     }
     if (L.esperando && L.sonando) reproducir(); else { actualizarBarra(); bombear(); }
     if (t.listo) { listo = true; break; }
@@ -1143,9 +1153,11 @@ async function leerTraduciendo(texto) {
   // Terminó: el texto queda en español (y, si venía de la Biblioteca, se guarda como otro libro).
   const final = partes.join("\n");
   L.texto = final;
+  ultimaTraduccion = final.trim();
   $("texto").value = final; $("texto").dispatchEvent(new Event("input"));
   // Si venía de la Biblioteca, o es largo, la traducción queda guardada ahí para no tener que repetirla.
   if (antes || final.length > 15000) { await guardarLibro((antes ? antes.titulo : texto.slice(0, 50).trim() + "…") + " (en español)", antes?.origen || "texto", final); guardarPos(L.cur); }
+  if (!L.completo && L.frases.length <= 80) { L.completo = true; bombear(); }
   if (L.esperando && L.cur >= L.frases.length) terminar(); else actualizarBarra();
 }
 function agregarFrases(lista) {

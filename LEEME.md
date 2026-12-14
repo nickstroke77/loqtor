@@ -38,6 +38,8 @@ avance y las partes nuevas; `DELETE` cancela. Se compararon TranslateGemma 12B (
 No se traduce mientras se lee: en la Mac mini (M4, 24 GB) la voz sola ya sale más lenta de lo que se escucha
 y las dos cosas juntas cortaban la lectura. Al terminar, el modelo se descarga para dejarle la memoria a la voz.
 Si venía de la Biblioteca o es largo (más de 15.000 letras), la traducción se guarda como otro libro, «… (en español)».
+Después de traducir aparece «Bajar traducción» (un .txt con el texto en español), y con textos de hasta 80 frases
+queda también el audio entero de la lectura traducida, como siempre («Guardar» lo pasa a MP3 en Mis audios).
 
 **Sin cortes:** la voz sale a ~0,6–0,9 segundos de audio por segundo (según la calidad y la memoria libre). Antes
 de arrancar, el lector junta el audio justo para llegar al final sin pausas (`colchon()` en index.html: lo que

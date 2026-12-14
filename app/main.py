@@ -1314,7 +1314,7 @@ Reglas:
 - Fiel al sentido y al tono del original: no agregues, no quites, no resumas.
 - Las expresiones idiomáticas se traducen por su equivalente natural en castellano, no palabra por palabra.
 - Diálogos y trato informal con voseo («vos tenés», «¿venís?»); nunca «tú» ni «vosotros». El trato formal, con «usted».
-- Los diálogos, con raya de diálogo como en los libros en castellano.
+- Los diálogos, con raya de diálogo como en los libros en castellano. Cada intervención va en su propio renglón, y la narración que no es de un personaje va en otro renglón, sin raya.
 - Instrucciones técnicas: claras, con voseo («asegurate»), y los términos técnicos que se usan en inglés quedan en inglés.
 - Mantené los párrafos del original.
 - Si una parte ya está en español, dejala igual.
