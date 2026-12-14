@@ -131,14 +131,23 @@ repeat 90 times
   delay 1
 end repeat
 open location \"http://127.0.0.1:$PUERTO\""
-# Ícono de Loqtor
+# Ícono de Loqtor. osacompile deja el ícono genérico en Assets.car y el Info.plist apunta ahí (CFBundleIconName),
+# así que se saca eso y se usa AppIcon.icns, hecho con el logo en todos los tamaños (16 a 1024).
+ICONO="$DIR/logo/loqtor.png"; [ -f "$ICONO" ] || ICONO="$DIR/app/iconos/icono-512.png"
 T="$(mktemp -d)"; mkdir "$T/i.iconset"
 for s in 16 32 128 256 512; do
-  sips -z $s $s "$DIR/app/iconos/icono-512.png" --out "$T/i.iconset/icon_${s}x${s}.png" >/dev/null
-  sips -z $((s*2)) $((s*2)) "$DIR/app/iconos/icono-512.png" --out "$T/i.iconset/icon_${s}x${s}@2x.png" >/dev/null
+  sips -z $s $s "$ICONO" --out "$T/i.iconset/icon_${s}x${s}.png" >/dev/null
+  sips -z $((s*2)) $((s*2)) "$ICONO" --out "$T/i.iconset/icon_${s}x${s}@2x.png" >/dev/null
 done
-iconutil -c icns "$T/i.iconset" -o "$APP/Contents/Resources/applet.icns" && touch "$APP"
-rm -rf "$T"
+RES="$APP/Contents/Resources"
+iconutil -c icns "$T/i.iconset" -o "$RES/AppIcon.icns"
+rm -rf "$T" "$RES/Assets.car" "$RES/applet.icns"
+/usr/libexec/PlistBuddy -c "Delete :CFBundleIconName" "$APP/Contents/Info.plist" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Set :CFBundleIconFile AppIcon" "$APP/Contents/Info.plist" 2>/dev/null \
+  || /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string AppIcon" "$APP/Contents/Info.plist"
+codesign --force --deep -s - "$APP" 2>/dev/null || true   # se cambió la app: se vuelve a firmar (local)
+touch "$APP"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP" 2>/dev/null || true
 
 for i in $(seq 60); do curl -sf "http://127.0.0.1:$PUERTO/api/opciones" >/dev/null && break; sleep 1; done
 curl -sf "http://127.0.0.1:$PUERTO/api/opciones" >/dev/null || falla "Loqtor no arrancó. Mirá $DIR/logs/loqtor.log"
