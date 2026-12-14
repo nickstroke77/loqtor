@@ -967,7 +967,7 @@ $("bGuardarLibro").onclick = async () => {
 $("texto").addEventListener("input", () => { verTraducir(); botonLeer(); $("bGuardarLibro").disabled = !$("texto").value.trim(); if (libro && $("texto").value.trim() !== libro.texto) { libro = null; mostrarLibro(); $("origen").classList.add("oculto"); } });
 let relojPos;
 function guardarPos(pos) {
-  if (!libro) return;
+  if (!libro || L.tr) return; // mientras se traduce, las frases no son las del libro guardado
   libro.pos = pos;
   clearTimeout(relojPos);
   const id = libro.id;
@@ -1058,6 +1058,8 @@ async function leer(nueva) {
   const texto = $("texto").value.trim();
   if (!texto) { avisar("Escribí o traé un texto primero."); return; }
   vivo.src = SILENCIO; vivo.play().catch(() => {});
+  cortarTraduccion();
+  if (!nueva && !pareceEspanol(texto)) { leerTraduciendo(texto); return; }
   document.querySelectorAll("#versiones audio").forEach(x => x.pause());
   recordar();
   if (!nueva) { versiones = []; proxima = 0; mostrarVersiones(); }
@@ -1073,7 +1075,7 @@ async function leer(nueva) {
   // Un texto de la Biblioteca sigue desde donde quedó.
   const inicio = libro && libro.texto === texto && libro.pos < lista.length ? libro.pos : 0;
   Object.assign(L, { frases: lista.map(f => ({ ...f, url: null, parte: null, tono: "" })), cur: inicio, sonando: true, esperando: true,
-    trabajo: null, pedido: { ...pedidoVoz(), semilla }, t0: Date.now(), guardada: false, sesion: L.sesion + 1,
+    trabajo: null, pedido: { ...pedidoVoz(), semilla }, t0: Date.now(), guardada: false, sesion: L.sesion + 1, genT: 0, genA: 0, falta: null,
     // El audio entero (para guardar o bajar) solo se arma con textos cortos leídos desde el principio.
     completo: lista.length <= 80 && inicio === 0 });
   pintarLector();
@@ -1084,6 +1086,79 @@ async function leer(nueva) {
   if (inicio || matchMedia("(max-width: 999px)").matches) L.frases[inicio].el.scrollIntoView({ block: "center", behavior: "smooth" });
   actualizarBarra();
   bombear();
+}
+
+// Un texto en otro idioma: se traduce por partes y se va leyendo en español mientras sigue traduciendo.
+function cortarTraduccion() { if (L.tr) { fetch("/api/traducir/" + L.tr, { method: "DELETE" }); L.tr = null; } }
+async function leerTraduciendo(texto) {
+  document.querySelectorAll("#versiones audio").forEach(x => x.pause());
+  recordar();
+  versiones = []; proxima = 0; mostrarVersiones();
+  semilla = proxima++;
+  preparando = true; botonLeer();
+  const r = await fetch("/api/traducir", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto }) });
+  const j = await r.json();
+  preparando = false;
+  if (!r.ok) { botonLeer(); avisar("Error: " + j.detail); return; }
+  if (L.trabajo) fetch("/api/trabajos/" + L.trabajo.id, { method: "DELETE" });
+  Object.assign(L, { texto, frases: [], cur: 0, sonando: true, esperando: true, trabajo: null, pedido: { ...pedidoVoz(), semilla },
+    t0: Date.now(), guardada: false, sesion: L.sesion + 1, completo: false, tr: j.id, trTotal: j.total, trHechas: 0, trEspera: j.total > 1, trFalta: null, genT: 0, genA: 0, falta: null });
+  const sesion = L.sesion, antes = libro, partes = [];
+  $("cuerpo").innerHTML = "";
+  $("lector").classList.remove("oculto");
+  $("otra").disabled = true;
+  avisar("No está en español: primero lo traduzco y después lo leo.");
+  if (matchMedia("(max-width: 999px)").matches) $("lector").scrollIntoView({ block: "start", behavior: "smooth" });
+  actualizarBarra();
+  let listo = false;
+  while (L.sesion === sesion && L.tr === j.id) {
+    const t = await (await fetch(`/api/traducir/${j.id}?desde=${partes.length}`)).json();
+    if (L.sesion !== sesion || L.tr !== j.id) return;
+    if (t.error) { avisar("No se pudo traducir: " + t.error); break; }
+    for (const p of t.partes || []) {
+      partes.push(p);
+      const d = await fetch("/api/dividir", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto: p }) });
+      if (L.sesion !== sesion) return;
+      if (!d.ok) continue;
+      const lista = await d.json();
+      if (lista.length) lista[lista.length - 1].p = 1; // cada parte termina en un párrafo
+      agregarFrases(lista);
+    }
+    L.trHechas = partes.length;
+    if (L.trEspera && partes.length) {
+      // Traducir y leer a la vez no da: en la Mac mini la voz sola ya va casi al ritmo de lo que se escucha.
+      // Primero traduce todo (se ve el texto en español a medida que sale) y después lee de corrido.
+      if (!L.trT1) { L.trT1 = Date.now(); L.trL1 = t.letras; }
+      const ritmo = t.letras > L.trL1 ? (t.letras - L.trL1) / ((Date.now() - L.trT1) / 1000) : 30;
+      L.trFalta = (t.letras_total - t.letras) / ritmo;
+      if (t.listo) { L.trEspera = false; L.trFalta = null; L.genT = 0; } // la velocidad de la voz se mide desde acá
+    }
+    if (L.esperando && L.sonando) reproducir(); else { actualizarBarra(); bombear(); }
+    if (t.listo) { listo = true; break; }
+    await espera(1500);
+  }
+  if (L.sesion !== sesion) return;
+  L.tr = null;
+  if (!listo) { actualizarBarra(); return; }
+  // Terminó: el texto queda en español (y, si venía de la Biblioteca, se guarda como otro libro).
+  const final = partes.join("\n");
+  L.texto = final;
+  $("texto").value = final; $("texto").dispatchEvent(new Event("input"));
+  // Si venía de la Biblioteca, o es largo, la traducción queda guardada ahí para no tener que repetirla.
+  if (antes || final.length > 15000) { await guardarLibro((antes ? antes.titulo : texto.slice(0, 50).trim() + "…") + " (en español)", antes?.origen || "texto", final); guardarPos(L.cur); }
+  if (L.esperando && L.cur >= L.frases.length) terminar(); else actualizarBarra();
+}
+function agregarFrases(lista) {
+  const c = $("cuerpo");
+  let p = c.lastElementChild && !c.lastElementChild.dataset.fin ? c.lastElementChild : null;
+  for (const x of lista) {
+    const i = L.frases.length, f = { ...x, url: null, parte: null, tono: "" };
+    if (!p) { p = document.createElement("p"); c.append(p); }
+    const s = document.createElement("span");
+    s.className = "f pend"; s.textContent = f.t + " "; s.onclick = () => saltar(i);
+    f.el = s; p.append(s); L.frases.push(f);
+    if (f.p >= 0.7) { p.dataset.fin = 1; p = null; }
+  }
 }
 
 function pintarLector() {
@@ -1100,7 +1175,7 @@ function pintarLector() {
 
 // «Leer en voz alta»: mientras ese mismo texto se está leyendo, hace de pausa y seguir.
 let preparando = false;
-const leyendoEste = () => !$("lector").classList.contains("oculto") && L.texto === $("texto").value.trim() && L.cur < L.frases.length;
+const leyendoEste = () => !$("lector").classList.contains("oculto") && L.texto === $("texto").value.trim() && (L.cur < L.frases.length || !!L.tr);
 function botonLeer() {
   const b = $("generar");
   b.disabled = preparando;
@@ -1109,8 +1184,8 @@ function botonLeer() {
 function actualizarBarra() {
   const n = L.frases.length, hechas = L.frases.filter(f => f.url).length;
   const f = L.frases[L.cur];
-  $("lInfo").textContent = L.cur >= n ? "Terminó" : `Frase ${L.cur + 1} de ${n}` + (f?.tono && f.tono !== "neutral" ? ` · ${TONOS[f.tono]?.[0].split(",")[0].toLowerCase() || f.tono}` : "");
-  $("lGen").textContent = hechas < n ? (L.esperando && L.sonando ? "Generando…" : L.completo ? `Generadas ${hechas} de ${n}` : "") : "Todo generado";
+  $("lInfo").textContent = L.trEspera ? (L.trFalta == null ? "Traduciendo el comienzo…" : "Traduciendo; cuando termine, lo lee de corrido. Falta " + (L.trFalta < 60 ? "menos de un minuto" : L.trFalta < 5400 ? "unos " + Math.round(L.trFalta / 60) + " min" : "unas " + Math.round(L.trFalta / 3600) + " horas")) : L.cur >= n ? (L.tr ? "Traduciendo…" : "Terminó") : `Frase ${L.cur + 1} de ${n}` + (f?.tono && f.tono !== "neutral" ? ` · ${TONOS[f.tono]?.[0].split(",")[0].toLowerCase() || f.tono}` : "");
+  $("lGen").textContent = (L.tr ? `Traducido ${L.trHechas} de ${L.trTotal}` + (n ? " · " : "") : "") + (!n ? "" : hechas < n ? (L.esperando && L.sonando ? (L.falta ? "Juntando audio para que no se corte: arranca en " + (L.falta < 50 ? "unos segundos" : L.falta < 90 ? "un minuto" : "unos " + Math.round(L.falta / 60) + " min") : "Generando…") : L.completo ? `Generadas ${hechas} de ${n}` : "") : "Todo generado");
   $("bPlay").innerHTML = L.sonando ? ICO_PAUSA : ICO_PLAY; $("bPlay").title = L.sonando ? "Pausa" : "Seguir";
   botonLeer();
   $("lProg").firstChild.style.width = (n ? Math.min(100, 100 * (L.cur + 1) / n) : 0) + "%";
@@ -1118,11 +1193,31 @@ function actualizarBarra() {
   L.frases.forEach((x, i) => { x.el.classList.toggle("act", i === L.cur); x.el.classList.toggle("pend", !x.url); });
 }
 
+// La voz puede salir más lenta de lo que se escucha (en la Mac mini, un poco más lenta). Para que no se corte,
+// antes de arrancar (y si alguna vez se queda sin audio) junta lo justo para llegar al final sin pausas,
+// hasta unos 3 minutos de audio como mucho: con un libro, a lo sumo una pausa cada tanto, nunca una por frase.
+const durEst = f => f.dur || f.t.length / 14 / (L.pedido?.velocidad || 1) + (f.p || 0);
+function colchon() {
+  let listo = 0, resto = 0, i = L.cur;
+  for (; i < L.frases.length && L.frases[i].url; i++) listo += durEst(L.frases[i]);
+  for (let k = i; k < L.frases.length; k++) resto += durEst(L.frases[k]);
+  const seg = L.genT ? (Date.now() - L.genT) / 1000 : 0;
+  const v = seg > 8 && L.genA > 0 ? L.genA / seg : 0.7;
+  const tope = 180, ideal = v >= 1 ? 0 : resto * (1 / v - 1) * 1.1;
+  const need = Math.min(ideal, tope);
+  return { listo, need, falta: Math.max(0, (need - listo) / (ideal > tope ? v : 1)) };
+}
+
 function reproducir() {
   const f = L.frases[L.cur];
-  if (!f) { terminar(); return; }
+  if (L.trEspera) { L.esperando = true; actualizarBarra(); return; } // todavía junta traducción para no cortarse
+  if (!f) { if (L.tr) { L.esperando = true; actualizarBarra(); return; } terminar(); return; } // lo que sigue se está traduciendo
   if (!f.url) { L.esperando = true; actualizarBarra(); bombear(); return; }
-  L.esperando = false;
+  if (L.esperando) {
+    const c = colchon();
+    if (c.listo < c.need) { L.falta = c.falta; actualizarBarra(); bombear(); return; }
+  }
+  L.esperando = false; L.falta = null;
   vivo.src = f.url; vivo.play().catch(() => {});
   guardarPos(L.cur);
   f.el.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -1155,6 +1250,7 @@ $("bPlay").onclick = () => {
 $("bCerrar").onclick = () => {
   vivo.pause(); L.sonando = false;
   if (L.trabajo) fetch("/api/trabajos/" + L.trabajo.id, { method: "DELETE" });
+  cortarTraduccion();
   L.trabajo = null; L.sesion++;
   $("lector").classList.add("oculto");
   $("otra").disabled = versiones.length >= MAX_VERSIONES; botonLeer();
@@ -1172,8 +1268,11 @@ async function precargar(f, url, sesion) {
     const b = await (await fetch(url)).blob();
     if (sesion !== L.sesion) return;
     f.url = URL.createObjectURL(b);
+    const a = new Audio(); a.preload = "metadata"; a.onloadedmetadata = () => { if (isFinite(a.duration)) f.dur = a.duration; }; a.src = f.url;
   } catch { f.url = url; }
   f.bajando = false;
+  // Qué tan rápido sale la voz (segundos de audio por segundo de reloj), para saber cuánto juntar antes de sonar.
+  if (!L.genT) { L.genT = Date.now(); L.genA = 0; } else L.genA += durEst(f);
   if (L.esperando && L.sonando && L.frases[L.cur]?.url) reproducir(); else actualizarBarra();
   if (L.frases.every(x => x.url)) bombear();
 }
@@ -1181,6 +1280,7 @@ async function precargar(f, url, sesion) {
 // Pide a la Mac las próximas frases que faltan, de a tandas, por delante de la que suena.
 async function bombear() {
   if (L.trabajo) return;
+  if (L.trEspera && L.frases.some(f => f.url || f.bajando)) return; // mientras junta traducción, solo la primera frase
   const n = L.frases.length;
   let i = L.cur;
   while (i < n && (L.frases[i].url || L.frases[i].bajando)) i++;
@@ -1188,7 +1288,7 @@ async function bombear() {
     if (!L.completo) { actualizarBarra(); return; }
     i = L.frases.findIndex(f => !f.url && !f.bajando);
     if (i < 0) { if (L.frases.every(f => f.url)) listoTodo(); return; }
-  } else if (i > L.cur + ADELANTE) return;
+  } else if (i > L.cur + ADELANTE) { const c = colchon(); if (c.listo >= c.need + 60) return; }
   let tam = L.frases.slice(0, i).some(f => f.url || f.bajando) ? 6 : 1; // la primera tanda, de una frase: arranca antes
   let j = i;
   while (j < n && j - i < tam && !L.frases[j].url && !L.frases[j].bajando) j++;

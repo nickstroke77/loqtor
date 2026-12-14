@@ -28,15 +28,21 @@ y tu mensaje se puede tocar para escucharlo. «Olvidar charla» borra también e
 responde (`data/voces/<voz>/personalidad.txt`, `PUT /api/voces/{voz}/personalidad`). Si está, va primero
 en las instrucciones y manda sobre el tono por defecto; viaja en el `.voz` al exportar.
 
-**Traducir:** si el texto no parece estar en español (cuenta palabras comunes), aparece «Traducir al español».
-`POST /api/traducir` corta el texto en pedazos de ~1200 letras por párrafos y un modelo más grande que el de
-Charlar (`mlx-community/gemma-4-12B-it-4bit`, ~7 GB) los traduce de a uno con el prompt `TRADUCIR` (voseo, raya de
-diálogo, modismos por su equivalente) (`GET /api/traducir/{id}` da el avance; `DELETE` cancela). Se compararon
-TranslateGemma 12B (usted/tú, errores) y Gemma 4 E4B (rápido pero erra tiempos verbales): el 12B fue el mejor.
-No entra en memoria junto con el de Charlar: se carga uno u otro. Unos 30 letras por segundo: una página por
-minuto, un libro de 300 páginas unas 5 horas. Si el texto venía de la Biblioteca, la traducción se guarda como otro
-libro, «… (en español)», y el original queda.
-## Solo voces clonadas
+**Traducir:** si el texto no parece estar en español (cuenta palabras comunes), «Leer en voz alta» primero lo
+traduce y después lo lee de corrido (también está el botón «Traducir al español», que solo traduce).
+`POST /api/traducir` corta el texto en pedazos (el primero de ~350 letras, después de ~800, por párrafos) y un
+modelo más grande que el de Charlar (`mlx-community/gemma-4-12B-it-4bit`, ~7 GB) los traduce de a uno con el
+prompt `TRADUCIR` (voseo, raya de diálogo, modismos por su equivalente). `GET /api/traducir/{id}?desde=N` da el
+avance y las partes nuevas; `DELETE` cancela. Se compararon TranslateGemma 12B (usted/tú, errores) y Gemma 4 E4B
+(rápido pero erra tiempos verbales): el 12B fue el mejor. Unas 30 letras por segundo (una página por minuto).
+No se traduce mientras se lee: en la Mac mini (M4, 24 GB) la voz sola ya sale más lenta de lo que se escucha
+y las dos cosas juntas cortaban la lectura. Al terminar, el modelo se descarga para dejarle la memoria a la voz.
+Si venía de la Biblioteca o es largo (más de 15.000 letras), la traducción se guarda como otro libro, «… (en español)».
+
+**Sin cortes:** la voz sale a ~0,6–0,9 segundos de audio por segundo (según la calidad y la memoria libre). Antes
+de arrancar, el lector junta el audio justo para llegar al final sin pausas (`colchon()` en index.html: lo que
+falta generar × (1/v − 1), con v medido mientras genera), hasta 3 minutos de audio como mucho. Un texto corto
+arranca enseguida; un libro, como mucho, hace una pausa cada tanto para juntar de nuevo, nunca una por frase.
 
 Loqtor lee únicamente con **voces clonadas**: copia una voz real a partir de una grabación corta y
 su transcripción, con el modelo `Qwen3-TTS-12Hz-1.7B-Base` (8 bits, o 4 bits / bf16 según la calidad).

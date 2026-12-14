@@ -97,6 +97,7 @@ CLASIFICADOR = """Te paso frases numeradas de un texto en español rioplatense. 
 # No entra junto con el de Charlar en la memoria: se carga uno u otro.
 LLM_TRADUCIR = "mlx-community/gemma-4-12B-it-4bit"
 _trad = {"obj": None, "last": 0.0}
+_voz_espera = [0]  # cuántas lecturas esperan el lock: la traducción les cede el paso
 
 
 def llm_traducir():
@@ -134,7 +135,8 @@ def clasificar(lista: list[str], disponibles: list[str]) -> list[str]:
     disponibles = [e for e in disponibles if e != "pregunta"]
     if not disponibles:
         return ["neutral"] * len(lista)
-    m, tok = llm()
+    # Si está cargado el que traduce (se está leyendo una traducción), clasifica ese: no se cambia de modelo a cada rato.
+    m, tok = _trad["obj"] if _trad["obj"] is not None else llm()
     opciones = "; ".join(["neutral"] + [f"{e} ({EMOCIONES[e]})" for e in disponibles])
     u = "\n".join(f"{i + 1}. {f}" for i, f in enumerate(lista))
     p = tok.apply_chat_template(
@@ -339,7 +341,22 @@ def segmentos(texto: str, modo: str, voz: str, tono: str, rapido: bool, auto: bo
         texto = pronunciar(texto)
     key, kw, desc = preparar(texto, modo, voz, tono, rapido)
     kw.update(EXPRESION.get(expresion, EXPRESION["normal"]), repetition_penalty=1.05)
-    with _lock:
+    # La voz tiene prioridad sobre la traducción: que lo que se escucha no se corte.
+    _voz_espera[0] += 1
+    try:
+        _lock.acquire()
+    finally:
+        _voz_espera[0] -= 1
+    try:
+        yield from _generar_con_lock(lista, por_frase, texto, auto, voz, kw, key, semilla, desde, intentos)
+    finally:
+        _lock.release()
+
+
+def _generar_con_lock(lista, por_frase, texto, auto, voz, kw, key, semilla, desde, intentos):
+    import mlx.core as mx
+
+    if True:
         if not por_frase:
             lista = frases(texto)
         tonos = [""] * len(lista)
@@ -637,6 +654,7 @@ def _correr(tid: str, args, kw, vel):
     try:
         for a, sr in gen:
             if t.get("cancelar"):
+                _soltar_traductor()
                 return
             todo.append(a)
             data, _ = codificar(a, sr, "m4a", vel)
@@ -1304,7 +1322,7 @@ Reglas:
 _traducciones: dict[str, dict] = {}
 
 
-def _pedazos(texto: str, largo: int = 1200) -> list[str]:
+def _pedazos(texto: str, largo: int = 800, primero: int = 350) -> list[str]:
     """Corta el texto en pedazos de hasta `largo` letras, sin partir párrafos (un párrafo enorme se parte por oraciones)."""
     unidades = []
     for par in texto.split("\n"):
@@ -1317,7 +1335,8 @@ def _pedazos(texto: str, largo: int = 1200) -> list[str]:
             unidades += [o.strip() for o in re.findall(r"[^.!?…]+[.!?…]*", par) if o.strip()]
     out, cur = [], []
     for u in unidades:
-        if cur and sum(len(x) + 1 for x in cur) + len(u) > largo:
+        # El primero, corto: así se puede empezar a escuchar enseguida.
+        if cur and sum(len(x) + 1 for x in cur) + len(u) > (primero if not out else largo):
             out.append("\n".join(cur))
             cur = []
         cur.append(u)
@@ -1339,6 +1358,8 @@ def _traducir_pedazo(texto: str) -> str:
     out = ""
     try:
         while True:
+            while _voz_espera[0]:
+                time.sleep(0.02)
             with _lock:
                 _trad["last"] = time.time()
                 r = next(it, None)
@@ -1354,6 +1375,16 @@ def _traducir_pedazo(texto: str) -> str:
     return out.strip()
 
 
+def _soltar_traductor():
+    """Al terminar se descarga el modelo que traduce (unos 7 GB): la voz anda más rápido con esa memoria libre."""
+    import mlx.core as mx
+
+    with _lock:
+        if not any(not (v.get("listo") or v.get("error") or v.get("cancelar")) for v in _traducciones.values()):
+            _trad["obj"] = None
+            mx.clear_cache()
+
+
 def _traducir(tid: str, pedazos: list[str]):
     t = _traducciones[tid]
     try:
@@ -1363,8 +1394,10 @@ def _traducir(tid: str, pedazos: list[str]):
             r = _traducir_pedazo(p)
             t["partes"].append(r.strip() or p)
             t["hechas"] = len(t["partes"])
+            t["letras"] += len(p)
         t["texto"] = "\n".join(t["partes"])
         t["listo"] = True
+        _soltar_traductor()
     except Exception as e:  # noqa: BLE001
         t["error"] = str(e)
 
@@ -1379,17 +1412,22 @@ def traducir(payload: dict):
         _traducciones.pop(k, None)
     pedazos = _pedazos(texto)
     tid = uuid.uuid4().hex
-    _traducciones[tid] = {"total": len(pedazos), "hechas": 0, "partes": [], "listo": False, "error": None}
+    _traducciones[tid] = {"total": len(pedazos), "hechas": 0, "letras": 0, "letras_total": sum(map(len, pedazos)),
+                          "partes": [], "listo": False, "error": None}
     threading.Thread(target=_traducir, args=(tid, pedazos), daemon=True).start()
     return {"id": tid, "total": len(pedazos)}
 
 
 @app.get("/api/traducir/{tid}")
-def estado_traduccion(tid: str):
+def estado_traduccion(tid: str, desde: int | None = None):
+    """Con ?desde=N devuelve también las partes ya traducidas desde la N (para ir leyendo mientras traduce)."""
     t = _traducciones.get(tid)
     if not t:
         raise HTTPException(404, "No existe esa traducción")
-    return {k: v for k, v in t.items() if k != "partes"}
+    r = {k: v for k, v in t.items() if k != "partes"}
+    if desde is not None:
+        r["partes"] = t["partes"][desde:]
+    return r
 
 
 @app.delete("/api/traducir/{tid}")
