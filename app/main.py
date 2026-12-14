@@ -447,7 +447,17 @@ def pronunciar(texto: str) -> str:
     for e in diccionario():
         if e.get("de", "").strip():
             texto = re.sub(r"(?<!\w)" + re.escape(e["de"].strip()) + r"(?!\w)", e.get("a", ""), texto, flags=re.I)
-    return sheismo(texto)
+    return enlazar_s(sheismo(texto))
+
+
+# Una «s» final antes de una palabra que empieza con vocal se pronuncia unida a esa vocal («la-ses-ca-le-ras»).
+# Escrita separada, el modelo a veces la aspira y suena «lajescaleras». Se pasa la «s» a la palabra siguiente
+# («la sescaleras»), que es como suena. Solo con minúsculas y sin «h» (que es muda: «las hojas» queda igual).
+_ENLACE = re.compile(r"(?<=[a-záéíóúñü])s ([aeiouáéíóú])")
+
+
+def enlazar_s(texto: str) -> str:
+    return _ENLACE.sub(r" s\1", texto)
 
 
 # «y» y «ll» antes de vocal suenan «sh», como en el Río de la Plata (yo, ayer, proyecto, calle, lluvia).

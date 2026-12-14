@@ -246,3 +246,8 @@ la del final de palabra («hoy», «muy»). Para excepciones (marcas en inglés 
 pronunciación corre antes.
 
 
+
+
+**«s» unida a la vocal siguiente:** «las escaleras» se escribía separado y el modelo a veces aspiraba la «s»
+(«lajescaleras»). `enlazar_s()` (dentro de `pronunciar`) la pasa a la palabra siguiente: «la sescaleras», como
+suena. Solo minúsculas y no antes de «h». Verificado con el transcriptor: oye «las escaleras», «más allá», «vos insistís».
