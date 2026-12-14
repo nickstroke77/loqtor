@@ -481,14 +481,20 @@ def frases(texto: str) -> list[tuple[str, float]]:
         out.append((trozo, PAUSAS.get(signo, 0.35)))
     if texto[pos:].strip():
         out.append((texto[pos:].strip(), 0.0))
-    # Junta frases muy cortas con la siguiente ("Sí." suele salir raro solo).
+    # Junta frases seguidas del mismo párrafo hasta unas UNIDAD letras: la voz pierde ~1,5 s por cada vez que
+    # genera (en la Mac mini), así que muchas frases cortas sueltas salen más lentas de lo que se escuchan.
+    # Una pregunta cierra el grupo, para poder repetirla si no sonó como pregunta.
     juntas = []
     for f, p in out:
-        if juntas and len(juntas[-1][0]) < 12 and juntas[-1][1] < 0.6:
+        if juntas and juntas[-1][1] < 0.6 and not es_pregunta(juntas[-1][0]) and (
+                len(juntas[-1][0]) < 12 or len(juntas[-1][0]) + len(f) <= UNIDAD):
             juntas[-1] = (juntas[-1][0] + " " + f, p)
         else:
             juntas.append((f, p))
     return juntas
+
+
+UNIDAD = 160
 
 
 def recortar(a: np.ndarray, sr: int, umbral: float = 0.01) -> np.ndarray:

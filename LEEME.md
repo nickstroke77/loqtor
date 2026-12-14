@@ -41,6 +41,10 @@ Si venía de la Biblioteca o es largo (más de 15.000 letras), la traducción se
 Después de traducir aparece «Bajar traducción» (un .txt con el texto en español), y con textos de hasta 80 frases
 queda también el audio entero de la lectura traducida, como siempre («Guardar» lo pasa a MP3 en Mis audios).
 
+**Frases agrupadas:** cada vez que la voz genera pierde ~1,5 s fijos, así que `frases()` junta frases seguidas del mismo
+párrafo hasta ~160 letras (`UNIDAD`); una pregunta cierra el grupo. Con eso la calidad Normal pasó de 1,2 a 1,0 segundos
+por segundo de audio, Rápida de 1,3 a 0,8 y Máxima de 1,6 a 1,4.
+
 **Sin cortes:** la voz sale a ~0,6–0,9 segundos de audio por segundo (según la calidad y la memoria libre). Antes
 de arrancar, el lector junta el audio justo para llegar al final sin pausas (`colchon()` en index.html: lo que
 falta generar × (1/v − 1), con v medido mientras genera), hasta 3 minutos de audio como mucho. Un texto corto
