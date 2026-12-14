@@ -735,7 +735,7 @@ def unir(payload: dict):
         out.unlink(missing_ok=True)
 
 
-MAX_LECTURA = 500_000
+MAX_LECTURA = 20_000_000  # unos 10.000 páginas: que entre cualquier libro (o una saga entera)
 
 
 def _libro(lid: str) -> Path:
