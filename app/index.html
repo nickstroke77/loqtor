@@ -980,8 +980,8 @@ function mostrarLibro() {
   $("enBiblio").textContent = libro ? `En la Biblioteca: «${libro.titulo}». Recuerda dónde quedaste.` : "";
   $("bGuardarLibro").classList.toggle("oculto", !!libro); $("bGuardarLibro").disabled = !$("texto").value.trim();
 }
-async function guardarLibro(titulo, origen, texto) {
-  const r = await fetch("/api/libros", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ titulo, origen, texto }) });
+async function guardarLibro(titulo, origen, texto, original) {
+  const r = await fetch("/api/libros", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ titulo, origen, texto, original }) });
   const j = await r.json();
   if (!r.ok) { avisar("No se pudo guardar en la Biblioteca: " + j.detail); return; }
   libro = { ...j, texto }; mostrarLibro();
@@ -1026,11 +1026,11 @@ async function listarLibros() {
     const d = document.createElement("div"); d.className = "tarjeta";
     const pct = Math.floor(1000 * t.letras / Math.max(1, t.letras_total)) / 10, horas = (t.letras_total - t.letras) / 85 / 3600;
     d.innerHTML = `<div class="libro-cab"><div class="libro-tapa texto">ES</div>
-      <div style="min-width:0;flex:1"><div class="libro-tit">${esc(t.titulo)} (en español)</div>
-      <div class="ayuda" style="margin-top:4px">Traduciendo · ${pct.toLocaleString("es-AR")}&nbsp;% · falta${horas < 1 ? " menos de una hora" : `n unas ${Math.round(horas)} horas`}. Cuando termine, aparece acá.</div></div>
+      <div style="min-width:0;flex:1"><div class="libro-tit">${esc(t.titulo)} (${t.tipo === "pdf" ? "PDF en español" : "en español"})</div>
+      <div class="ayuda" style="margin-top:4px">Traduciendo · ${pct.toLocaleString("es-AR")}&nbsp;% · falta${horas < 1 ? " menos de una hora" : `n unas ${Math.round(horas)} horas`}. ${t.tipo === "pdf" ? "Cuando termine, lo bajás desde el libro." : "Cuando termine, aparece acá."}</div></div>
       <button class="b-quitar quitar-x" title="Cancelar la traducción" aria-label="Cancelar la traducción">✕</button></div>
       <div class="barrita"><i style="width:${pct}%"></i></div>
-      ${t.libro_id ? '<div class="fila"><button class="chico b-seguir">▶ Escuchar lo ya traducido</button></div>' : ""}`;
+      ${t.libro_id && t.tipo !== "pdf" ? '<div class="fila"><button class="chico b-seguir">▶ Escuchar lo ya traducido</button></div>' : ""}`;
     // Abre el original en «Leer»: el Play se engancha a esta misma traducción y lee mientras sigue traduciendo.
     d.querySelector(".b-seguir")?.addEventListener("click", () => abrirLibro(t.libro_id, true));
     d.querySelector(".b-quitar").onclick = async () => {
@@ -1051,8 +1051,19 @@ async function listarLibros() {
       <button class="b-quitar quitar-x" title="Quitar de la Biblioteca" aria-label="Quitar de la Biblioteca">✕</button></div>
       <div class="barrita"><i style="width:${fin ? 100 : pct}%"></i></div>
       <div class="fila"><button class="chico b-seguir">${fin ? "Leer de nuevo" : b.pos ? "▶ Seguir leyendo" : "▶ Empezar"}</button>
-        ${b.pos && !fin ? '<button class="sec chico b-cero">Desde el principio</button>' : ""}</div>`;
+        ${b.pos && !fin ? '<button class="sec chico b-cero">Desde el principio</button>' : ""}
+        ${b.pdf_es ? '<button class="sec chico b-pdf">Bajar PDF en español</button>' : b.original && !tr.some(t => t.libro_id === b.id && t.tipo === "pdf") ? '<button class="sec chico b-pdf" title="El mismo PDF, con el texto traducido en su lugar">PDF en español</button>' : ""}</div>`;
     d.querySelector(".b-seguir").onclick = () => abrirLibro(b.id, fin);
+    d.querySelector(".b-pdf")?.addEventListener("click", async () => {
+      if (b.pdf_es) { location.href = `/api/libros/${b.id}/pdf-es`; return; }
+      const horas = b.total * 110 / 85 / 3600;
+      if (!confirm(`Armar el PDF en español: el mismo PDF, con la traducción en lugar del texto original. Traduce todo el libro (${horas < 1 ? "menos de una hora" : `unas ${Math.round(horas)} horas`}), aunque cierres la página. ¿Empezar?`)) return;
+      const r = await fetch(`/api/libros/${b.id}/pdf-es`, { method: "POST" });
+      const j = await r.json();
+      if (!r.ok) { avisar(j.detail); return; }
+      if (j.listo) location.href = `/api/libros/${b.id}/pdf-es`;
+      listarLibros();
+    });
     d.querySelector(".b-cero")?.addEventListener("click", () => abrirLibro(b.id, true));
     d.querySelector(".b-quitar").onclick = async () => {
       if (!confirm(`¿Quitar «${b.titulo}» de la Biblioteca?`)) return;
@@ -1068,7 +1079,7 @@ async function textoTraido(j, extra, origen) {
   $("texto").value = j.texto;
   $("origen").classList.remove("oculto");
   $("origen").textContent = `«${j.titulo}»${extra || ""} · ${j.texto.length.toLocaleString("es-AR")} caracteres. Podés corregir el texto antes de leer.`;
-  await guardarLibro(j.titulo, origen, j.texto);
+  await guardarLibro(j.titulo, origen, j.texto, j.original);
   avisar("Texto listo y guardado en la Biblioteca. Tocá «Leer en voz alta».");
 }
 // Mientras se importa: aviso con barra (lo que se sube, y después sacar el texto) y los botones apagados.

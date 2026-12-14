@@ -55,6 +55,14 @@ por segundo de audio, Rápida de 1,3 a 0,8 y Máxima de 1,6 a 1,4.
 para usar Google Translate (el endpoint público, sin clave), pero con un libro entero Google bloquea la conexión por
 exceso de pedidos durante horas: se sacó en dic 2026.
 
+**PDF en español:** al importar un PDF se guarda el original en `data/originales/<sha1>.pdf` (el libro lo
+anota en `original`). En la Biblioteca, «PDF en español» traduce bloque por bloque (`app/pdf_traducido.py`, con
+PyMuPDF): tapa cada bloque de texto y pone la traducción en su lugar, con la misma letra; el bloque puede crecer
+hasta el borde de su columna y hasta el bloque de abajo, y si igual no entra la letra se achica. Imágenes y dibujos
+quedan como estaban. Es una traducción más (persiste y se retoma, `tipo: "pdf"`); al terminar queda en
+`data/pdf_es/<libro>.pdf` y la tarjeta pasa a «Bajar PDF en español». Borrar el libro borra los dos archivos.
+Los PDF importados antes de esto no tienen original: hay que volver a importarlos.
+
 **Importar:** mientras sube un archivo (con porcentaje) o trae un link, se ve un aviso con barra y los botones quedan
 apagados hasta que el texto está listo y guardado en la Biblioteca.
 

@@ -29,6 +29,10 @@ CONFIG = BASE / "data" / "config.json"
 DICCIONARIO = BASE / "data" / "diccionario.json"
 LIBROS = BASE / "data" / "libros"  # Biblioteca: textos guardados con la frase donde quedó la lectura
 LIBROS.mkdir(parents=True, exist_ok=True)
+ORIGINALES = BASE / "data" / "originales"  # PDF importados tal cual, para poder armarlos traducidos
+ORIGINALES.mkdir(parents=True, exist_ok=True)
+PDF_ES = BASE / "data" / "pdf_es"  # el mismo PDF con el texto en español, uno por libro
+PDF_ES.mkdir(parents=True, exist_ok=True)
 TRABAJOS = BASE / "tmp" / "trabajos"
 TRABAJOS.mkdir(parents=True, exist_ok=True)
 
@@ -771,7 +775,10 @@ def _libro(lid: str) -> Path:
 
 
 def _resumen(d: dict) -> dict:
-    return {k: d.get(k) for k in ("id", "titulo", "origen", "pos", "total", "creado", "actualizado")}
+    r = {k: d.get(k) for k in ("id", "titulo", "origen", "pos", "total", "creado", "actualizado")}
+    r["original"] = bool(d.get("original"))
+    r["pdf_es"] = (PDF_ES / f"{d['id']}.pdf").exists()
+    return r
 
 
 @app.get("/api/libros")
@@ -803,6 +810,9 @@ def guardar_libro(payload: dict):
              origen=str(payload.get("origen", d.get("origen", ""))), texto=texto,
              total=len(frases(texto)), actualizado=ahora)
     d["pos"] = min(d.get("pos", 0), d["total"])
+    original = str(payload.get("original") or "")
+    if re.fullmatch(r"[0-9a-f]{40}", original) and (ORIGINALES / f"{original}.pdf").exists():
+        d["original"] = original
     (LIBROS / f"{d['id']}.json").write_text(json.dumps(d, ensure_ascii=False))
     return _resumen(d)
 
@@ -824,7 +834,12 @@ def posicion_libro(lid: str, payload: dict):
 
 @app.delete("/api/libros/{lid}")
 def borrar_libro(lid: str):
+    original = json.loads(_libro(lid).read_text()).get("original")
     _libro(lid).unlink()
+    (PDF_ES / f"{lid}.pdf").unlink(missing_ok=True)
+    # El PDF original se borra si ningún otro libro lo usa.
+    if original and not any(json.loads(f.read_text()).get("original") == original for f in LIBROS.glob("*.json")):
+        (ORIGINALES / f"{original}.pdf").unlink(missing_ok=True)
     # Si ese libro se estaba traduciendo, la traducción se corta: ya no hay a dónde volver.
     for t in _traducciones.values():
         if t.get("libro_id") == lid:
@@ -999,7 +1014,9 @@ async def extraer(archivo: UploadFile | None = File(None), url: str = Form("")):
         if len(texto) < 20:
             raise HTTPException(400, "Ese PDF no tiene texto (puede ser escaneado, una foto de las páginas)")
         titulo = (r.metadata.title if r.metadata and r.metadata.title else "") or Path(archivo.filename or "PDF").stem
-        return {"titulo": titulo, "texto": texto, "paginas": len(r.pages), "tipo": "pdf"}
+        original = hashlib.sha1(datos).hexdigest()
+        (ORIGINALES / f"{original}.pdf").write_bytes(datos)
+        return {"titulo": titulo, "texto": texto, "paginas": len(r.pages), "tipo": "pdf", "original": original}
     url = url.strip()
     if not re.match(r"https?://", url):
         raise HTTPException(400, "Pegá un link que empiece con http:// o https://")
@@ -1478,7 +1495,7 @@ TRADUCCIONES.mkdir(parents=True, exist_ok=True)
 def _guardar_traduccion(tid: str):
     t = _traducciones[tid]
     (TRADUCCIONES / f"{tid}.json").write_text(json.dumps(
-        {k: t.get(k) for k in ("pedazos", "partes", "titulo", "origen", "guardar", "motor", "libro_id", "clave", "pos")}, ensure_ascii=False))
+        {k: t.get(k) for k in ("pedazos", "partes", "titulo", "origen", "guardar", "motor", "libro_id", "clave", "pos", "tipo")}, ensure_ascii=False))
 
 
 def _traducir(tid: str, pedazos: list[str]):
@@ -1506,6 +1523,8 @@ def _traducir(tid: str, pedazos: list[str]):
             t["hechas"] = len(t["partes"])
             _guardar_traduccion(tid)
         t["texto"] = "\n".join(t["partes"])
+        if t.get("tipo") == "pdf":
+            _armar_pdf_es(t)
         if t["guardar"]:
             t["libro"] = guardar_libro({"titulo": t["titulo"] + " (en español)", "origen": t["origen"], "texto": t["texto"]})
         (TRADUCCIONES / f"{tid}.json").unlink(missing_ok=True)
@@ -1518,10 +1537,11 @@ def _traducir(tid: str, pedazos: list[str]):
 
 
 def _empezar_traduccion(tid: str, pedazos: list[str], partes: list[str], titulo: str, origen: str, guardar: bool,
-                        motor: str = "mac", libro_id: str | None = None):
+                        motor: str = "mac", libro_id: str | None = None, extra: dict | None = None):
     _traducciones[tid] = {"motor": motor, "libro_id": libro_id, "total": len(pedazos), "hechas": len(partes), "letras": sum(map(len, pedazos[:len(partes)])),
                           "letras_total": sum(map(len, pedazos)), "pedazos": pedazos, "partes": list(partes),
                           "titulo": titulo, "origen": origen, "guardar": guardar, "listo": False, "error": None}
+    _traducciones[tid].update(extra or {})
     _guardar_traduccion(tid)
     threading.Thread(target=_traducir, args=(tid, pedazos), daemon=True).start()
 
@@ -1557,9 +1577,8 @@ def _retomar_traducciones():
     for f in TRADUCCIONES.glob("*.json"):
         try:
             d = json.loads(f.read_text())
-            _empezar_traduccion(f.stem, d["pedazos"], d["partes"], d["titulo"], d["origen"], d["guardar"], d.get("motor", "mac"), d.get("libro_id"))
-            _traducciones[f.stem]["clave"] = d.get("clave")
-            _traducciones[f.stem]["pos"] = d.get("pos") or 0
+            _empezar_traduccion(f.stem, d["pedazos"], d["partes"], d["titulo"], d["origen"], d["guardar"], d.get("motor", "mac"),
+                                d.get("libro_id"), {"clave": d.get("clave"), "pos": d.get("pos") or 0, "tipo": d.get("tipo")})
         except (ValueError, KeyError):
             f.unlink(missing_ok=True)
 
@@ -1567,11 +1586,54 @@ def _retomar_traducciones():
 threading.Thread(target=_retomar_traducciones, daemon=True).start()
 
 
+def _armar_pdf_es(t: dict):
+    import pdf_traducido
+
+    d = json.loads(_libro(t["libro_id"]).read_text())
+    orig = ORIGINALES / f"{d['original']}.pdf"
+    tmp = PDF_ES / f"{t['libro_id']}.tmp.pdf"
+    pdf_traducido.armar(orig, pdf_traducido.bloques(orig), t["partes"], tmp)
+    tmp.replace(PDF_ES / f"{t['libro_id']}.pdf")
+
+
+@app.post("/api/libros/{lid}/pdf-es")
+def pedir_pdf_es(lid: str):
+    """Empieza a armar el mismo PDF con el texto en español: traduce bloque por bloque, así cada traducción
+    vuelve a su lugar en la página. Se sigue en GET /api/traducciones como cualquier traducción."""
+    d = json.loads(_libro(lid).read_text())
+    if (PDF_ES / f"{lid}.pdf").exists():
+        return {"listo": True}
+    if not d.get("original") or not (ORIGINALES / f"{d['original']}.pdf").exists():
+        raise HTTPException(400, "De este libro no está el PDF original. Volvé a importar el archivo.")
+    clave = "pdf:" + lid
+    for k, v in _traducciones.items():
+        if v.get("clave") == clave and not (v.get("listo") or v.get("error") or v.get("cancelar")):
+            return {"id": k}
+    import pdf_traducido
+
+    pedazos = [b["texto"] for b in pdf_traducido.bloques(ORIGINALES / f"{d['original']}.pdf")]
+    if not pedazos:
+        raise HTTPException(400, "Ese PDF no tiene texto para traducir")
+    tid = uuid.uuid4().hex
+    _empezar_traduccion(tid, pedazos, [], d["titulo"], "pdf", False, "mac", lid, {"clave": clave, "tipo": "pdf"})
+    return {"id": tid}
+
+
+@app.get("/api/libros/{lid}/pdf-es")
+def bajar_pdf_es(lid: str):
+    d = json.loads(_libro(lid).read_text())
+    f = PDF_ES / f"{lid}.pdf"
+    if not f.exists():
+        raise HTTPException(404, "Todavía no está")
+    nombre = re.sub(r'[\\/:*?"<>|]+', "", d["titulo"]).strip() or "libro"
+    return FileResponse(f, media_type="application/pdf", filename=f"{nombre} (en español).pdf")
+
+
 @app.get("/api/traducciones")
 def traducciones_en_curso():
     """Las que siguen traduciendo (para mostrarlas en la Biblioteca)."""
     return [{"id": k, "titulo": v["titulo"], "hechas": v["hechas"], "total": v["total"],
-             "letras": v["letras"], "letras_total": v["letras_total"], "libro_id": v.get("libro_id")}
+             "letras": v["letras"], "letras_total": v["letras_total"], "libro_id": v.get("libro_id"), "tipo": v.get("tipo")}
             for k, v in _traducciones.items() if not (v.get("listo") or v.get("error") or v.get("cancelar"))]
 
 
