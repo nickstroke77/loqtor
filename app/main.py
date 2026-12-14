@@ -3,6 +3,7 @@
 La voz y Gemma E4B quedan cargados; el resto se descarga solo (ver ASR_IDLE_MIN y TRAD_IDLE_MIN).
 """
 import asyncio
+import traceback
 import hashlib
 import json
 import os
@@ -104,6 +105,18 @@ async def solo_propio(request, call_next):
             return JSONResponse({"detail": "Pedido de otro sitio"}, status_code=403)
     return await call_next(request)
 _lock = threading.Lock()
+# Todo lo de MLX (cargar modelos y generar) corre en un único hilo: con MLX 0.32 un modelo solo se puede usar en el
+# hilo donde se cargó («There is no Stream(gpu, 0) in current thread»). Las tareas de este hilo no toman _lock.
+from concurrent.futures import ThreadPoolExecutor
+_MLX = ThreadPoolExecutor(max_workers=1, thread_name_prefix="mlx")
+
+
+def en_mlx(fn, *a, **kw):
+    if threading.current_thread().name.startswith("mlx"):
+        return fn(*a, **kw)
+    return _MLX.submit(fn, *a, **kw).result()
+
+
 _model = {"key": None, "obj": None, "last": 0.0}
 # Un solo modelo de lenguaje para el tono automático y para Charlar (en rioplatense charla mucho mejor
 # que el 4B que se usaba antes). Qwen3 "piensa" antes de responder si no se le pide que no: enable_thinking=False.
@@ -142,7 +155,7 @@ def llm_traducir():
             _pcache["cache"] = None
             mx.clear_cache()
         _pcache.update(cache=None, modelo=None)
-        _trad["obj"] = _cronometrar("trad", lambda: load(LLM_TRADUCIR))
+        _trad["obj"] = _cronometrar("trad", lambda: en_mlx(load, LLM_TRADUCIR))
     _trad["last"] = time.time()
     return _trad["obj"]
 
@@ -155,7 +168,7 @@ def llm():
         if _trad["obj"] is not None:
             _trad["obj"] = None
             mx.clear_cache()
-        _llm["obj"] = _cronometrar("e4b", lambda: load(LLM))
+        _llm["obj"] = _cronometrar("e4b", lambda: en_mlx(load, LLM))
     _llm["last"] = time.time()
     return _llm["obj"]
 
@@ -175,7 +188,7 @@ def clasificar(lista: list[str], disponibles: list[str]) -> list[str]:
         [{"role": "system", "content": CLASIFICADOR.format(opciones=opciones)}, {"role": "user", "content": u}],
         add_generation_prompt=True, tokenize=False, enable_thinking=False,
     )
-    r = generate(m, tok, p, max_tokens=20 + 8 * len(lista))
+    r = en_mlx(generate, m, tok, p, max_tokens=20 + 8 * len(lista))
     try:
         t = [str(x).strip().lower() for x in json.loads(r[r.index("{"): r.rindex("}") + 1]).get("tonos", [])]
     except (ValueError, AttributeError):
@@ -202,7 +215,7 @@ def get_model(key: str):
         _model["obj"] = None
         _model["key"] = None
         mx.clear_cache()
-        _model["obj"] = _cronometrar("voz", lambda: load_model(MODELOS[key]))
+        _model["obj"] = _cronometrar("voz", lambda: en_mlx(load_model, MODELOS[key]))
         _model["key"] = key
         _limitar_cache()
     _model["last"] = time.time()
@@ -218,9 +231,9 @@ def transcribir(f: Path) -> str:
 
     with _lock:
         if _asr["obj"] is None:
-            _asr["obj"] = _cronometrar("asr", lambda: cargar_asr(ASR))
+            _asr["obj"] = _cronometrar("asr", lambda: en_mlx(cargar_asr, ASR))
         _asr["last"] = time.time()
-        return _asr["obj"].generate(str(f), language="Spanish").text.strip()
+        return en_mlx(lambda: _asr["obj"].generate(str(f), language="Spanish").text.strip())
 
 
 _cargas: dict[str, float] = {}  # cuántos segundos tardó en cargar cada modelo la última vez
@@ -481,14 +494,13 @@ def _generar_con_lock(lista, por_frase, texto, auto, voz, kw, key, semilla, desd
         ultimo_tono[:] = tonos if any(r is not None for r in refs) else []
         for i, ((frase, pausa), t) in enumerate(zip(lista, tonos)):
             # Semilla fija: el mismo texto sale siempre igual. Otra semilla, otra lectura.
-            mx.random.seed(semilla * 100000 + desde + i)
             kw["text"] = frase
             if refs[i] is not None:
                 kw["ref_audio"] = str(refs[i] / "ref.wav")
                 kw["ref_text"] = (refs[i] / "ref.txt").read_text().strip()
             else:
                 kw["ref_audio"], kw["ref_text"] = base_ref
-            a = np.concatenate([np.array(r.audio) for r in m.generate(**kw, split_pattern="")])
+            a = en_mlx(_generar_voz, m, kw, semilla * 100000 + desde + i)
             if es_pregunta(frase):
                 # El modelo a veces dice una pregunta como si afirmara. Se prueban hasta 3 lecturas y queda
                 # la que más sube el tono al final, como cuando alguien pregunta.
@@ -496,14 +508,21 @@ def _generar_con_lock(lista, por_frase, texto, auto, voz, kw, key, semilla, desd
                 for extra in range(1, intentos):
                     if nota >= 0.08:
                         break
-                    mx.random.seed(semilla * 100000 + desde + i + 7919 * extra)
-                    b = np.concatenate([np.array(r.audio) for r in m.generate(**kw, split_pattern="")])
+                    b = en_mlx(_generar_voz, m, kw, semilla * 100000 + desde + i + 7919 * extra)
                     nb = subida(b, sr)
                     if nb > nota:
                         mejor, nota = b, nb
                 a = mejor
             _model["last"] = time.time()
             yield np.concatenate([igualar(recortar(a, sr), sr).astype(np.float32), np.zeros(int(sr * pausa), dtype=np.float32)]), sr
+
+
+def _generar_voz(m, kw: dict, semilla: int):
+    """Corre en el hilo de MLX."""
+    import mlx.core as mx
+
+    mx.random.seed(semilla)
+    return np.concatenate([np.array(r.audio) for r in m.generate(**dict(kw), split_pattern="")])
 
 
 def es_pregunta(frase: str) -> bool:
@@ -790,6 +809,7 @@ def _correr(tid: str, args, kw, vel):
         t["error"] = e.detail
     except Exception as e:  # noqa: BLE001
         t["error"] = str(e)
+        traceback.print_exc()  # el detalle, al log
     finally:
         gen.close()  # suelta el lock del modelo aunque el trabajo se haya cancelado a mitad de camino
 
@@ -1336,12 +1356,12 @@ def _llm_stream(mensajes: list[dict], max_tokens: int, clave: str | None = None,
                 n += 1
             n = min(n, len(toks) - 1)  # siempre se procesa al menos un token
             sobra = len(viejos) - n
-            if sobra <= 0 or (can_trim_prompt_cache(_pcache["cache"]) and trim_prompt_cache(_pcache["cache"], sobra) == sobra):
+            if sobra <= 0 or (can_trim_prompt_cache(_pcache["cache"]) and en_mlx(trim_prompt_cache, _pcache["cache"], sobra) == sobra):
                 cache = _pcache["cache"]
             else:
                 n = 0
         if cache is None:
-            n, cache = 0, make_prompt_cache(m)
+            n, cache = 0, en_mlx(make_prompt_cache, m)
         _pcache["clave"] = None  # mientras se escribe, la caché no es confiable
         it = stream_generate(m, tok, toks[n:], max_tokens=max_tokens, prompt_cache=cache,
                              sampler=make_sampler(temp=0.6, top_p=0.9),
@@ -1351,14 +1371,14 @@ def _llm_stream(mensajes: list[dict], max_tokens: int, clave: str | None = None,
         while True:
             with _lock:
                 _llm["last"] = time.time()
-                resp = next(it, None)
+                resp = en_mlx(next, it, None)
             if resp is None:
                 break
             gen.append(resp.token)
             yield resp.text
     finally:
         with _lock:
-            it.close()
+            en_mlx(it.close)
             if clave:
                 _pcache.update(clave=clave, modelo=m, cache=cache, toks=(toks + gen)[:cache[0].offset])
 
@@ -1632,6 +1652,7 @@ def _hablar(tid: str, voz: str, texto: str, audio: str, tts: dict | None):
         t["error"] = e.detail
     except Exception as e:  # noqa: BLE001
         t["error"] = str(e)
+        traceback.print_exc()  # el detalle, al log
 
 
 ELEGIR_HERRAMIENTA = """Sos el que decide si un asistente de voz necesita consultar algo antes de responder. Hoy es {hoy}. El asistente no sabe nada posterior a 2024 ni datos que cambian (precios, clima, resultados, noticias).
@@ -1803,13 +1824,13 @@ def _traducir_pedazo(texto: str) -> str:
                 time.sleep(0.02)
             with _lock:
                 _trad["last"] = time.time()
-                r = next(it, None)
+                r = en_mlx(next, it, None)
             if r is None:
                 break
             out += r.text
     finally:
         with _lock:
-            it.close()
+            en_mlx(it.close)
     return _sin_pensar(out)
 
 
@@ -1837,8 +1858,8 @@ def _traducir_lote(pedazos: list[str], cancelado=lambda: False) -> list[str] | N
         m, tok = llm_traducir()
         ps = [tok.apply_chat_template([{"role": "system", "content": TRADUCIR}, {"role": "user", "content": p}],
                                       add_generation_prompt=True, tokenize=True, enable_thinking=False) for p in pedazos]
-        gen = BatchGenerator(m, stop_tokens=[[t] for t in tok.eos_token_ids], sampler=make_sampler(temp=0.2))
-        uids = gen.insert(ps, [max(400, len(p)) for p in pedazos])
+        gen = en_mlx(BatchGenerator, m, stop_tokens=[[t] for t in tok.eos_token_ids], sampler=make_sampler(temp=0.2))
+        uids = en_mlx(gen.insert, ps, [max(400, len(p)) for p in pedazos])
         _limitar_cache()
     res = {u: [] for u in uids}
     try:
@@ -1849,7 +1870,7 @@ def _traducir_lote(pedazos: list[str], cancelado=lambda: False) -> list[str] | N
                 return None
             with _lock:
                 _trad["last"] = time.time()
-                rs = gen.next_generated()
+                rs = en_mlx(gen.next_generated)
             if not rs:
                 break
             for r in rs:
@@ -1859,7 +1880,7 @@ def _traducir_lote(pedazos: list[str], cancelado=lambda: False) -> list[str] | N
         import mlx.core as mx
 
         with _lock:
-            gen.close()
+            en_mlx(gen.close)
             mx.clear_cache()
     return [_sin_pensar(tok.decode(res[u])) for u in uids]
 
@@ -1917,6 +1938,7 @@ def _traducir(tid: str, pedazos: list[str]):
         _soltar_traductor()
     except Exception as e:  # noqa: BLE001
         t["error"] = str(e)
+        traceback.print_exc()  # el detalle, al log
         if t.get("cancelar"):
             (TRADUCCIONES / f"{tid}.json").unlink(missing_ok=True)
 

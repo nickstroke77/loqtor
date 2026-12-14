@@ -1305,7 +1305,7 @@ async function sonarTrabajo(id, d, turno, alTexto) {
   })();
   let i = 0;
   while (turno === chTurno) {
-    if (error) { avisar("Error: " + error); break; }
+    if (error) break; // el aviso lo da alTexto
     if (i < partes) {
       const u = await urls[i]; i++;
       if (turno !== chTurno) break;
@@ -1350,7 +1350,7 @@ async function enviarCharla(texto, audio = "") {
       d.firstChild ? (d.firstChild.textContent = t.texto) : d.append(t.texto);
       $("chLog").scrollTop = $("chLog").scrollHeight;
     }
-    if (t.error) { p.remove(); avisar("Error: " + t.error); }
+    if (t.error && !m.error) { m.error = true; p.remove(); avisar("No pude responder: la Mac tuvo un error. Probá de nuevo."); if (CONV.on) terminarConv(); }
     if (t.aviso && !m.aviso) { m.aviso = true; avisar(t.aviso); }
     if (t.fuentes?.length) ponerFuentes(d, t.fuentes);
   };
