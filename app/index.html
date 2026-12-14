@@ -1184,9 +1184,12 @@ async function leerTraduciendo(texto) {
   actualizarBarra();
   let listo = false;
   while (L.sesion === sesion && L.tr === j.id) {
-    const t = await (await fetch(`/api/traducir/${j.id}?desde=${partes.length}`)).json();
+    const rt = await fetch(`/api/traducir/${j.id}?desde=${partes.length}`);
+    const t = await rt.json();
     if (L.sesion !== sesion || L.tr !== j.id) return;
+    if (!rt.ok || t.cancelar) { avisar("Se canceló la traducción."); break; }
     if (t.error) { avisar("No se pudo traducir: " + t.error); break; }
+    if (t.aviso && !L.trAviso) { L.trAviso = true; avisar(t.aviso); }
     for (const p of t.partes || []) {
       partes.push(p);
       const d = await fetch("/api/dividir", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto: p }) });
