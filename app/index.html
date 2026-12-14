@@ -292,7 +292,7 @@ button.sec.peligro { background: #e5484d1a; color: #d93d42; }
 #versionesCaja { background: var(--panel); border-bottom: 1px solid var(--linea); padding: 6px 16px 10px; }
 #versionesCaja .version { max-width: 640px; }
 #cuerpo { flex: 1; overflow-y: auto; font-family: var(--lectura); font-size: 19px; line-height: 1.7; padding: 28px 20px 35vh; -webkit-overflow-scrolling: touch; }
-#cuerpo p { max-width: 66ch; margin: 0 auto 1.05em; }
+#cuerpo p { max-width: 58ch; margin: 0 auto 1.05em; }
 #cuerpo span.f { border-radius: 5px; padding: 2px 1px; cursor: pointer; transition: background .25s, color .25s, opacity .25s; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 #cuerpo span.f:hover { background: var(--acc-suave); }
 #cuerpo span.f.pend { opacity: .5; }
@@ -459,8 +459,8 @@ body.con-mini .charla-marco { height: calc(100vh - 56px - var(--mini)); }
 #nvTonos #tonos { display: block; }
 #tonos .tono:nth-child(2) { border-top: 0; padding-top: 0; }
 @media (max-width: 999px) {
-  .charla-marco { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); gap: 10px; height: calc(100dvh - var(--abajo) - 64px); }
-  body.con-mini .charla-marco { height: calc(100dvh - var(--abajo) - 64px - var(--mini)); }
+  .charla-marco { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); gap: 10px; height: calc(100dvh - var(--abajo) - 76px); }
+  body.con-mini .charla-marco { height: calc(100dvh - var(--abajo) - 76px - var(--mini)); }
   #pg-charlar { margin: 0 -4px; }
   .ch-voces { flex-direction: row; overflow-x: auto; overflow-y: hidden; gap: 6px; padding: 2px; scrollbar-width: none; }
   .ch-voz { flex: 0 0 auto; min-height: 0; padding: 6px 12px 6px 6px; border-radius: 30px; gap: 8px; }
@@ -476,6 +476,61 @@ body.con-mini .charla-marco { height: calc(100vh - 56px - var(--mini)); }
   .ficha-acc { justify-content: center; }
   #listaVoces { grid-template-columns: 1fr 1fr; }
   .vz-tarjeta .avatar.grande { width: 52px; height: 52px; }
+}
+/* Compu (MacBook y monitores): letra base 15 px, lateral compacta hasta 1400 px, todo usa el alto disponible */
+@media (min-width: 1000px) {
+  :root { --lateral: 92px; --alto: 38px; }
+  body { font-size: 15px; }
+  h2 { font-size: 15px; }
+  .ayuda { font-size: 13px; }
+  label { font-size: 12.5px; }
+  button.chico, .boton.chico { font-size: 13.5px; min-height: 32px; }
+  .seg button { font-size: 13.5px; min-height: 30px; }
+  .chip { font-size: 12.5px; }
+  .titulo-pagina { font-size: 26px; }
+  .libro-tit { font-size: 15.5px; }
+  .item .sub { font-size: 13px; }
+  .mini-info b { font-size: 14.5px; } .mini-info span { font-size: 13px; }
+  header { padding: 18px 8px; align-items: stretch; }
+  header .tit { justify-content: center; padding: 0; }
+  header .tit h1 { display: none; }
+  #pestanas button { flex-direction: column; justify-content: center; gap: 4px; min-height: 62px; padding: 6px 4px; font-size: 12px; }
+  #pestanas button .ico { width: 22px; height: 22px; }
+  main { padding: 32px 40px; }
+  main > section { max-width: 1120px; }
+  /* Escuchar: la caja de texto crece con la pantalla */
+  .entrada textarea#texto { min-height: clamp(130px, 24dvh, 340px); font-size: 16px; }
+  /* Lector: 65 a 75 letras por línea, centrado */
+  #cuerpo { font-size: clamp(19px, 1.2vw, 22px); padding: 48px 56px 35vh; }
+  #cuerpo p, #espera { max-width: 58ch; }
+  .lec-tit b { font-size: 16px; } .lec-tit span { font-size: 13px; }
+  /* Charlar: ocupa justo el alto de la ventana, sin doble scroll */
+  #pg-charlar { max-width: 1240px; }
+  .charla-marco { height: calc(100dvh - 64px); grid-template-columns: 260px minmax(0, 1fr); }
+  body.con-mini .charla-marco { height: calc(100dvh - 32px - var(--mini) - 24px); }
+  .msj { font-size: 15px; }
+}
+@media (min-width: 1400px) {
+  :root { --lateral: 232px; }
+  header { padding: 22px 14px; }
+  header .tit { justify-content: flex-start; padding: 0 8px; }
+  header .tit h1 { display: block; font-size: 18px; }
+  #pestanas button { flex-direction: row; justify-content: flex-start; gap: 12px; min-height: 42px; padding: 0 12px; font-size: 14.5px; }
+  #pestanas button .ico { width: 20px; height: 20px; }
+  main { padding: 40px 56px; }
+  .charla-marco { height: calc(100dvh - 80px); grid-template-columns: 280px minmax(0, 1fr); }
+  body.con-mini .charla-marco { height: calc(100dvh - 40px - var(--mini) - 24px); }
+}
+/* Celular: en la cabecera de Charlar, las herramientas van en una fila abajo */
+@media (max-width: 999px) {
+  .ch-cab { flex-wrap: wrap; row-gap: 8px; }
+  .ch-quien { display: contents; }
+  .ch-quien b { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ch-quien .chips, .ch-quien .ayuda { order: 9; flex: 1 1 100%; margin: 0; }
+  .ch-quien .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .ch-quien .chip { white-space: nowrap; flex: 0 0 auto; }
+  #motor { display: flex; width: 100%; }
+  #motor button { flex: 1 1 0; white-space: normal; min-height: 40px; line-height: 1.2; padding: 4px 8px; }
 }
 </style>
 </head>

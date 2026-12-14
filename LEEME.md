@@ -24,7 +24,7 @@ dejaría un hueco. Lo ya procesado de la charla se reaprovecha entre mensajes (c
 **Tu voz:** lo que decís por micrófono se guarda (`data/charlas/audios/<id>.m4a`, `GET /api/charla-audio/{id}`)
 y tu mensaje se puede tocar para escucharlo. «Olvidar charla» borra también esas grabaciones.
 
-**Personalidad (opcional):** en Voces → Editar, cada voz puede tener un texto que dice cómo es y cómo
+**Personalidad (opcional):** en la ficha de cada voz (Voces), cada voz puede tener un texto que dice cómo es y cómo
 responde (`data/voces/<voz>/personalidad.txt`, `PUT /api/voces/{voz}/personalidad`). Si está, va primero
 en las instrucciones y manda sobre el tono por defecto; viaja en el `.voz` al exportar.
 
@@ -45,7 +45,7 @@ Si venía de la Biblioteca o es largo (más de 15.000 letras), la traducción la
 y, si se reinicia el servicio, sigue desde ahí; la Biblioteca muestra las traducciones en curso (`GET /api/traducciones`).
 Cerrar el lector no corta la traducción de un libro. Un libro de 300 páginas tarda unas 5 o 6 horas.
 Después de traducir aparece «Bajar traducción» (un .txt con el texto en español), y con textos de hasta 80 frases
-queda también el audio entero de la lectura traducida, como siempre («Guardar» lo pasa a MP3 en Mis audios).
+queda también el audio entero de la lectura traducida, como siempre («Guardar MP3» lo deja en «Audios sueltos»).
 
 **Frases agrupadas:** cada vez que la voz genera pierde ~1,5 s fijos, así que `frases()` junta frases seguidas del mismo
 párrafo hasta ~160 letras (`UNIDAD`); una pregunta cierra el grupo. Con eso la calidad Normal pasó de 1,2 a 1,0 segundos
@@ -66,15 +66,14 @@ Los PDF importados antes de esto no tienen original: hay que volver a importarlo
 **Preparar audiolibro:** (antes «Descargar lectura completa») la Mac genera todo el audio de fondo
 (`data/exportes/<id>/f/<n>.mp3`, una MP3 por frase, y al final `completo.mp3`). Si viene de un libro de la Biblioteca
 (`libro_id` y la `clave` = sha1 del texto), al leer ese libro el lector usa esas frases (`/api/exportes/<id>/f/<n>`):
-suena sin esperas, con la voz y la calidad con que se preparó. Se pide desde Leer, desde la tarjeta del libro o se
-escucha desde «Mis audios» («Escuchar con el texto»).
+suena sin esperas, con la voz y la calidad con que se preparó. Se pide desde el menú ⋯ del texto (en la Biblioteca o en el lector).
 
 **Capítulos y temporizador:** el lector detecta títulos sueltos («Capítulo…», «Chapter…», «Prólogo», números romanos,
 títulos cortos en mayúsculas) y muestra el botón de índice. El temporizador para dormir para en 10–60 min (pausado
 no cuenta) o al empezar el próximo capítulo.
 
 **Alfred, el asistente (Charlar):** una voz con herramientas (archivo `data/voces/<voz>/herramientas`, una por
-renglón; se eligen en «Editar» de cada voz) es un asistente tipo ChatGPT. Alfred viene con Loqtor (`app/voces-base/`,
+renglón; se eligen en la ficha de cada voz) es un asistente tipo ChatGPT. Alfred viene con Loqtor (`app/voces-base/`,
 se copia la primera vez; si se borra, `data/voces-base.json` evita que vuelva): su prompt está en `personalidad.txt` (si falta, usa `ASISTENTE_PERSONALIDAD` de main.py). Antes de cada
 respuesta, el E4B decide (JSON, ~1,5 s) si hace falta consultar algo y qué, con `app/herramientas.py`: noticias (RSS
 de Google Noticias), Wikipedia (API), clima (Open-Meteo), dólar (DolarApi), leer un link (trafilatura) y «Buscar en
@@ -87,7 +86,7 @@ E4B inventaba en vez de buscar y el 12B tardaba 25–50 s y a veces se trababa �
 voz grave y cálida… mayordomo… acento rioplatense», leyendo el texto base. Está en `app/voces-base/alfred/ref.wav`.
 
 **Fotos de las voces:** `data/voces/<voz>/avatar.jpg` (256 px, recortada al centro por ffmpeg). Se cambia en
-«Editar» de cada voz; se ve en las tarjetas, en Charlar y en Leer, y viaja en el `.voz` exportado (con `herramientas`).
+la ficha de cada voz; se ve en las tarjetas, en Charlar y en el lector, y viaja en el `.voz` exportado (con `herramientas`).
 La de Alfred es un dibujo propio de un mayordomo (no la imagen de la película).
 
 **Modo conversación (Charlar):** manos libres. Mide el ruido de fondo, graba hasta que dejás de hablar (1,3 s de
@@ -131,7 +130,7 @@ Las voces "Descripta" (VoiceDesign) y "De fábrica" (CustomVoice) se sacaron el 
 genera cada una y se pegan con pausas medidas: 0,45 s después de punto, 0,55 s después de `…`,
 0,7 s entre párrafos. Las comas las maneja el modelo.
 
-**Tono automático** (casilla en Leer): si la voz tiene tonos grabados, un modelo de lenguaje local
+**Tono automático** (en Ajustes y en el lector): si la voz tiene tonos grabados, un modelo de lenguaje local
 (`mlx-community/gemma-4-e4b-it-4bit`, con `mlx-lm`, ~5 GB; desde el 2026-12-12. Antes Qwen3-4B y Qwen3-8B: el Gemma charla más natural en rioplatense y responde en 2 a 3 s en vez de 5 a 7) elige para cada frase qué
 grabación usar (ver «Voz con varios tonos»). El modelo que clona no acepta instrucciones de tono:
 el tono sale de cómo suena la grabación.
@@ -146,9 +145,9 @@ el tono sale de cómo suena la grabación.
   resumen en `memoria` (viñetas con datos de la persona y temas, prompt `CHARLA_RESUMEN`) y quedan en
   `archivo`. «Olvidar charla» (`DELETE /api/charla/{voz}`) borra todo.
 - La respuesta se dice frase por frase con `/api/trabajos`, con la calidad, la expresión y el tono
-  automático elegidos en Leer. Tocar una burbuja la repite. Demora: unos 4 s en responder y unos
+  automático de la Lectura por defecto (Ajustes). Tocar una burbuja la repite. Demora: unos 4 s en responder y unos
   5 s más hasta que suena la primera frase.
-- La web: un botón y una `<section>` más (`pg-charlar`), como cualquier sección.
+- La web: la sección `pg-charlar` (lista de voces + charla).
 
 **Misma lectura cada vez:** el modelo elige al azar al generar. Para que el mismo texto salga
 siempre igual, cada pedido usa una semilla fija (`semilla`, 0 por defecto). "+ Probar otra versión" en la
@@ -158,15 +157,67 @@ web suma una versión con la semilla siguiente, sin perder las anteriores; "Leer
 
 **Pronunciación:** `data/diccionario.json` (lista de `{de, a}`). Antes de generar, reemplaza cada
 palabra entera (sin importar mayúsculas) por cómo se tiene que decir.
-Cada fila tiene ▶ para escuchar cómo queda antes de guardar (`/api/tts` con `sin_diccionario: true`).
+Cada fila tiene un botón para escuchar cómo queda antes de guardar (`/api/tts` con `sin_diccionario: true`).
 
-**Pantalla:** cinco secciones: **Leer** (la voz se elige arriba; texto escrito, un archivo (libros y documentos de texto) o un link),
-**Charlar**, **Biblioteca**, **Voces** (tarjetas con cada voz: escuchar, editar, usar, exportar, eliminar; nueva
-voz e importar; pronunciación) y **Mis audios**. En la compu el menú va al costado; sin nada
-leyéndose, Leer es una sola columna angosta, y al leer pasa a dos columnas (controles a la izquierda
-y el texto en una hoja a la derecha). En el celular el menú va abajo, como en una app. El reproductor
-queda fijo abajo en todas las secciones. Modo claro y oscuro según el sistema. Para sumar una sección
-(por ejemplo «Charlar»): un botón en `#pestanas` con `data-p` y un `<section id="pg-…">`.
+**Pantalla** (rediseño 2026-12-14; «Loqtor son tus voces: cada voz te lee y charla con vos»). Cuatro secciones:
+- **Escuchar** (antes Leer + Biblioteca + Mis audios): arriba una sola caja para escribir o pegar un texto o un
+  link (si es `https://…` la web lo detecta, trae el artículo y lo lee: «Traer y leer»), «Elegir un archivo…» y
+  «Leer en voz alta». Todo lo que se lee queda solo en la Biblioteca (ya no hay «Guardar en Biblioteca»: un texto
+  pegado se guarda al leerlo, con la primera línea como título; el mismo texto no se duplica). Abajo,
+  «Seguir escuchando» (lo último a mitad) y la Biblioteca como lista, con búsqueda por título y filtros Todo / En
+  curso / Traduciendo / Con audio. Cada texto muestra chips (tipo, «Traduciendo al español» con avance, «En otro
+  idioma», «Audiolibro listo» / «Preparando audiolibro», MP3, PDF en español, voz con que se escuchó) y un menú ⋯
+  con solo lo que aplica: Desde el principio, Traducir al español, Preparar audiolibro, Bajar MP3, PDF en español /
+  Bajar PDF en español, Bajar traducción (o el texto), Editar el texto (lo pone en la caja; si se cambia, se guarda
+  como texto nuevo), Cancelar traducción, Cancelar o borrar el audiolibro, Quitar de la Biblioteca. Los MP3 que no son
+  el audiolibro de un texto (los «Guardar MP3» del lector) van en «Audios sueltos», al final.
+- **Lector**: se abre a pantalla completa dentro de Escuchar. Cabecera: Volver, título, voz (con foto), un botón
+  «Normal · Calidad normal» con velocidad, calidad, expresión y tono automático **de esa lectura**, y ⋯ (las acciones
+  del texto, «Probar otra versión» y «Dejar de leer»). Abajo: anterior, play/pausa, siguiente, avance (se toca para
+  saltar), Capítulos y Temporizador. Cambiar la voz o un ajuste mientras lee vuelve a generar desde la frase actual
+  (`aplicarCambios()`). Atajos en la compu: espacio pausa, ← → frase anterior/siguiente, Esc vuelve.
+- **Reproductor mini**: mientras hay una lectura, queda fijo abajo en toda la app (foto, título, capítulo, anterior,
+  pausa, siguiente, «Abrir», ✕ para dejar de leer). La lectura sigue al cambiar de sección (el `<audio id="vivo">`
+  está fuera de las secciones).
+- **Charlar**: a la izquierda las voces (abajo de la cabecera, en fila, en el celular), cada una con su charla
+  (`data/charlas/<voz>.json`) y un subtítulo: «Asistente · con herramientas», «Con personalidad» o «Para charlar».
+  Cabecera: foto, nombre, chips de herramientas, quién responde (Mac o Gemini), «Lo que recuerda» y «Olvidar charla».
+  Charla vacía: sugerencias según las herramientas («¿Cómo está el dólar hoy?»…). Al lado de cada fuente de un
+  asistente, «Escuchar esto» trae ese link, lo guarda en la Biblioteca y lo abre en el lector.
+- **Voces**: tarjetas (foto, nombre, tonos, herramientas, «Lee por defecto»). Tocar una abre su **ficha** en la misma
+  página: foto, Escuchar, Charlar, «Leer con esta voz» (la deja por defecto), ⋯ Exportar (.voz) / Eliminar, y nombre,
+  grabación principal, tonos, personalidad, herramientas y lo que recuerda de las charlas. «Nueva voz» sigue siendo el
+  asistente de 3 pasos (diálogo) e «Importar .voz» igual.
+- **Ajustes** (abajo en la lateral; cuarto ítem en la barra del celular): Lectura por defecto (voz, velocidad, calidad,
+  expresión, tono automático; se guarda en `data/config.json` con `PUT /api/config` y en el dispositivo), Respuestas
+  de Charlar (Mac o Gemini), Pronunciación, Copia de seguridad, instrucciones para el iPhone, «Bajar Loqtor para otra
+  Mac» y Acerca de (versión y modelos).
+
+En la compu el menú va al costado; en el celular, abajo como una app. La sección va en la dirección (`#escuchar`,
+`#charlar`, `#voces`, `#ajustes`). Íconos de línea (SVG en `ICO`, en el HTML `<i data-i="…">`), sin emojis. Las
+preguntas usan un diálogo propio (`confirmar()`), no el del navegador. Modo claro y oscuro según el sistema. Para
+sumar una sección: un botón en `#pestanas` con `data-p`, un `<section id="pg-…">` y el nombre en `SECCIONES`.
+
+**Voz y ajustes por texto:** cada texto de la Biblioteca recuerda con qué voz, velocidad, calidad, expresión y tono
+automático se escuchó la última vez (`ajustes` en `data/libros/<id>.json`, `PUT /api/libros/{id}/ajustes`) y los usa
+al reabrirlo. Sin eso, usa la Lectura por defecto.
+
+**Copia de seguridad** (Ajustes): `GET /api/copia` baja un .zip con las voces enteras (grabación, tonos, foto,
+personalidad, herramientas), las charlas con su memoria y las grabaciones de tu voz, la pronunciación, `config.json`,
+`voces-base.json` y los textos de la Biblioteca con su posición. No lleva MP3, PDF originales ni la clave de Gemini.
+Restaurar: `POST /api/copia/revisar` (sube el zip a `tmp/copias/`, dice qué trae y qué voces ya existen) y, después del
+diálogo de la página, `POST /api/copia/restaurar` `{token, existentes: "conservar"|"reemplazar"}`. Nunca borra: las
+voces que ya existen se dejan salvo que se elija reemplazarlas; los textos y palabras se suman si faltan.
+
+**Respuestas de Charlar con Gemini (opcional):** en Ajustes se elige «La Mac (Gemma, privado)» (la de siempre) o
+«Google Gemini (más rápido)». Con Gemini (`app/gemini.py`, API REST `generativelanguage.googleapis.com` con
+`urllib`, sin SDK) se hacen todas las partes de texto de Charlar: la decisión de herramientas del asistente, la
+respuesta y el resumen de memoria, con los mismos prompts. La clave de Google AI Studio va **solo** en
+`data/gemini.clave` (permisos 600; no está en `config.json`, ni en la copia ni en el `.voz`) y a la página vuelve
+enmascarada (`…abcd`). El modelo se elige de la lista de la API (`GET /api/gemini/modelos`; el sugerido es el Flash
+estable más nuevo); «Probar» (`POST /api/gemini/probar`) mide cuánto tarda. Si Gemini falla antes de responder (sin
+internet, 429 del plan gratis, clave inválida, 15 s sin respuesta), responde la Mac y la charla avisa «Respondió la
+Mac: Gemini no estaba disponible». La voz y la traducción siguen siempre en la Mac. Probado con una clave inválida.
 
 **Lector (textos largos, PDF, páginas web):** la web pide a `/api/dividir` las frases del texto y
 las muestra; la frase que suena queda resaltada y la pantalla la sigue. Tocar una frase salta ahí;
@@ -177,14 +228,14 @@ Cuando están todas, `/api/unir` arma el audio entero para guardarlo o bajarlo. 
 `tmp/trabajos/` y se borran a las 6 horas.
 
 **Biblioteca:** cada PDF o link que se trae queda guardado en `data/libros/<id>.json` (título,
-origen, texto, cantidad de frases y `pos`, la frase donde quedó). Un texto escrito se guarda con
-«Guardar en Biblioteca». Mientras lee, la web guarda la posición en la Mac (`PUT /api/libros/{id}/pos`),
+origen, texto, cantidad de frases y `pos`, la frase donde quedó). Un texto escrito se guarda solo al
+leerlo. Mientras lee, la web guarda la posición en la Mac (`PUT /api/libros/{id}/pos`),
 así se sigue desde cualquier dispositivo. Si se edita el texto cargado, deja de estar asociado
 (no pisa el guardado). Con textos de más de 80 frases o empezados a mitad no se arma el audio entero.
 
-**Descargar lectura completa:** en Leer, «Descargar lectura completa» le pide a la Mac el texto entero (un
+**Preparar audiolibro** (antes «Descargar lectura completa»): desde el menú ⋯ del texto, le pide a la Mac el texto entero (un
 libro, por ejemplo) en un MP3. Lo hace en segundo plano (se puede cerrar la página) y la web muestra la
-barra de avance y el tiempo que falta; queda en «Mis audios». Va de a
+avance en el texto de la Biblioteca; después, «Bajar MP3» en su menú. Va de a
 tandas de 8 frases, cada una en su MP3 en `data/exportes/<id>/`, y al final las une sin volver a
 codificar (64 kbps, mono). Entre tandas suelta el modelo, así se puede seguir usando el lector, aunque
 más lento. Si la Mac se reinicia, sigue desde la última tanda. Hace las descargas de a una.
@@ -207,21 +258,21 @@ guardarla (`EMPAREJAR`: mismo volumen y sin el retumbe grave de hablar pegado al
 generada se lleva al mismo volumen (`igualar`), así no salta al cambiar de tono. Las grabaciones que ya
 estaban se emparejaron el 2026-12-11; la original quedó al lado como `ref.orig.wav`.
 
-**Expresión:** en «Leer», al lado de la calidad: cuánto azar usa el modelo al generar (`EXPRESION` en
+**Expresión:** en Ajustes y en el lector, al lado de la calidad: cuánto azar usa el modelo al generar (`EXPRESION` en
 `main.py`). Cinco niveles: Muy estable (0,4), Estable (0,5), Normal (0,65, la predeterminada), Expresiva (0,8) y
 Muy expresiva (0,95, como la de fábrica). Cuanto más expresiva, suena más viva, pero en lecturas largas a veces se le escapa otra tonada.
 
-**Calidad:** se elige en «Leer», al lado de la velocidad, : Máxima (1.7B original, bf16: la mejor, pero
+**Calidad:** se elige en Ajustes (y por lectura en el lector), al lado de la velocidad: Máxima (1.7B original, bf16: la mejor, pero
 genera más lento de lo que se habla y puede pausar entre frases), Normal (1.7B de 8 bits, fluida) o
 Rápida (1.7B de 4 bits). En la API es `rapido`: `"max"`, `false` o `true`. La elección se recuerda en
 cada dispositivo. Los modelos 0.6B
 se dejaron: a veces devolvían audio vacío. Muestras para comparar: `muestras/calidad-*.m4a`.
 
-**Editar una voz:** «Editar» en cada tarjeta abre el nombre (`PUT /api/voces/{id}/nombre`), la
+**Editar una voz:** la ficha de cada voz tiene el nombre (`PUT /api/voces/{id}/nombre`), la
 grabación principal (escuchar, regrabar o subir otra: `POST /api/voces/{id}/principal`; la anterior
 queda como `ref.anterior.wav/txt`) y los tonos.
 
-**Voz con varios tonos:** en Voces → «Editar» de cada voz se graba la misma voz
+**Voz con varios tonos:** en la ficha de cada voz se graba la misma voz
 diciendo un texto fijo con cada emoción (alegre, triste, enojado, sorprendido, suave). Quedan en
 `data/voces/<voz>/tonos/<emoción>/ref.wav|ref.txt`. Con "Tono automático", el modelo de lenguaje
 clasifica cada frase (`clasificar()`, prompt `CLASIFICADOR`) entre "neutral" y los tonos grabados, y
@@ -233,11 +284,12 @@ qué tono usó cada frase (`GET /api/ultimos-tonos`). Los tonos entran en el `.v
 
 ## Datos
 
-- `data/config.json`: voz inicial, la que aparece la primera vez en un dispositivo (después cada
-  dispositivo recuerda la última que usó). Se edita a mano.
+- `data/config.json`: la Lectura por defecto (voz, velocidad, calidad, expresión, tono automático; se cambia en
+  Ajustes) y quién responde en Charlar (`motor`, `gemini_modelo`). Cada dispositivo recuerda además lo último que usó.
 - `data/voces/<nombre>/ref.wav` + `ref.txt`: voces guardadas (clonadas).
-- "Mis audios" es una sola lista de MP3, en `data/exportes/<id>/` (`completo.mp3` + `meta.json`): las lecturas
-  enteras de «Descargar lectura completa» y los textos cortos ya leídos que se guardan con «Guardar en Mis audios».
+- Los MP3 están en `data/exportes/<id>/` (`completo.mp3` + `meta.json`): los audiolibros (se ven en su texto de la
+  Biblioteca) y los textos cortos ya leídos que se guardan con «Guardar MP3» en el lector (en «Audios sueltos»).
+- `data/gemini.clave`: la clave de Gemini, si se cargó (600, fuera de la copia de seguridad).
 - Un mismo texto no se repite en la Biblioteca: si se trae de nuevo, se usa el que ya está (con su posición).
 
 ## API
@@ -257,6 +309,11 @@ qué tono usó cada frase (`GET /api/ultimos-tonos`). Los tonos entran en el `.v
   `GET /api/ultimos-tonos`.
 - `GET /api/voces/{nombre}/exportar`, `POST /api/voces/importar` (multipart: archivo).
 - `GET|POST /api/diccionario`.
+- `PUT /api/libros/{id}/ajustes` `{voz, velocidad, rapido, expresion, auto}`, `PUT /api/config` (los mismos: lectura por defecto).
+- `GET /api/copia` (zip), `POST /api/copia/revisar` (multipart: archivo) → `{token, voces, charlas, libros…}`,
+  `POST /api/copia/restaurar` `{token, existentes}`.
+- `GET|PUT /api/gemini` (`{motor, modelo, clave, borrar_clave}`; la clave vuelve enmascarada), `GET /api/gemini/modelos`,
+  `POST /api/gemini/probar`.
 
 ## Operación
 
@@ -270,7 +327,7 @@ qué tono usó cada frase (`GET /api/ultimos-tonos`). Los tonos entran en el `.v
 
 ## Instalar en otra Mac
 
-En la web, abajo del menú en la compu, «Bajar Loqtor para otra Mac» (`GET /api/instalador`) lo arma en el
+En la web, en Ajustes, «Bajar Loqtor para otra Mac» (`GET /api/instalador`) lo arma en el
 momento con lo que está en el repo. También `sh scripts/empaquetar.sh` arma `dist/Loqtor.zip` (solo el programa, sin datos ni voces de esta Mac).
 En la otra Mac (chip de Apple, unos 20 GB libres) se descomprime y se hace doble clic en
 `instalar.command`: instala Homebrew, Python 3.12 y ffmpeg si faltan, el programa en
@@ -280,7 +337,7 @@ navegador. `desinstalar.command` lo quita.
 
 **Actualizar esa Mac:** bajar el instalador de nuevo y volver a correrlo. El zip trae `VERSION`
 (fecha y commit, lo escribe `empaquetar.sh`); el instalador dice qué versión había y a cuál pasa,
-reemplaza el programa y las dependencias, no toca `data/` (voces, Biblioteca, charlas, Mis audios),
+reemplaza el programa y las dependencias, no toca `data/` (voces, Biblioteca, charlas, audios),
 borra los modelos de versiones viejas que ya no se usan y reinicia el servicio (espera a que el viejo
 baje antes de arrancarlo de nuevo). La versión se ve abajo del menú y al final de «Voces» (`/api/opciones` → `version`).
 Las instrucciones para quien lo instala están en `instalador/Leeme.txt`.
