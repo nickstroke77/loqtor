@@ -92,6 +92,7 @@ def probar():
         # Copia previa: solo la última, sin lo quitado
         pre = list((data / "archivo").glob("pre-migracion-*"))
         assert len(pre) == 1 and (pre[0] / "config.json").exists() and not (pre[0] / "charlas").exists()
+        assert "motor" not in json.loads((pre[0] / "config.json").read_text())  # lo quitado, ni en la copia
         # Biblioteca
         l2 = json.loads((data / "libros" / ("2" * 32 + ".json")).read_text())
         assert l2["pos"] == l2["total"] and l2["titulo"] and "creado" in l2 and "original" not in l2

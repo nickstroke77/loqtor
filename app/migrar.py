@@ -68,6 +68,10 @@ def copia_previa(data: Path, hoy: str) -> Path:
             d = dest / f.relative_to(data)
             d.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(f, d)
+    # Lo quitado no se guarda ni en la copia: la config va sin las claves viejas (Charlar, Gemini, buscador).
+    c = _leer(dest / "config.json")
+    if isinstance(c, dict) and any(k in c for k in CONFIG_VIEJA):
+        _escribir(dest / "config.json", {k: v for k, v in c.items() if k not in CONFIG_VIEJA})
     return dest
 
 
