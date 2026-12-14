@@ -3,6 +3,8 @@ noticias (el RSS de Google Noticias), Wikipedia (su API), el tiempo (Open-Meteo)
 página que pase la persona (trafilatura). No hay un buscador web general: los gratis bloquean a los programas."""
 
 import json
+import os
+import time
 import re
 import urllib.parse
 import urllib.request
@@ -13,12 +15,18 @@ AGENTE = "Loqtor/1.0 (asistente de voz personal)"
 
 # Nombre: (cómo se muestra al elegirla, descripción para el modelo que decide si usarla).
 CATALOGO = {
+    "web": ("Buscar en internet", "busca en internet (Google, Bing, DuckDuckGo...) y lee las primeras páginas: para cualquier dato concreto o actual que no cubran las otras herramientas, o cuando no sabés con seguridad. Consulta: lo que buscarías en Google."),
     "noticias": ("Noticias de hoy", "titulares recientes de Google Noticias (Argentina) sobre un tema: actualidad, deportes, política, precios, espectáculos. Consulta: el tema."),
     "wikipedia": ("Wikipedia", "el artículo de Wikipedia en español: personas, lugares, historia, ciencia, definiciones, obras. Consulta: el tema."),
     "clima": ("Clima", "el tiempo ahora y los próximos 4 días. Consulta: la ciudad (si no dice, Buenos Aires)."),
     "dolar": ("Dólar", "cotizaciones del dólar en Argentina (oficial, blue, MEP...). Consulta: \"\"."),
     "leer": ("Leer un link", "el texto de una página web. Consulta: el link que pasó la persona."),
 }
+
+
+def disponibles() -> dict:
+    """Las que se pueden usar en esta Mac (la de internet necesita SearXNG)."""
+    return {n: v for n, v in CATALOGO.items() if n != "web" or hay_buscador()}
 
 
 def descripcion(permitidas: list[str]) -> str:
@@ -28,6 +36,51 @@ def descripcion(permitidas: list[str]) -> str:
 def _get(url: str, timeout: int = 12) -> bytes:
     r = urllib.request.Request(url, headers={"User-Agent": AGENTE, "Accept-Language": "es-AR,es;q=0.9"})
     return urllib.request.urlopen(r, timeout=timeout).read()
+
+
+# SearXNG (metabuscador) en Docker en la misma Mac: ~/Services/searxng. En otra Mac, si no está, la herramienta no aparece.
+SEARXNG = os.environ.get("LOQTOR_SEARXNG", "http://127.0.0.1:18090")
+_hay_searxng = {"t": 0.0, "ok": False}
+
+
+def hay_buscador() -> bool:
+    if time.time() - _hay_searxng["t"] > 60:
+        try:
+            _get(SEARXNG + "/healthz", timeout=2)
+            _hay_searxng["ok"] = True
+        except Exception:  # noqa: BLE001
+            _hay_searxng["ok"] = False
+        _hay_searxng["t"] = time.time()
+    return _hay_searxng["ok"]
+
+
+def _texto_pagina(url: str, largo: int) -> str:
+    import trafilatura
+
+    try:
+        crudo = _get(url, timeout=8).decode("utf-8", "replace")
+    except Exception:  # noqa: BLE001
+        return ""
+    return (trafilatura.extract(crudo, include_comments=False, include_tables=True, favor_precision=True) or "").strip()[:largo]
+
+
+def web(consulta: str) -> tuple[str, list[str]]:
+    from concurrent.futures import ThreadPoolExecutor
+
+    d = json.loads(_get(SEARXNG + "/search?" + urllib.parse.urlencode({"q": consulta, "format": "json", "language": "es-AR"}), timeout=15))
+    res = [r for r in d.get("results", []) if r.get("url", "").startswith("http")][:6]
+    if not res:
+        return "No encontré resultados.", []
+    with ThreadPoolExecutor(3) as ex:
+        textos = list(ex.map(lambda r: _texto_pagina(r["url"], 2000), res[:3]))
+    partes = []
+    for i, r in enumerate(res):
+        p = f"[{i + 1}] {r.get('title', '')} ({urllib.parse.urlparse(r['url']).netloc})" + (f", {r['publishedDate'][:10]}" if r.get("publishedDate") else "")
+        p += f"\n{r.get('content', '')}"
+        if i < 3 and textos[i]:
+            p += f"\nTexto de la página:\n{textos[i]}"
+        partes.append(p)
+    return "\n\n".join(partes), [r["url"] for r in res[:3]]
 
 
 def noticias(tema: str) -> tuple[str, list[str]]:
@@ -111,7 +164,7 @@ def leer(url: str) -> tuple[str, list[str]]:
     return (t.strip()[:6000] or "No pude sacar texto de esa página."), [url]
 
 
-HERRAMIENTAS = {"noticias": noticias, "wikipedia": wikipedia, "clima": clima, "dolar": dolar, "leer": leer}
+HERRAMIENTAS = {"web": web, "noticias": noticias, "wikipedia": wikipedia, "clima": clima, "dolar": dolar, "leer": leer}
 
 
 def usar(nombre: str, arg: str) -> tuple[str, list[str]]:
@@ -121,5 +174,5 @@ def usar(nombre: str, arg: str) -> tuple[str, list[str]]:
         return f"La herramienta no respondió ({type(e).__name__}). Decile a la persona que no pudiste consultarlo.", []
 
 
-AVISO = {"noticias": "Buscando noticias sobre «{}»…", "wikipedia": "Buscando «{}» en Wikipedia…",
+AVISO = {"web": "Buscando en internet «{}»…", "noticias": "Buscando noticias sobre «{}»…", "wikipedia": "Buscando «{}» en Wikipedia…",
          "clima": "Mirando el tiempo en {}…", "dolar": "Mirando el dólar…", "leer": "Leyendo la página…"}

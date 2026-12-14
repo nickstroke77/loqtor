@@ -632,7 +632,7 @@ def opciones():
     )
     import herramientas
 
-    return {"emociones": list(EMOCIONES), "clones": clones, "herramientas": {n: v[0] for n, v in herramientas.CATALOGO.items()}, "default": cfg(), "cargado": _model["key"],
+    return {"emociones": list(EMOCIONES), "clones": clones, "herramientas": {n: v[0] for n, v in herramientas.disponibles().items()}, "default": cfg(), "cargado": _model["key"],
             "instalador": (BASE / ".git").exists(), "version": version()}
 
 
@@ -1132,8 +1132,9 @@ def herramientas_de(d: Path) -> list[str]:
     f = d / "herramientas"
     if not f.exists():
         return []
-    n = [x.strip() for x in f.read_text().split() if x.strip() in herramientas.CATALOGO]
-    return n or (list(herramientas.CATALOGO) if not f.read_text().strip() else [])
+    hay = herramientas.disponibles()
+    n = [x.strip() for x in f.read_text().split() if x.strip() in hay]
+    return n or (list(hay) if not f.read_text().strip() else [])
 
 
 def es_asistente(d: Path) -> bool:
@@ -1411,13 +1412,15 @@ def _hablar(tid: str, voz: str, texto: str, audio: str, tts: dict | None):
 
 ELEGIR_HERRAMIENTA = """Sos el que decide si un asistente de voz necesita consultar algo antes de responder. Hoy es {hoy}. El asistente no sabe nada posterior a 2024 ni datos que cambian (precios, clima, resultados, noticias).
 {herramientas}
-Decidí solo por el ÚLTIMO mensaje de la persona (la charla anterior es contexto, por si dice «¿y en Córdoba?»). Si para responder bien hace falta un dato actual o algo concreto que convenga chequear (una persona, un lugar, un hecho, una fecha, un resultado), elegí hasta dos herramientas con su consulta, bien específica y en español. Para «el último», «el más reciente», «este año» o algo que pudo pasar en 2025 o después, usá noticias. Si es charla, una opinión, un consejo, una cuenta, una receta, o explicar un concepto general (qué es la inflación, cómo funciona algo), no elijas ninguna.
+Decidí solo por el ÚLTIMO mensaje de la persona (la charla anterior es contexto, por si dice «¿y en Córdoba?»). Si para responder bien hace falta un dato actual o algo concreto que convenga chequear (una persona, un lugar, un hecho, una fecha, un resultado), elegí hasta dos herramientas con su consulta, bien específica y en español. Para «el último», «el más reciente», «este año» o algo que pudo pasar en 2025 o después, usá web (si no está, noticias). Si es charla, una opinión, un consejo, una cuenta, una receta, o explicar un concepto general (qué es la inflación, cómo funciona algo), no elijas ninguna.
 Respondé solo JSON. Primero, en "motivo", en pocas palabras, qué pide la persona y si hace falta algún dato de afuera. Ejemplos:
 {{"motivo": "pide una receta con lo que tiene: no hace falta buscar", "usar": []}}
 {{"motivo": "pregunta el clima de mañana: dato actual", "usar": [["clima", "Buenos Aires"]]}}
 {{"motivo": "quiere ayuda para escribir un mensaje: no hace falta buscar", "usar": []}}
 {{"motivo": "pregunta por una persona concreta: conviene chequear", "usar": [["wikipedia", "Gustavo Cerati"]]}}
-{{"motivo": "pregunta el ganador más reciente: puede ser de 2025 o después", "usar": [["noticias", "ganador Copa Libertadores"]]}}"""
+{{"motivo": "pregunta el ganador más reciente: puede ser de 2025 o después", "usar": [["web", "ganador Copa Libertadores 2026"]]}}
+{{"motivo": "pregunta un dato concreto (horario, precio, dirección, cómo hacer un trámite)", "usar": [["web", "horario atención ANSES Pilar"]]}}
+(Usá solo herramientas de la lista de arriba.)"""
 
 
 def _elegir_herramientas(msgs: list[dict], permitidas: list[str]) -> list[tuple[str, str]]:
