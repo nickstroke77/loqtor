@@ -214,6 +214,17 @@ def _reaper():
 threading.Thread(target=_reaper, daemon=True).start()
 
 
+def _limitar_cache():
+    # MLX se guarda la memoria que suelta para reusarla. Con la voz y el traductor cargados a la vez, esa reserva
+    # llegó a ocupar varios GB y la Mac empezó a usar el disco como memoria (todo se volvía muy lento).
+    import mlx.core as mx
+
+    mx.set_cache_limit(1 << 30)
+
+
+_limitar_cache()
+
+
 def slug(s: str) -> str:
     s = re.sub(r"[^a-z0-9áéíóúñü_-]+", "-", s.strip().lower()).strip("-")
     return s[:40]
@@ -1404,24 +1415,42 @@ def _sin_pensar(out: str) -> str:
 LOTE_TRADUCIR = 4
 
 
-def _traducir_lote(pedazos: list[str]) -> list[str]:
-    from mlx_lm import batch_generate
+def _traducir_lote(pedazos: list[str], cancelado=lambda: False) -> list[str] | None:
+    """Traduce varios pedazos a la vez. Va paso a paso y suelta el lock entre pasos, dándole prioridad a la voz:
+    así se puede escuchar mientras traduce, sin que la lectura se trabe. None si se canceló en el medio."""
+    import importlib
+
     from mlx_lm.sample_utils import make_sampler
 
-    if len(pedazos) == 1:
-        return [_traducir_pedazo(pedazos[0])]
+    BatchGenerator = importlib.import_module("mlx_lm.generate").BatchGenerator
     with _lock:
         m, tok = llm_traducir()
         ps = [tok.apply_chat_template([{"role": "system", "content": TRADUCIR}, {"role": "user", "content": p}],
                                       add_generation_prompt=True, tokenize=True, enable_thinking=False) for p in pedazos]
-        try:
-            r = batch_generate(m, tok, ps, max_tokens=[max(400, len(p)) for p in pedazos], sampler=make_sampler(temp=0.2))
-            _trad["last"] = time.time()
-            return [_sin_pensar(x) for x in r.texts]
-        except RuntimeError:  # sin memoria para el lote: de a uno
-            import mlx.core as mx
+        gen = BatchGenerator(m, stop_tokens=[[t] for t in tok.eos_token_ids], sampler=make_sampler(temp=0.2))
+        uids = gen.insert(ps, [max(400, len(p)) for p in pedazos])
+    res = {u: [] for u in uids}
+    try:
+        while True:
+            while _voz_espera[0]:
+                time.sleep(0.02)
+            if cancelado():
+                return None
+            with _lock:
+                _trad["last"] = time.time()
+                rs = gen.next_generated()
+            if not rs:
+                break
+            for r in rs:
+                if r.finish_reason != "stop":
+                    res[r.uid].append(r.token)
+    finally:
+        import mlx.core as mx
+
+        with _lock:
+            gen.close()
             mx.clear_cache()
-    return [_traducir_pedazo(p) for p in pedazos]
+    return [_sin_pensar(tok.decode(res[u])) for u in uids]
 
 
 def _soltar_traductor():
@@ -1467,7 +1496,9 @@ def _traducir(tid: str, pedazos: list[str]):
                     continue  # vuelve arriba: si mientras tanto se canceló, corta ahí
             if resultado is None:
                 grupo = pedazos[len(t["partes"]):len(t["partes"]) + LOTE_TRADUCIR]
-                resultado = _traducir_lote(grupo)
+                resultado = _traducir_lote(grupo, lambda: t.get("cancelar"))
+                if resultado is None:
+                    continue  # se canceló: arriba se corta
             for p, r in zip(grupo, resultado):
                 t["partes"].append(r.strip() or p)
                 t["letras"] += len(p)

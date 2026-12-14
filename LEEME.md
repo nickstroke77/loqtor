@@ -35,8 +35,11 @@ modelo más grande que el de Charlar (`mlx-community/gemma-4-12B-it-4bit`, ~7 GB
 prompt `TRADUCIR` (voseo, raya de diálogo, modismos por su equivalente). `GET /api/traducir/{id}?desde=N` da el
 avance y las partes nuevas; `DELETE` cancela. Se compararon TranslateGemma 12B (usted/tú, errores) y Gemma 4 E4B
 (rápido pero erra tiempos verbales): el 12B fue el mejor. Unas 30 letras por segundo (una página por minuto).
-No se traduce mientras se lee: en la Mac mini (M4, 24 GB) la voz sola ya sale más lenta de lo que se escucha
-y las dos cosas juntas cortaban la lectura. Al terminar, el modelo se descarga para dejarle la memoria a la voz.
+Se lee mientras traduce: apenas llega la primera tanda (4 pedazos, ~1 min con el modelo cargado) arranca a leer.
+La Mac traduce paso a paso con `BatchGenerator` y suelta el lock entre pasos; la voz tiene prioridad (`_voz_espera`),
+y la traducción avanza en los ratos en que la voz ya tiene audio de sobra. Prueba con calidad Normal: 7 minutos
+de lectura con una sola pausa de 4 s. `mx.set_cache_limit(1 GB)`: sin eso, la reserva de MLX llegó a 17 GB y la Mac
+se quedaba sin memoria.
 Si venía de la Biblioteca o es largo (más de 15.000 letras), la traducción la guarda el servidor como otro libro,
 «… (en español)», aunque nadie tenga la página abierta. Mientras traduce, el avance se guarda en `data/traducciones/`
 y, si se reinicia el servicio, sigue desde ahí; la Biblioteca muestra las traducciones en curso (`GET /api/traducciones`).
