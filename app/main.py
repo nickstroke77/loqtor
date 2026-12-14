@@ -633,7 +633,9 @@ def opciones():
     import herramientas
 
     return {"emociones": list(EMOCIONES), "clones": clones, "herramientas": {n: v[0] for n, v in herramientas.disponibles().items()}, "default": cfg(), "cargado": _model["key"],
-            "instalador": (BASE / ".git").exists(), "version": version()}
+            "instalador": (BASE / ".git").exists(), "version": version(),
+            "modelos": {"Voz": MODELOS["clon"].split("/")[-1], "Charlar y tono automático": LLM.split("/")[-1],
+                        "Traducción": LLM_TRADUCIR.split("/")[-1], "Transcripción": ASR.split("/")[-1]}}
 
 
 def version() -> str:
@@ -795,8 +797,20 @@ def _libro(lid: str) -> Path:
     return f
 
 
+_ES = set("el la los las de del que y en un una es por con para no se lo como más pero sus le ya o este sí porque esta entre "
+          "cuando muy sin sobre también me hasta hay donde quien desde todo nos durante uno ni contra ese eso".split())
+
+
+def parece_espanol(t: str) -> bool:
+    """Lo mismo que pareceEspanol() en index.html: cuenta palabras comunes del español."""
+    p = re.findall(r"[a-záéíóúñü]+", t[:4000].lower())
+    return len(p) < 8 or sum(w in _ES for w in p) / len(p) > 0.12
+
+
 def _resumen(d: dict) -> dict:
     r = {k: d.get(k) for k in ("id", "titulo", "origen", "pos", "total", "creado", "actualizado")}
+    r["espanol"] = parece_espanol(d.get("texto", ""))
+    r["ajustes"] = d.get("ajustes")
     r["original"] = bool(d.get("original"))
     r["pdf_es"] = (PDF_ES / f"{d['id']}.pdf").exists()
     return r
@@ -852,6 +866,37 @@ def posicion_libro(lid: str, payload: dict):
     d["actualizado"] = time.strftime("%Y-%m-%d %H:%M")
     f.write_text(json.dumps(d, ensure_ascii=False))
     return _resumen(d)
+
+
+AJUSTES_LECTURA = {"voz": str, "velocidad": float, "expresion": str, "auto": bool}
+
+
+def _ajustes_validos(payload: dict) -> dict:
+    a = {k: t(payload[k]) for k, t in AJUSTES_LECTURA.items() if payload.get(k) is not None}
+    if "rapido" in payload:
+        a["rapido"] = "max" if payload["rapido"] == "max" else bool(payload["rapido"])
+    if "velocidad" in a:
+        a["velocidad"] = max(0.5, min(2.0, a["velocidad"]))
+    return a
+
+
+@app.put("/api/libros/{lid}/ajustes")
+def ajustes_libro(lid: str, payload: dict):
+    """Con qué voz, velocidad, calidad y expresión se escuchó este texto la última vez (se usan al reabrirlo)."""
+    f = _libro(lid)
+    d = json.loads(f.read_text())
+    d["ajustes"] = _ajustes_validos(payload)
+    f.write_text(json.dumps(d, ensure_ascii=False))
+    return _resumen(d)
+
+
+@app.put("/api/config")
+def guardar_config(payload: dict):
+    """La lectura por defecto (Ajustes): voz, velocidad, calidad, expresión y tono automático."""
+    c = cfg()
+    c.update(_ajustes_validos(payload))
+    CONFIG.write_text(json.dumps(c, ensure_ascii=False, indent=1))
+    return c
 
 
 @app.delete("/api/libros/{lid}")
