@@ -608,7 +608,8 @@ def nombre_voz(d: Path) -> str:
 @app.get("/api/opciones")
 def opciones():
     clones = sorted(
-        ({"id": p.name, "nombre": nombre_voz(p), "tonos": tonos_de(p), "segundos": round(duracion_wav(p / "ref.wav"), 1), "personalidad": personalidad(p)} for p in VOCES.iterdir() if (p / "ref.wav").exists()),
+        ({"id": p.name, "nombre": nombre_voz(p), "tonos": tonos_de(p), "segundos": round(duracion_wav(p / "ref.wav"), 1), "personalidad": personalidad(p),
+          "avatar": int((p / "avatar.jpg").stat().st_mtime) if (p / "avatar.jpg").exists() else 0} for p in VOCES.iterdir() if (p / "ref.wav").exists()),
         key=lambda c: c["nombre"].lower(),
     )
     return {"emociones": list(EMOCIONES), "clones": clones, "default": cfg(), "cargado": _model["key"],
@@ -1884,6 +1885,39 @@ def cambiar_personalidad(nombre: str, texto: str = Form("")):
     return {"personalidad": t}
 
 
+@app.put("/api/voces/{nombre}/avatar")
+async def cambiar_avatar(nombre: str, foto: UploadFile = File(...)):
+    """Guarda la foto de la voz: recortada al centro en cuadrado de 256 px (JPEG)."""
+    d = VOCES / slug(nombre)
+    if not (d / "ref.wav").exists():
+        raise HTTPException(404, "No existe esa voz")
+    raw = d / f"subida-{uuid.uuid4().hex}"
+    raw.write_bytes(await foto.read())
+    try:
+        r = await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-frames:v", "1",
+                                    "-vf", "crop='min(iw,ih)':'min(iw,ih)',scale=256:256", "-q:v", "3", str(d / "avatar.jpg")],
+                                    capture_output=True, timeout=30)
+        if r.returncode:
+            raise HTTPException(400, "No pude leer esa imagen")
+    finally:
+        raw.unlink(missing_ok=True)
+    return {"avatar": int((d / "avatar.jpg").stat().st_mtime)}
+
+
+@app.delete("/api/voces/{nombre}/avatar")
+def borrar_avatar(nombre: str):
+    (VOCES / slug(nombre) / "avatar.jpg").unlink(missing_ok=True)
+    return {"ok": True}
+
+
+@app.get("/api/voces/{nombre}/avatar")
+def ver_avatar(nombre: str):
+    f = VOCES / slug(nombre) / "avatar.jpg"
+    if not f.exists():
+        raise HTTPException(404)
+    return FileResponse(f, media_type="image/jpeg", headers={"Cache-Control": "max-age=31536000"})
+
+
 @app.put("/api/voces/{nombre}/nombre")
 def renombrar_voz(nombre: str, nuevo: str = Form(...)):
     """Cambia el nombre que se muestra (la carpeta queda igual)."""
@@ -1976,6 +2010,9 @@ def exportar_voz(nombre: str):
         z.writestr("nombre.txt", nombre_voz(d))
         if personalidad(d):
             z.writestr("personalidad.txt", personalidad(d))
+        for extra_f in ("avatar.jpg", "herramientas"):
+            if (d / extra_f).exists():
+                z.write(d / extra_f, extra_f)
         for e in tonos_de(d):
             z.write(d / "tonos" / e / "ref.wav", f"tonos/{e}/ref.wav")
             z.writestr(f"tonos/{e}/ref.txt", (d / "tonos" / e / "ref.txt").read_text())
@@ -1995,6 +2032,8 @@ async def importar_voz(archivo: UploadFile = File(...)):
         nombre = z.read("nombre.txt").decode().strip() if "nombre.txt" in nombres else Path(archivo.filename or "voz").stem
         ref_wav, ref_txt = z.read("ref.wav"), z.read("ref.txt").decode()
         pers = z.read("personalidad.txt").decode().strip() if "personalidad.txt" in nombres else ""
+        foto = z.read("avatar.jpg") if "avatar.jpg" in nombres else b""
+        asistente = "herramientas" in nombres
         extra = {e: (z.read(f"tonos/{e}/ref.wav"), z.read(f"tonos/{e}/ref.txt").decode())
                  for e in EMOCIONES if {f"tonos/{e}/ref.wav", f"tonos/{e}/ref.txt"} <= nombres}
     except (zipfile.BadZipFile, ValueError, KeyError, UnicodeDecodeError):
@@ -2017,6 +2056,10 @@ async def importar_voz(archivo: UploadFile = File(...)):
     (d / "nombre.txt").write_text(nombre[:1].upper() + nombre[1:])
     if pers:
         (d / "personalidad.txt").write_text(pers[:3000])
+    if foto[:3] == b"\xff\xd8\xff" and len(foto) < 2_000_000:  # solo un JPEG chico, como el que se guarda acá
+        (d / "avatar.jpg").write_bytes(foto)
+    if asistente:
+        (d / "herramientas").touch()
     for e, (wav, txt) in extra.items():
         t = d / "tonos" / e
         t.mkdir(parents=True)
