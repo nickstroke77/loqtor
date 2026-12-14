@@ -63,6 +63,21 @@ quedan como estaban. Es una traducción más (persiste y se retoma, `tipo: "pdf"
 `data/pdf_es/<libro>.pdf` y la tarjeta pasa a «Bajar PDF en español». Borrar el libro borra los dos archivos.
 Los PDF importados antes de esto no tienen original: hay que volver a importarlos.
 
+**Preparar audiolibro:** (antes «Descargar lectura completa») la Mac genera todo el audio de fondo
+(`data/exportes/<id>/f/<n>.mp3`, una MP3 por frase, y al final `completo.mp3`). Si viene de un libro de la Biblioteca
+(`libro_id` y la `clave` = sha1 del texto), al leer ese libro el lector usa esas frases (`/api/exportes/<id>/f/<n>`):
+suena sin esperas, con la voz y la calidad con que se preparó. Se pide desde Leer, desde la tarjeta del libro o se
+escucha desde «Mis audios» («Escuchar con el texto»).
+
+**Capítulos y temporizador:** el lector detecta títulos sueltos («Capítulo…», «Chapter…», «Prólogo», números romanos,
+títulos cortos en mayúsculas) y muestra el botón de índice. El temporizador para dormir para en 10–60 min (pausado
+no cuenta) o al empezar el próximo capítulo.
+
+**Modo conversación (Charlar):** manos libres. Mide el ruido de fondo, graba hasta que dejás de hablar (1,3 s de
+silencio), lo pasa a texto, responde en voz alta y vuelve a escuchar. Tocar el botón mientras responde la corta.
+Se probó Gemma 4 12B para charlar: responde más natural pero tarda ~3 s más por turno y una vez inventó un dato;
+se quedó el E4B. El AAC de ffmpeg a veces se cuelga con una grabación: `/api/escuchar` le pone 20 s de límite.
+
 **Importar:** mientras sube un archivo (con porcentaje) o trae un link, se ve un aviso con barra y los botones quedan
 apagados hasta que el texto está listo y guardado en la Biblioteca.
 

@@ -1725,8 +1725,14 @@ async def escuchar(audio: UploadFile = File(...)):
         # Se guarda la grabación para poder volver a escuchar lo que dijiste en la charla.
         aid = uuid.uuid4().hex
         (CHARLAS / "audios").mkdir(parents=True, exist_ok=True)
-        await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-i", str(wav), "-c:a", "aac", "-b:a", "64k",
-                                                 str(CHARLAS / "audios" / f"{aid}.m4a")], capture_output=True)
+        # Con algunas grabaciones el codificador AAC de ffmpeg se queda colgado: con un límite, la charla sigue
+        # igual (solo que esa grabación no se puede volver a escuchar).
+        try:
+            await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-i", str(wav), "-c:a", "aac", "-b:a", "64k",
+                                                     str(CHARLAS / "audios" / f"{aid}.m4a")], capture_output=True, timeout=20)
+        except subprocess.TimeoutExpired:
+            (CHARLAS / "audios" / f"{aid}.m4a").unlink(missing_ok=True)
+            aid = ""
     return {"texto": texto, "audio": aid}
 
 

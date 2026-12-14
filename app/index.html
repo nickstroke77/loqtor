@@ -260,6 +260,8 @@ dialog label:not(.boton) { margin-top: 12px; }
 .ch-redactar button { width: 42px; min-height: 42px; padding: 0; border-radius: 50%; flex: 0 0 auto; }
 .ch-mic { background: var(--acc-suave); color: var(--acc); }
 .ch-mic.grabando { background: #e5484d; color: #fff; animation: latir 1s infinite; }
+#chConversar.on { background: #e5484d; color: #fff; }
+#chConversar.on.escucha { animation: latir 1s infinite; }
 @keyframes latir { 50% { box-shadow: 0 0 0 6px #e5484d33; } }
 
 /* Celular: menú abajo */
@@ -431,7 +433,11 @@ dialog label:not(.boton) { margin-top: 12px; }
     <textarea id="chTexto" rows="1" placeholder="Escribí o tocá el micrófono…"></textarea>
     <button id="chEnviar" title="Enviar"><svg class="ico" viewBox="0 0 24 24" fill="currentColor"><path d="M3 20.5 21 12 3 3.5 3 10l12 2-12 2z"/></svg></button>
   </div>
-  <label class="chk" style="margin-top:10px"><input type="checkbox" id="chVoz" checked> Responder en voz alta</label>
+  <div class="fila" style="margin-top:10px;align-items:center;flex-wrap:wrap">
+    <button id="chConversar" class="sec" title="Charlar sin tocar nada: te escucha, responde y vuelve a escucharte">🎙 Modo conversación</button>
+    <span id="chEstado" class="ayuda" style="margin:0"></span>
+    <label class="chk" style="margin-left:auto"><input type="checkbox" id="chVoz" checked> Responder en voz alta</label>
+  </div>
   <details class="tarjeta" id="chMemoria" style="margin-top:12px"><summary>Lo que recuerda de charlas anteriores</summary><p id="chMemoriaTxt" class="ayuda" style="white-space:pre-line"></p></details>
 </section>
 
@@ -568,6 +574,7 @@ function pestana(p) {
   if (p === "biblio") listarLibros();
   if (p === "voces") pintarVoces();
   if (p === "charlar") abrirCharla();
+  if (p !== "charlar" && CONV.on) terminarConv(); // fuera de Charlar no se sigue escuchando
   scrollTo({ top: 0 });
 }
 document.querySelectorAll("#pestanas button").forEach(b => b.onclick = () => pestana(b.dataset.p));
@@ -775,6 +782,86 @@ $("chMic").onclick = ev => {
     enviarCharla(j.texto, j.audio);
   });
 };
+// ---------- Modo conversación (manos libres) ----------
+// Te escucha; cuando dejás de hablar (un silencio de algo más de un segundo) manda lo que dijiste, responde en voz
+// alta y vuelve a escucharte. Tocar el botón mientras habla la corta y te escucha; tocarlo mientras escucha, termina.
+var CONV = { on: false, stream: null, ctx: null, an: null, grab: null };
+function estadoConv(t, escucha) {
+  $("chEstado").textContent = t;
+  $("chConversar").classList.toggle("escucha", !!escucha);
+}
+function nivel() {
+  const d = new Float32Array(CONV.an.fftSize); CONV.an.getFloatTimeDomainData(d);
+  let s = 0; for (const x of d) s += x * x; return Math.sqrt(s / d.length);
+}
+// Graba hasta que la persona habla y después se queda callada. null si se apagó el modo o no habló.
+async function escucharTurno() {
+  const trozos = [], g = new MediaRecorder(CONV.stream);
+  CONV.grab = g;
+  g.ondataavailable = e => e.data.size && trozos.push(e.data);
+  const fin = new Promise(res => g.onstop = res);
+  g.start(250);
+  estadoConv("Te escucho…", true);
+  // El ruido de fondo de los primeros instantes marca desde dónde es voz.
+  let fondo = 0; for (let k = 0; k < 6; k++) { await espera(50); fondo = Math.max(fondo, nivel()); }
+  const umbral = Math.max(0.015, fondo * 2.5);
+  let hablo = 0, ultimaVoz = 0; const t0 = Date.now();
+  while (CONV.on && g.state === "recording") {
+    await espera(60);
+    const v = nivel(), ahora = Date.now();
+    if (v > umbral) { if (!hablo) hablo = ahora; ultimaVoz = ahora; }
+    if (hablo && ultimaVoz - hablo > 300 && ahora - ultimaVoz > 1300) break;   // habló y se calló
+    if (hablo && ahora - hablo > 60000) break;                                  // como mucho un minuto
+    if (!hablo && ahora - t0 > 120000) { CONV.on = false; break; }              // dos minutos sin hablar: termina
+  }
+  if (g.state === "recording") g.stop();
+  await fin;
+  CONV.grab = null;
+  if (!CONV.on || !hablo || ultimaVoz - hablo < 300) return null;
+  return new Blob(trozos, { type: g.mimeType || "audio/mp4" });
+}
+async function conversar() {
+  try { CONV.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+  catch { avisar("No pude usar el micrófono: revisá el permiso del navegador."); return; }
+  CONV.ctx = new AudioContext(); CONV.an = CONV.ctx.createAnalyser(); CONV.an.fftSize = 1024;
+  CONV.ctx.createMediaStreamSource(CONV.stream).connect(CONV.an);
+  CONV.on = true; $("chConversar").classList.add("on"); $("chConversar").textContent = "■ Terminar conversación";
+  $("chVoz").checked = true;
+  while (CONV.on) {
+    const blob = await escucharTurno();
+    if (!CONV.on) break;
+    if (!blob) continue;
+    estadoConv("Pensando…");
+    const f = new FormData(); f.append("audio", blob, "voz");
+    const r = await fetch("/api/escuchar", { method: "POST", body: f });
+    const j = await r.json().catch(() => ({}));
+    if (!CONV.on) break;
+    if (!r.ok || !j.texto) { estadoConv("No te entendí, repetilo."); await espera(900); continue; }
+    CONV.respondiendo = true;
+    const conv = enviarCharla(j.texto, j.audio);
+    // Cuando empieza a sonar, se avisa que está hablando.
+    const marca = setInterval(() => { if (!chAudio.paused) estadoConv("Hablando… (tocá el botón para cortarla)"); }, 200);
+    await conv;
+    clearInterval(marca); CONV.respondiendo = false;
+  }
+  terminarConv();
+}
+function terminarConv() {
+  CONV.on = false;
+  if (CONV.grab?.state === "recording") CONV.grab.stop();
+  CONV.stream?.getTracks().forEach(t => t.stop()); CONV.stream = null;
+  CONV.ctx?.close(); CONV.ctx = null;
+  $("chConversar").classList.remove("on", "escucha"); $("chConversar").textContent = "🎙 Modo conversación";
+  estadoConv("");
+}
+$("chConversar").onclick = () => {
+  destrabarAudio();
+  if (!CONV.on) { conversar(); return; }
+  // Mientras responde: la corta y vuelve a escuchar. Mientras escucha: termina la conversación.
+  if (CONV.respondiendo) { chTurno++; chAudio.pause(); return; }
+  terminarConv();
+};
+
 $("chOlvidar").onclick = async () => {
   const n = vozDe(vozChat())?.nombre || "";
   if (!confirm(`¿Olvidar toda la charla con ${n}, también lo que recuerda? No se puede deshacer.`)) return;
