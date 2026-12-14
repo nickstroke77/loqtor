@@ -73,8 +73,9 @@ escucha desde «Mis audios» («Escuchar con el texto»).
 títulos cortos en mayúsculas) y muestra el botón de índice. El temporizador para dormir para en 10–60 min (pausado
 no cuenta) o al empezar el próximo capítulo.
 
-**Alfred, el asistente (Charlar):** una voz con el archivo `data/voces/<voz>/herramientas` (vacío) es un asistente tipo
-ChatGPT: su prompt está en `personalidad.txt` (si falta, usa `ASISTENTE_PERSONALIDAD` de main.py). Antes de cada
+**Alfred, el asistente (Charlar):** una voz con herramientas (archivo `data/voces/<voz>/herramientas`, una por
+renglón; se eligen en «Editar» de cada voz) es un asistente tipo ChatGPT. Alfred viene con Loqtor (`app/voces-base/`,
+se copia la primera vez; si se borra, `data/voces-base.json` evita que vuelva): su prompt está en `personalidad.txt` (si falta, usa `ASISTENTE_PERSONALIDAD` de main.py). Antes de cada
 respuesta, el E4B decide (JSON, ~1,5 s) si hace falta consultar algo y qué, con `app/herramientas.py`: noticias (RSS
 de Google Noticias), Wikipedia (API), clima (Open-Meteo), dólar (DolarApi) y leer un link (trafilatura). Todo gratis y
 sin claves. No hay buscador web general: DuckDuckGo bloquea a los programas. Los datos van con el mensaje y la

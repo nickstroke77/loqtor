@@ -82,6 +82,8 @@ details > summary::-webkit-details-marker { display: none; }
 .chk input:disabled:checked { background: var(--linea); }
 .chk input:disabled:checked::after { left: 3px; }
 .ico { width: 18px; height: 18px; flex: 0 0 auto; }
+#evHerr label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+#evHerr input { width: auto; margin: 0; }
 .avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
 .avatar.grande, .fila > .avatar { flex: 0 0 auto; }
 .avatar.grande { width: 72px; height: 72px; font-size: 28px; }
@@ -539,6 +541,10 @@ dialog label:not(.boton) { margin-top: 12px; }
   <textarea id="evPers" rows="4" maxlength="3000" placeholder="Ej.: Sos mi entrenador. Sos exigente pero con humor, me hablás de vos y me retás si no entrené. Respondé corto."></textarea>
   <div class="fila" style="margin-top:8px;justify-content:flex-end"><button id="evGuardarPers" class="sec fijo">Guardar personalidad</button></div>
 
+  <h3 class="sub">Herramientas en Charlar <span class="ayuda" style="font-weight:normal">(opcional)</span></h3>
+  <p class="ayuda" style="margin:0 0 8px">Qué puede consultar esta voz antes de responderte. Con alguna marcada, se vuelve un asistente: decide sola cuándo buscar y te muestra las fuentes.</p>
+  <div id="evHerr" class="chips"></div>
+
   <h3 class="sub">Grabación principal</h3>
   <p class="ayuda" style="margin:0 0 8px">La que se usa para todas las frases sin un tono especial. Para regrabarla, leé este texto con la voz natural, en un lugar callado:</p>
   <p class="cita" id="evTexto"></p>
@@ -614,7 +620,7 @@ $("clon").addEventListener("change", () => { ajustarAuto(); recordar(); });
 
 async function cargar(restaurar = false) {
   const o = await (await fetch("/api/opciones")).json();
-  clones = o.clones;
+  clones = o.clones; HERRAMIENTAS = o.herramientas || {};
   if (o.version) { $("pieVersion").textContent = "Versión " + o.version; $("verVoces").textContent = "Loqtor, versión " + o.version; }
   const antes = $("clon").value;
   $("clon").innerHTML = clones.map(c => `<option value="${c.id}">${esc(c.nombre)}</option>`).join("") || "<option value=''>Sin voces</option>";
@@ -946,6 +952,7 @@ function abrirTonos(id) {
   vozTonos = id; $("dtTitulo").textContent = `Editar «${vozDe(id)?.nombre || ""}»`;
   $("evAvatar").outerHTML = avatarHtml(vozDe(id), "grande").replace('class="avatar', 'id="evAvatar" class="avatar');
   $("evSinFoto").hidden = !vozDe(id)?.avatar;
+  pintarHerr();
   $("evNombre").value = vozDe(id)?.nombre || ""; $("evPers").value = vozDe(id)?.personalidad || ""; $("evTexto").textContent = `«${TEXTO_BASE}»`;
   $("dtLugar").append($("tonos")); pintarTonos(); $("dlgTonos").showModal();
 }
@@ -961,6 +968,23 @@ $("evSinFoto").onclick = async () => {
   await fetch(`/api/voces/${encodeURIComponent(vozTonos)}/avatar`, { method: "DELETE" });
   await cargar(); abrirTonosRefrescarFoto(); pintarVoces();
 };
+let HERRAMIENTAS = {};
+function pintarHerr() {
+  const tiene = vozDe(vozTonos)?.herramientas || [];
+  $("evHerr").replaceChildren(...Object.entries(HERRAMIENTAS).map(([n, etiqueta]) => {
+    const l = document.createElement("label"); l.className = "chip" + (tiene.includes(n) ? " si" : "");
+    const c = document.createElement("input"); c.type = "checkbox"; c.value = n; c.checked = tiene.includes(n);
+    c.onchange = async () => {
+      const lista = [...$("evHerr").querySelectorAll("input:checked")].map(x => x.value);
+      const f = new FormData(); f.append("lista", lista.join(","));
+      const r = await fetch(`/api/voces/${encodeURIComponent(vozTonos)}/herramientas`, { method: "PUT", body: f });
+      if (!r.ok) { avisar("No se pudo guardar."); return; }
+      await cargar(); pintarHerr();
+      avisar(lista.length ? `Listo: en Charlar puede usar ${lista.length} herramienta${lista.length > 1 ? "s" : ""}.` : "Sin herramientas: vuelve a ser charla común.");
+    };
+    l.append(c, etiqueta); return l;
+  }));
+}
 function abrirTonosRefrescarFoto() {
   $("evAvatar").outerHTML = avatarHtml(vozDe(vozTonos), "grande").replace('class="avatar', 'id="evAvatar" class="avatar');
   $("evSinFoto").hidden = !vozDe(vozTonos)?.avatar;

@@ -36,6 +36,24 @@ PDF_ES.mkdir(parents=True, exist_ok=True)
 TRABAJOS = BASE / "tmp" / "trabajos"
 TRABAJOS.mkdir(parents=True, exist_ok=True)
 
+
+def _sembrar_voces():
+    """Voces que vienen con Loqtor (app/voces-base, por ahora Alfred): se copian la primera vez. Si la persona
+    después la borra, no vuelve a aparecer (queda anotada en data/voces-base.json)."""
+    base = Path(__file__).resolve().parent / "voces-base"
+    anotadas_f = BASE / "data" / "voces-base.json"
+    anotadas = set(json.loads(anotadas_f.read_text())) if anotadas_f.exists() else set()
+    for v in sorted(base.iterdir()) if base.exists() else []:
+        if v.name in anotadas or not (v / "ref.wav").exists():
+            continue
+        if not (VOCES / v.name).exists():
+            shutil.copytree(v, VOCES / v.name)
+        anotadas.add(v.name)
+        anotadas_f.write_text(json.dumps(sorted(anotadas)))
+
+
+_sembrar_voces()
+
 # Versiones comprimidas (8 y 4 bits): generan más rápido de lo que se habla, así la lectura no se corta.
 # La original (bf16) tardaba 1,3 veces lo que dura cada frase.
 MODELOS = {
@@ -609,10 +627,12 @@ def nombre_voz(d: Path) -> str:
 def opciones():
     clones = sorted(
         ({"id": p.name, "nombre": nombre_voz(p), "tonos": tonos_de(p), "segundos": round(duracion_wav(p / "ref.wav"), 1), "personalidad": personalidad(p),
-          "avatar": int((p / "avatar.jpg").stat().st_mtime) if (p / "avatar.jpg").exists() else 0} for p in VOCES.iterdir() if (p / "ref.wav").exists()),
+          "herramientas": herramientas_de(p), "avatar": int((p / "avatar.jpg").stat().st_mtime) if (p / "avatar.jpg").exists() else 0} for p in VOCES.iterdir() if (p / "ref.wav").exists()),
         key=lambda c: c["nombre"].lower(),
     )
-    return {"emociones": list(EMOCIONES), "clones": clones, "default": cfg(), "cargado": _model["key"],
+    import herramientas
+
+    return {"emociones": list(EMOCIONES), "clones": clones, "herramientas": {n: v[0] for n, v in herramientas.CATALOGO.items()}, "default": cfg(), "cargado": _model["key"],
             "instalador": (BASE / ".git").exists(), "version": version()}
 
 
@@ -1104,14 +1124,26 @@ Persona: Uf, hoy fue un día largo.
 Vos: Uh, ¿qué pasó? Contame, que para eso estoy."""
 
 
+def herramientas_de(d: Path) -> list[str]:
+    """Las herramientas que la voz puede usar en Charlar (una por renglón en el archivo «herramientas»).
+    El archivo vacío (como venía Alfred al principio) quiere decir todas."""
+    import herramientas
+
+    f = d / "herramientas"
+    if not f.exists():
+        return []
+    n = [x.strip() for x in f.read_text().split() if x.strip() in herramientas.CATALOGO]
+    return n or (list(herramientas.CATALOGO) if not f.read_text().strip() else [])
+
+
 def es_asistente(d: Path) -> bool:
-    """Una voz con el archivo «herramientas» es un asistente: busca datos, responde más largo y con el modelo grande."""
-    return (d / "herramientas").exists()
+    """Una voz con herramientas es un asistente: antes de responder decide si consulta algo."""
+    return bool(herramientas_de(d))
 
 
 ASISTENTE_SISTEMA = """{personalidad}
 
-Antes de cada respuesta, si hace falta, se consultan noticias, Wikipedia, el clima o el dólar, y los datos te llegan junto con el mensaje de la persona. Usalos: mandan sobre lo que creías. Si te preguntan algo actual y no te llegaron datos, decí que no lo sabés seguro.
+Antes de cada respuesta, si hace falta, se consultan datos actuales ({nombres}), y los datos te llegan junto con el mensaje de la persona. Usalos: mandan sobre lo que creías. Si te preguntan algo actual y no te llegaron datos, decí que no lo sabés seguro.
 Datos útiles: la persona vive en Argentina (zona de Buenos Aires); si pregunta el clima sin decir dónde, usá Buenos Aires.
 Memoria de otros días:
 {memoria}"""
@@ -1126,7 +1158,10 @@ Cómo hablás:
 
 
 def sistema_asistente(d: Path, memoria: str) -> str:
-    return ASISTENTE_SISTEMA.format(personalidad=personalidad(d) or ASISTENTE_PERSONALIDAD, memoria=memoria)
+    import herramientas
+
+    nombres = ", ".join(herramientas.CATALOGO[n][0].lower() for n in herramientas_de(d))
+    return ASISTENTE_SISTEMA.format(personalidad=personalidad(d) or ASISTENTE_PERSONALIDAD, memoria=memoria, nombres=nombres)
 
 
 def sistema_charla(d: Path, memoria: str) -> str:
@@ -1385,13 +1420,13 @@ Respondé solo JSON. Primero, en "motivo", en pocas palabras, qué pide la perso
 {{"motivo": "pregunta el ganador más reciente: puede ser de 2025 o después", "usar": [["noticias", "ganador Copa Libertadores"]]}}"""
 
 
-def _elegir_herramientas(msgs: list[dict]) -> list[tuple[str, str]]:
+def _elegir_herramientas(msgs: list[dict], permitidas: list[str]) -> list[tuple[str, str]]:
     import herramientas
 
     antes = "\n".join(f"{'Persona' if m['role'] == 'user' else 'Asistente'}: {m['content'][:300]}" for m in msgs[1:-1][-4:])
     ultimo = re.sub(r"\n\n\(Dato, no lo repitas.*", "", msgs[-1]["content"], flags=re.S)
     charla = (f"Charla anterior (solo contexto):\n{antes}\n\n" if antes else "") + f"ÚLTIMO MENSAJE de la persona:\n{ultimo}"
-    pedido = [{"role": "system", "content": ELEGIR_HERRAMIENTA.format(hoy=time.strftime("%d/%m/%Y"), herramientas=herramientas.DESCRIPCION)},
+    pedido = [{"role": "system", "content": ELEGIR_HERRAMIENTA.format(hoy=time.strftime("%d/%m/%Y"), herramientas=herramientas.descripcion(permitidas))},
               {"role": "user", "content": charla}]
     crudo = _llm_responder(pedido, 100, prefijo='{"motivo": "')
     try:
@@ -1401,7 +1436,7 @@ def _elegir_herramientas(msgs: list[dict]) -> list[tuple[str, str]]:
         return []
     if usar and isinstance(usar[0], str):  # a veces viene plano: ["noticias", "tema"]
         usar = [usar[i:i + 2] for i in range(0, len(usar), 2)]
-    elegidas = [(u[0], str(u[1]) if len(u) > 1 else "") for u in usar[:2] if isinstance(u, list) and u and u[0] in herramientas.HERRAMIENTAS]
+    elegidas = [(u[0], str(u[1]) if len(u) > 1 else "") for u in usar[:2] if isinstance(u, list) and u and u[0] in permitidas]
     print("asistente: herramientas", elegidas, crudo[:120], flush=True)
     return elegidas
 
@@ -1416,7 +1451,7 @@ def _hablar_asistente(t: dict, voz: str, texto: str, audio: str, tts: dict | Non
 
     c, msgs = _preparar_charla(voz, texto, audio)
     fuentes: list[str] = []
-    usar = _elegir_herramientas(msgs)
+    usar = _elegir_herramientas(msgs, herramientas_de(VOCES / slug(voz)))
     if usar and not t.get("cancelar"):
         t["texto"] = " ".join(herramientas.AVISO[n].format(a) for n, a in usar)
         with ThreadPoolExecutor(2) as ex:
@@ -1902,6 +1937,22 @@ async def cambiar_avatar(nombre: str, foto: UploadFile = File(...)):
     finally:
         raw.unlink(missing_ok=True)
     return {"avatar": int((d / "avatar.jpg").stat().st_mtime)}
+
+
+@app.put("/api/voces/{nombre}/herramientas")
+def cambiar_herramientas(nombre: str, lista: str = Form("")):
+    """Qué herramientas puede usar la voz en Charlar (separadas por coma). Vacío: ninguna, charla común."""
+    import herramientas
+
+    d = VOCES / slug(nombre)
+    if not (d / "ref.wav").exists():
+        raise HTTPException(404, "No existe esa voz")
+    elegidas = [n for n in herramientas.CATALOGO if n in lista.split(",")]
+    if elegidas:
+        (d / "herramientas").write_text("\n".join(elegidas) + "\n")
+    else:
+        (d / "herramientas").unlink(missing_ok=True)
+    return {"herramientas": elegidas}
 
 
 @app.delete("/api/voces/{nombre}/avatar")

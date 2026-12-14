@@ -11,12 +11,18 @@ from html import unescape
 
 AGENTE = "Loqtor/1.0 (asistente de voz personal)"
 
-DESCRIPCION = """Herramientas:
-- noticias: titulares recientes de Google Noticias (Argentina) sobre un tema: actualidad, deportes, política, precios, espectáculos. Consulta: el tema.
-- wikipedia: el artículo de Wikipedia en español: personas, lugares, historia, ciencia, definiciones, obras. Consulta: el tema.
-- clima: el tiempo ahora y los próximos 4 días. Consulta: la ciudad (si no dice, Buenos Aires).
-- dolar: cotizaciones del dólar en Argentina (oficial, blue, MEP...). Consulta: "".
-- leer: el texto de una página web. Consulta: el link que pasó la persona."""
+# Nombre: (cómo se muestra al elegirla, descripción para el modelo que decide si usarla).
+CATALOGO = {
+    "noticias": ("Noticias de hoy", "titulares recientes de Google Noticias (Argentina) sobre un tema: actualidad, deportes, política, precios, espectáculos. Consulta: el tema."),
+    "wikipedia": ("Wikipedia", "el artículo de Wikipedia en español: personas, lugares, historia, ciencia, definiciones, obras. Consulta: el tema."),
+    "clima": ("Clima", "el tiempo ahora y los próximos 4 días. Consulta: la ciudad (si no dice, Buenos Aires)."),
+    "dolar": ("Dólar", "cotizaciones del dólar en Argentina (oficial, blue, MEP...). Consulta: \"\"."),
+    "leer": ("Leer un link", "el texto de una página web. Consulta: el link que pasó la persona."),
+}
+
+
+def descripcion(permitidas: list[str]) -> str:
+    return "Herramientas:\n" + "\n".join(f"- {n}: {CATALOGO[n][1]}" for n in permitidas if n in CATALOGO)
 
 
 def _get(url: str, timeout: int = 12) -> bytes:
