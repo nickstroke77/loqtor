@@ -584,6 +584,10 @@ button:focus-visible, .boton:focus-visible { outline: 2px solid var(--acc); outl
   .entrada-pie .lee, .entrada-pie .e-aj { flex: 1 1 auto; }
   .e-aj #eAjustes { width: 100%; }
 }
+.menu { width: max-content; min-width: 220px; max-width: min(300px, calc(100vw - 16px)); }
+.menu button { white-space: normal; text-align: left; line-height: 1.3; padding-top: 6px; padding-bottom: 6px; }
+button.abierto, button.ico-b.abierto { background: var(--acc-suave); color: var(--acc); }
+.item .sub .barrita i, .seguir .barrita i { opacity: .85; }
 </style>
 </head>
 <body>
@@ -810,7 +814,7 @@ button:focus-visible, .boton:focus-visible { outline: 2px solid var(--acc); outl
     <div class="tarjeta" id="tCopia">
       <h3 class="tit-tarjeta">Copia de seguridad</h3>
       <p class="ayuda">Un .zip con tus voces (grabación, tonos, foto, personalidad y herramientas), las charlas y lo que recuerdan, la pronunciación, los ajustes y los textos de la Biblioteca con dónde quedaste. No lleva los MP3 ni los archivos originales.</p>
-      <div class="fila" style="margin-top:12px"><a class="boton sec fijo" href="/api/copia" download><i data-i="bajar"></i>Bajar copia de seguridad</a><button id="bRestaurar" class="sec fijo"><i data-i="subir"></i>Restaurar copia…</button></div>
+      <div class="fila" style="margin-top:12px"><a class="boton sec fijo" href="/api/copia" download><i data-i="bajar"></i>Descargar copia de seguridad</a><button id="bRestaurar" class="sec fijo"><i data-i="subir"></i>Restaurar copia…</button></div>
       <input id="copiaArchivo" type="file" accept=".zip,application/zip" class="oculto">
     </div>
 
@@ -832,7 +836,7 @@ button:focus-visible, .boton:focus-visible { outline: 2px solid var(--acc); outl
     <div class="tarjeta oculto" id="tInstalador">
       <h3 class="tit-tarjeta">Loqtor en otra Mac</h3>
       <p class="ayuda">Un instalador de doble clic para una Mac con chip de Apple, sin Tailscale. Si ya lo tiene, el mismo instalador lo actualiza.</p>
-      <a class="boton sec" href="/api/instalador" download style="margin-top:10px"><i data-i="bajar"></i>Bajar Loqtor para otra Mac</a>
+      <a class="boton sec" href="/api/instalador" download style="margin-top:10px"><i data-i="bajar"></i>Descargar Loqtor para otra Mac</a>
     </div>
 
     <div class="tarjeta">
@@ -1006,7 +1010,7 @@ function confirmar(titulo, texto = "", si = "Aceptar", peligro = false) {
 
 // Menú ⋯: [ícono, texto, acción, peligro?] o "-" para una línea.
 let MENU = null;
-function cerrarMenu() { MENU?.remove(); MENU = null; }
+function cerrarMenu() { MENU?._boton?.classList.remove("abierto"); MENU?.remove(); MENU = null; }
 function abrirMenu(boton, items) {
   cerrarMenu();
   items = items.filter((x, k, a) => x !== "-" || (k > 0 && k < a.length - 1 && a[k - 1] !== "-"));
@@ -1020,7 +1024,10 @@ function abrirMenu(boton, items) {
     b.onclick = e => { e.stopPropagation(); cerrarMenu(); fn(); };
     m.append(b);
   }
-  document.body.append(m); MENU = m;
+  document.body.append(m); MENU = m; m._boton = boton; boton.classList.add("abierto");
+  // Ancho según el contenido: entre 220 y 300 px.
+  const texto = Math.max(0, ...[...m.querySelectorAll("button > span")].map(x => x.getBoundingClientRect().width));
+  m.style.width = Math.min(300, Math.max(220, Math.ceil(texto) + 60)) + "px";
   const r = boton.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
   let y = r.bottom + 6; if (y + h > innerHeight - 8) y = Math.max(8, r.top - h - 6);
   m.style.left = Math.min(innerWidth - w - 8, Math.max(8, r.right - w)) + "px"; m.style.top = y + "px";
@@ -1814,7 +1821,7 @@ function pintarBiblio() {
     const activo = L.activa && libro?.id === s.id;
     caja.innerHTML = `<p class="sub-tit">Seguir escuchando</p><div class="tarjeta seguir"><div class="libro-tapa grande ${s.origen}">${TAPA[s.origen] || ""}</div>
       <div class="info"><div class="libro-tit">${esc(s.titulo)}</div><div class="barrita"><i style="width:${pctDe(s.pos, s.total)}%"></i></div>
-      <div class="ayuda" style="margin:0">Frase ${s.pos + 1} de ${s.total} · ${pctDe(s.pos, s.total)}&nbsp;%${(v => v ? ` · <span class="con-voz">${avatarHtml(v)}${esc(v.nombre)}</span>` : "")(vozDe(s.ajustes?.voz) || vozDe($("clon").value))}</div></div>
+      <div class="ayuda" style="margin:0">Vas por la frase ${s.pos + 1} de ${s.total}${(v => v ? ` · <span class="con-voz">${avatarHtml(v)}${esc(v.nombre)}</span>` : "")(vozDe(s.ajustes?.voz) || vozDe($("clon").value))}</div></div>
       <button class="fijo">${activo ? "Abrir" : ICO_PLAY + "Seguir leyendo"}</button></div>`;
     caja.querySelector("button").onclick = () => activo ? vistaLector(true) : abrirLibro(s.id);
   }
@@ -1867,7 +1874,7 @@ function filaLibro(b) {
   if (vb) chips.push(`<span class="chip con-av" title="Lo lee ${esc(vb.nombre)}">${avatarHtml(vb)}${esc(vb.nombre)}</span>`);
   d.innerHTML = `<div class="libro-tapa ${b.origen}">${TAPA[b.origen] || ""}</div>
     <div class="info" title="Abrir"><div class="libro-tit">${esc(b.titulo)}</div>
-      <div class="sub">${b.pos && !fin ? `<div class="barrita"><i style="width:${pct}%"></i></div>` : ""}<span>${fin ? "Terminado" : b.pos ? `Frase ${b.pos + 1} de ${b.total} · ${pct}&nbsp;%` : `Sin empezar · ${b.total} frases`}</span></div>
+      <div class="sub">${b.pos && !fin ? `<div class="barrita"><i style="width:${pct}%"></i></div>` : ""}<span>${fin ? "Terminado" : b.pos ? `Vas por la frase ${b.pos + 1} de ${b.total}` : `Sin empezar · ${b.total} frases`}</span></div>
       <div class="chips">${chips.join("")}</div></div>
     <button class="b-redondo b-play" title="${trTxt ? "Escuchar lo ya traducido" : fin ? "Leer de nuevo" : b.pos ? "Seguir leyendo" : "Empezar"}" aria-label="Escuchar">${ICO_PLAY}</button>
     <button class="ico-b g b-mas" title="Más acciones" aria-label="Más acciones">${ICO.mas}</button>`;
@@ -1884,10 +1891,10 @@ function accionesLibro(b, { trTxt, trPdf } = {}) {
   if (b.pos && !fin) it.push(["reiniciar", "Desde el principio", () => abrirLibro(b.id, true)]);
   if (!trTxt && !b.espanol) it.push(["traducir", "Traducir al español", () => traducirLibro(b)]);
   if (!a && b.espanol) it.push(["auris", "Preparar audiolibro", () => pedirAudiolibro(b)]);
-  if (a?.estado === "listo") it.push(["bajar", "Bajar MP3", () => location.href = `/api/exportes/${a.id}/mp3`]);
-  if (b.pdf_es) it.push(["bajar", "Bajar PDF en español", () => location.href = `/api/libros/${b.id}/pdf-es`]);
+  if (a?.estado === "listo") it.push(["bajar", "Descargar MP3", () => location.href = `/api/exportes/${a.id}/mp3`]);
+  if (b.pdf_es) it.push(["bajar", "Descargar PDF en español", () => location.href = `/api/libros/${b.id}/pdf-es`]);
   else if (b.original && !trPdf) it.push(["traducir", "PDF en español", () => pedirPdfEs(b)]);
-  it.push(["bajar", /\(en español\)$/.test(b.titulo) ? "Bajar traducción" : "Bajar el texto", () => bajarTexto(b)]);
+  it.push(["bajar", /\(en español\)$/.test(b.titulo) ? "Descargar traducción" : "Descargar el texto", () => bajarTexto(b)]);
   it.push(["editar", "Editar el texto", () => editarTexto(b)]);
   it.push("-");
   if (trTxt) it.push(["x", "Cancelar traducción", () => cancelarTraduccion(trTxt), true]);
@@ -1909,7 +1916,7 @@ async function pedirAudiolibro(b) {
   const p = libro?.id === b.id && L.activa ? pedidoVoz() : { ...pedidoDefault(), ...(b.ajustes || {}) };
   if (!vozDe(p.voz)) p.voz = $("clon").value;
   const horas = b.total * 9 / 3600;
-  if (!await confirmar(`Preparar el audiolibro de «${b.titulo}»`, `La Mac genera todo el audio de fondo con la voz ${nombreVoz(p.voz)}, aunque cierres la página. Tarda ${horas < 1 ? "menos de una hora" : `unas ${Math.round(horas)} horas`}. Después suena sin esperas y lo podés bajar en MP3.`, "Preparar")) return;
+  if (!await confirmar(`Preparar el audiolibro de «${b.titulo}»`, `La Mac genera todo el audio de fondo con la voz ${nombreVoz(p.voz)}, aunque cierres la página. Tarda ${horas < 1 ? "menos de una hora" : `unas ${Math.round(horas)} horas`}. Después suena sin esperas y lo podés descargar en MP3.`, "Preparar")) return;
   const j = await libroCompleto(b.id);
   await prepararAudiolibro(j.texto, j, p);
   listarLibros();
@@ -1970,7 +1977,7 @@ function filaExp(e) {
   d.querySelector(".b-oirexp")?.addEventListener("click", oir);
   d.querySelector(".info").onclick = () => e.estado === "listo" && oir();
   const it = [];
-  if (e.estado === "listo") it.push(["bajar", "Bajar MP3", () => location.href = `/api/exportes/${e.id}/mp3`]);
+  if (e.estado === "listo") it.push(["bajar", "Descargar MP3", () => location.href = `/api/exportes/${e.id}/mp3`]);
   if (e.libro_id && BIB.l.some(b => b.id === e.libro_id)) it.push(["libro", "Escuchar con el texto", () => abrirLibro(e.libro_id)]);
   it.push(["basura", e.estado === "generando" ? "Cancelar" : "Borrar", () => borrarExp(e), true]);
   d.querySelector(".b-mas").onclick = ev => abrirMenu(ev.currentTarget, it);

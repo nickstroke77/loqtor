@@ -19,7 +19,7 @@ VOCES
 Una voz que te pasen como archivo .voz se carga en Voces → «Importar .voz».
 
 ACTUALIZAR
-Bajá el instalador de nuevo (el link «Bajar Loqtor para otra Mac» en loqtor.npx.ar) y volvé a hacer
+Descargá el instalador de nuevo (el link «Descargar Loqtor para otra Mac» en loqtor.npx.ar) y volvé a hacer
 doble clic en «instalar.command». Te dice qué versión tenías y a cuál actualiza. No se pierden las voces,
 la Biblioteca, las charlas ni Mis audios. La versión instalada se ve abajo a la izquierda en Loqtor.
 

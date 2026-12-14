@@ -44,7 +44,7 @@ Si venía de la Biblioteca o es largo (más de 15.000 letras), la traducción la
 «… (en español)», aunque nadie tenga la página abierta. Mientras traduce, el avance se guarda en `data/traducciones/`
 y, si se reinicia el servicio, sigue desde ahí; la Biblioteca muestra las traducciones en curso (`GET /api/traducciones`).
 Cerrar el lector no corta la traducción de un libro. Un libro de 300 páginas tarda unas 5 o 6 horas.
-Después de traducir aparece «Bajar traducción» (un .txt con el texto en español), y con textos de hasta 80 frases
+Después de traducir aparece «Descargar traducción» (un .txt con el texto en español), y con textos de hasta 80 frases
 queda también el audio entero de la lectura traducida, como siempre («Guardar MP3» lo deja en «Audios sueltos»).
 
 **Frases agrupadas:** cada vez que la voz genera pierde ~1,5 s fijos, así que `frases()` junta frases seguidas del mismo
@@ -60,7 +60,7 @@ anota en `original`). En la Biblioteca, «PDF en español» traduce bloque por b
 PyMuPDF): tapa cada bloque de texto y pone la traducción en su lugar, con la misma letra; el bloque puede crecer
 hasta el borde de su columna y hasta el bloque de abajo, y si igual no entra la letra se achica. Imágenes y dibujos
 quedan como estaban. Es una traducción más (persiste y se retoma, `tipo: "pdf"`); al terminar queda en
-`data/pdf_es/<libro>.pdf` y la tarjeta pasa a «Bajar PDF en español». Borrar el libro borra los dos archivos.
+`data/pdf_es/<libro>.pdf` y la tarjeta pasa a «Descargar PDF en español». Borrar el libro borra los dos archivos.
 Los PDF importados antes de esto no tienen original: hay que volver a importarlos.
 
 **Preparar audiolibro:** (antes «Descargar lectura completa») la Mac genera todo el audio de fondo
@@ -179,8 +179,8 @@ Cuatro secciones:
   «Seguir escuchando» (lo último a mitad) y la Biblioteca como lista, con búsqueda por título y filtros Todo / En
   curso / Traduciendo / Con audio. Cada texto muestra chips (tipo, «Traduciendo al español» con avance, «En otro
   idioma», «Audiolibro listo» / «Preparando audiolibro», MP3, PDF en español, foto y nombre de la voz que lo lee) y un menú ⋯
-  con solo lo que aplica: Desde el principio, Traducir al español, Preparar audiolibro, Bajar MP3, PDF en español /
-  Bajar PDF en español, Bajar traducción (o el texto), Editar el texto (lo pone en la caja; si se cambia, se guarda
+  con solo lo que aplica: Desde el principio, Traducir al español, Preparar audiolibro, Descargar MP3, PDF en español /
+  Descargar PDF en español, Descargar traducción (o el texto), Editar el texto (lo pone en la caja; si se cambia, se guarda
   como texto nuevo), Cancelar traducción, Cancelar o borrar el audiolibro, Quitar de la Biblioteca. Los MP3 que no son
   el audiolibro de un texto (los «Guardar MP3» del lector) van en «Audios sueltos», al final.
 - **Lector**: se abre a pantalla completa dentro de Escuchar. Cabecera: Volver, título, voz (con foto), un botón
@@ -202,7 +202,7 @@ Cuatro secciones:
   asistente de 3 pasos (diálogo) e «Importar .voz» igual.
 - **Ajustes** (abajo en la lateral; cuarto ítem en la barra del celular): Lectura por defecto (voz, velocidad, calidad,
   expresión, tono automático; se guarda en `data/config.json` con `PUT /api/config` y en el dispositivo), Respuestas
-  de Charlar (Mac o Gemini), Pronunciación, Copia de seguridad, instrucciones para el iPhone, «Bajar Loqtor para otra
+  de Charlar (Mac o Gemini), Pronunciación, Copia de seguridad, instrucciones para el iPhone, «Descargar Loqtor para otra
   Mac» y Acerca de (versión y modelos).
 
 En la compu el menú va al costado (ancho desde 1400 px; entre 1000 y 1400, compacto con ícono y etiqueta); en el
@@ -249,7 +249,7 @@ así se sigue desde cualquier dispositivo. Si se edita el texto cargado, deja de
 
 **Preparar audiolibro** (antes «Descargar lectura completa»): desde el menú ⋯ del texto, le pide a la Mac el texto entero (un
 libro, por ejemplo) en un MP3. Lo hace en segundo plano (se puede cerrar la página) y la web muestra la
-avance en el texto de la Biblioteca; después, «Bajar MP3» en su menú. Va de a
+avance en el texto de la Biblioteca; después, «Descargar MP3» en su menú. Va de a
 tandas de 8 frases, cada una en su MP3 en `data/exportes/<id>/`, y al final las une sin volver a
 codificar (64 kbps, mono). Entre tandas suelta el modelo, así se puede seguir usando el lector, aunque
 más lento. Si la Mac se reinicia, sigue desde la última tanda. Hace las descargas de a una.
@@ -341,7 +341,7 @@ qué tono usó cada frase (`GET /api/ultimos-tonos`). Los tonos entran en el `.v
 
 ## Instalar en otra Mac
 
-En la web, en Ajustes, «Bajar Loqtor para otra Mac» (`GET /api/instalador`) lo arma en el
+En la web, en Ajustes, «Descargar Loqtor para otra Mac» (`GET /api/instalador`) lo arma en el
 momento con lo que está en el repo. También `sh scripts/empaquetar.sh` arma `dist/Loqtor.zip` (solo el programa, sin datos ni voces de esta Mac).
 En la otra Mac (chip de Apple, unos 20 GB libres) se descomprime y se hace doble clic en
 `instalar.command`: instala Homebrew, Python 3.12 y ffmpeg si faltan, el programa en
