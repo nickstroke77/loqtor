@@ -250,6 +250,40 @@ qué tono usó cada frase (`GET /api/ultimos-tonos`). Los tonos entran en el `.v
   Biblioteca) y los textos cortos ya leídos que se guardan con «Guardar MP3» en el lector (en «Audios sueltos»).
 - `data/version`: número de esquema de los datos (ver «Migración de datos»). `data/archivo/pre-migracion-<fecha>/`: copia liviana previa a la última migración.
 - Un mismo texto no se repite en la Biblioteca: si se trae de nuevo, se usa el que ya está (con su posición).
+  Cada ítem importado guarda su **huella** (`huella` en el JSON: `archivo:<sha256 de los bytes>`, o
+  `link:<dirección normalizada>:<sha256 del texto>`). Volver a importar el mismo archivo (aunque tenga otro nombre) o
+  el mismo link con el mismo texto no lo duplica ni lo procesa de nuevo: abre el que ya está, con su posición,
+  traducción, PDF en español y audiolibro («Ya estaba en tu Biblioteca: seguís donde quedaste»). Un link cuyo texto
+  cambió es un ítem nuevo.
+- `glosario` en el JSON de un libro: sus nombres y términos de traducción (ver «Lectura y traducción»).
+- `data/cache-traduccion/`: cada pedazo ya traducido (clave: sha256 de modelo + reglas + glosario + texto). Si se
+  traduce de nuevo algo que ya se tradujo, en cualquier libro, sale de acá al instante. Texto chico, sin vencimiento.
+- `tmp/frases/`: el audio de cada frase ya generada (clave: texto, voz, grabación, calidad, expresión y semilla),
+  para que «Seguir leyendo», un salto o una relectura suenen al instante. Se borra solo: más de 6 horas o 600 MB.
+  Los audiolibros son el caché permanente de un libro.
+
+## Lectura y traducción (2026-12-14)
+
+- **PDF** (`app/limpiar_pdf.py`, con PyMuPDF y la posición y el tamaño de cada renglón): saca los encabezados y pies
+  que se repiten, los números de página, las notas al pie y sus llamadas, y el texto muy chico de las figuras; une
+  las palabras cortadas con guion y los renglones de un mismo párrafo, también entre páginas. Si PyMuPDF falla, usa
+  pypdf como antes. Prueba: `tests/test_limpiar_pdf.py`.
+- **Normalización** (`app/normalizar.py`): números, años, decimales, fechas, horas, %, monedas, unidades, ordinales,
+  abreviaturas, números romanos, siglas, links y mails se dicen como se dicen en rioplatense. Se aplica solo a lo
+  que va a la voz (la pantalla muestra el texto original), después del diccionario de pronunciación, que manda.
+  Las abreviaturas («Dr.», «p. ej.») no cortan la frase. Prueba: `tests/test_normalizar.py` (47 casos).
+- **Arranque inmediato**: `POST /api/libros/{id}/preparar` genera las primeras 3 frases desde donde quedó, con la
+  voz y los ajustes del texto, y quedan en `tmp/frases`. La página lo pide al mostrar «Seguir escuchando» y al pasar
+  el dedo o el mouse por el botón de escuchar de un texto. Si alguien pide la voz mientras tanto, se corta. Medido:
+  la primera frase pasó de ~3 s a ~0,1 s.
+- **Velocidad**: 0,8× a 2×. El lector genera siempre a velocidad normal y acelera al escuchar (`playbackRate` con
+  `preservesPitch`): cambiar la velocidad es instantáneo y no regenera nada. El MP3 de un audiolibro y el audio
+  entero guardado se aceleran con `atempo` de ffmpeg (sin cambiar el tono). Una velocidad vieja (1,2×, 1,3×) pasa a
+  la más cercana. Saltar a cualquier frase: tocándola, en la línea de avance o con las flechas.
+- **Glosario por libro** (`app/glosario.py`): antes de traducir un libro se buscan los nombres y términos que se
+  repiten (palabras con mayúscula en medio de la frase) y el modelo de traducción decide cómo va cada uno. A cada
+  pedazo se le pasan solo las entradas que aparecen en él. Se ve y se corrige en «Nombres y términos» (menú ⋯ del
+  libro); lo corregido vale para lo que falta traducir. Prueba: `tests/test_glosario.py` y `tests/probar.py`.
 
 ## API
 
@@ -268,6 +302,9 @@ qué tono usó cada frase (`GET /api/ultimos-tonos`). Los tonos entran en el `.v
   `GET /api/ultimos-tonos`.
 - `GET /api/voces/{nombre}/exportar`, `POST /api/voces/importar` (multipart: archivo).
 - `GET|POST /api/diccionario`.
+- `POST /api/libros/{id}/preparar` (arranque inmediato); `GET|PUT /api/libros/{id}/glosario` (`[{de, a}]`),
+  `POST /api/libros/{id}/glosario/armar`. `POST /api/extraer` devuelve también `huella`, o `ya_estaba` (el ítem) si
+  ya está en la Biblioteca.
 - `PUT /api/libros/{id}/ajustes` `{voz, velocidad, rapido, expresion, auto}`, `PUT /api/config` (los mismos: lectura por defecto).
 - `GET /api/copia` (zip), `POST /api/copia/revisar` (multipart: archivo) → `{token, voces, libros…}`,
   `POST /api/copia/restaurar` `{token, existentes}`.
@@ -275,12 +312,13 @@ qué tono usó cada frase (`GET /api/ultimos-tonos`). Los tonos entran en el `.v
 
 ## Pruebas
 
-`sh scripts/probar.sh` (unos 35 s): **correrlo antes de cada commit y antes de reiniciar el servicio; si falla, no
+`sh scripts/probar.sh` (alrededor de 1 minuto): **correrlo antes de cada commit y antes de reiniciar el servicio; si falla, no
 reiniciar.** Corre las pruebas unitarias (`tests/test_*.py`) y `tests/probar.py`, que levanta una instancia aparte
 en el puerto 18096 con un `data/` de prueba (copia solo la voz `nico`; `PROBAR_VOZ=` para otra) y nunca toca los datos
 de verdad. Prueba: que el JavaScript de la página compile (con `deno`), la precarga, leer un texto (audio válido con
-`ffprobe`), traer un link, importar un PDF y un EPUB, traducir una frase, armar un PDF en español de una página, la
-copia de seguridad y, después de reiniciar esa instancia, que la precarga y la voz anden (eso habría detectado el
+`ffprobe`), el arranque inmediato (mide la primera frase con y sin preparar), traer un link, importar un PDF y un EPUB,
+que lo ya importado se reconozca, traducir una frase, el glosario, el caché de traducción, armar un PDF en español
+de una página, la copia de seguridad y, después de reiniciar esa instancia, que la precarga y la voz anden (eso habría detectado el
 error de hilos de MLX). Si algo falla, deja los datos y el log de la prueba en una carpeta temporal y lo dice.
 
 ## Migración de datos
@@ -294,7 +332,8 @@ Antes copia lo liviano que sigue en uso (config, pronunciación, metadatos de Bi
 existe, pasa a Nico o a la primera; completa campos y ajusta posiciones de la Biblioteca; recalcula el avance de
 traducciones y audiolibros a medias desde lo que hay en disco (siguen solos al arrancar); quita JSON rotos, PDF en
 español a medio armar y carpetas de audio vacías; los audios de un libro que ya no está quedan en «Audios sueltos».
-Cada paso se puede correr dos veces sin romper nada. Lo que hace queda en el log («Migración: …»).
+Esquema 3 (2026-12-14): les pone la huella del archivo a los libros que tienen su PDF original guardado, para
+reconocerlos si se vuelven a importar. Cada paso se puede correr dos veces sin romper nada. Lo que hace queda en el log («Migración: …»).
 `tests/test_migrar.py` lo prueba con una «Mac vieja» de ejemplo con cosas a medias.
 
 ## Operación

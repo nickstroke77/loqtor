@@ -15,7 +15,7 @@ import shutil
 import time
 from pathlib import Path
 
-ESQUEMA = 2
+ESQUEMA = 3  # 2: sin Charlar · 3: huella de los libros importados de un archivo
 # La voz Alfred que instalaba Loqtor cuando existía Charlar (sha1 de su ref.wav). Solo esa se borra.
 ALFRED_BASE = "784e11023d4e8975728ef48e2e3a540a3acc73b8"
 # Claves de config.json que ya no se usan (Charlar, Gemini, herramientas).
@@ -211,6 +211,25 @@ def _paso_exportes(data: Path, log) -> None:
             log(f"Audio «{str(m.get('titulo'))[:40]}»: {m.get('estado')} ({m.get('hechas', 0)} de {m.get('total', 0)})")
 
 
+def _paso_huellas(data: Path, log) -> None:
+    """Esquema 3: cada libro con su PDF original guardado lleva la huella del archivo (sha256 de los bytes): si se
+    vuelve a importar el mismo archivo, se reconoce y se abre el que ya está, en vez de duplicarlo."""
+    n = 0
+    for f in sorted((data / "libros").glob("*.json")) if (data / "libros").exists() else []:
+        try:
+            d = json.loads(f.read_text())
+        except ValueError:
+            continue
+        orig = data / "originales" / f"{d.get('original')}.pdf"
+        if d.get("huella") or not d.get("original") or not orig.exists():
+            continue
+        d["huella"] = "archivo:" + hashlib.sha256(orig.read_bytes()).hexdigest()
+        f.write_text(json.dumps(d, ensure_ascii=False))
+        n += 1
+    if n:
+        log(f"Huella del archivo en {n} {'libro' if n == 1 else 'libros'} (para reconocerlos si se vuelven a importar)")
+
+
 def migrar(data: Path, tmp: Path | None = None, cuenta_frases=None, log=print) -> list[str]:
     """Lleva data/ al esquema actual. Devuelve lo que hizo (también lo escribe con log)."""
     hecho: list[str] = []
@@ -232,6 +251,7 @@ def migrar(data: Path, tmp: Path | None = None, cuenta_frases=None, log=print) -
     _paso_libros(data, anotar, cuenta_frases or (lambda t: max(1, t.count(".") + t.count("\n"))))
     _paso_traducciones(data, anotar)
     _paso_exportes(data, anotar)
+    _paso_huellas(data, anotar)
     if tmp and (tmp / "copias").exists():  # copias de seguridad subidas y nunca restauradas
         for f in (tmp / "copias").glob("*"):
             _borrar(f)

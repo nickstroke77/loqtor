@@ -206,6 +206,27 @@ def principal():
             assert "weather" in r["texto"] and r.get("original"), r
             pdf.update(r)
 
+        @paso("lo ya importado se reconoce: no se duplica y sigue donde quedó")
+        def _():
+            datos = muestra_pdf() + b"\n% otra copia"  # otro archivo que el de la prueba anterior
+            cuerpo, tipo = multipart({"archivo": ("copia.pdf", datos)})
+            r = pedir_json("/api/extraer", cuerpo, tipo=tipo)
+            assert r.get("huella", "").startswith("archivo:") and not r.get("ya_estaba"), r
+            lib = pedir_json("/api/libros", {"titulo": r["titulo"], "origen": "pdf", "texto": r["texto"], "original": r["original"], "huella": r["huella"]})
+            pedir(f"/api/libros/{lib['id']}/pos", {"pos": 1}, metodo="PUT")
+            cuerpo, tipo = multipart({"archivo": ("con otro nombre.pdf", datos)})
+            r2 = pedir_json("/api/extraer", cuerpo, tipo=tipo)
+            assert r2.get("ya_estaba", {}).get("id") == lib["id"] and r2["ya_estaba"]["pos"] == 1, r2
+            # Un link: el mismo (escrito distinto) con el mismo texto se reconoce
+            cuerpo, tipo = multipart({"url": "https://example.com/?utm_source=x"})
+            l1 = pedir_json("/api/extraer", cuerpo, tipo=tipo, espera=40)
+            pedir_json("/api/libros", {"titulo": l1["titulo"], "origen": "link", "texto": l1["texto"], "huella": l1["huella"]})
+            cuerpo, tipo = multipart({"url": "https://www.example.com"})
+            l2 = pedir_json("/api/extraer", cuerpo, tipo=tipo, espera=40)
+            assert l2.get("ya_estaba"), l2
+            n = sum(1 for b in pedir_json("/api/libros") if b["titulo"] == lib["titulo"])
+            assert n == 1, f"{n} copias del PDF"
+
         @paso("importar un EPUB")
         def _():
             cuerpo, tipo = multipart({"archivo": ("muestra.epub", muestra_epub())})
@@ -233,6 +254,19 @@ def principal():
             r = esperar(lambda: (lambda d: d if d.get("listo") or d.get("error") else None)(pedir_json(f"/api/traducir/{tid}")))
             assert not r.get("error") and "Refunfuñón Mayor" in r["texto"] and "Blancanieves" in r["texto"], r.get("texto")
             return f"{len(g['entradas'])} términos · " + r["texto"][:70]
+
+        @paso("caché de traducción: lo ya traducido no se vuelve a traducir")
+        def _():
+            texto = "The old lighthouse keeper climbed the stairs every night. His dog always waited at the door."
+            res = []
+            for _ in range(2):
+                t0 = time.time()
+                tid = pedir_json("/api/traducir", {"texto": texto})["id"]
+                r = esperar(lambda: (lambda d: d if d.get("listo") or d.get("error") else None)(pedir_json(f"/api/traducir/{tid}")))
+                assert not r.get("error"), r
+                res.append((time.time() - t0, r["texto"]))
+            assert res[0][1] == res[1][1] and res[1][0] < 1.5, res
+            return f"{res[0][0]:.1f} s la primera vez, {res[1][0]:.2f} s la segunda"
 
         @paso("armar un PDF en español de una página")
         def _():

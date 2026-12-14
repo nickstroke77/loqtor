@@ -1180,12 +1180,20 @@ function botonLeer() {
 }
 $("texto").addEventListener("input", botonLeer);
 $("texto").addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $("generar").click(); } });
-async function guardarLibro(titulo, origen, texto, original) {
-  const r = await fetch("/api/libros", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ titulo, origen, texto, original }) });
+async function guardarLibro(titulo, origen, texto, original, huella) {
+  const r = await fetch("/api/libros", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ titulo, origen, texto, original, huella }) });
   const j = await r.json();
   if (!r.ok) { avisar("No se pudo guardar en la Biblioteca: " + j.detail); return null; }
   libro = { ...j, texto };
   return libro;
+}
+// Lo importado ya estaba en la Biblioteca (el mismo archivo, o el mismo link con el mismo texto): se abre ese,
+// con su posición, su traducción, su PDF en español y su audiolibro. No se duplica ni se vuelve a hacer nada.
+async function yaEstaba(b) {
+  listarLibros();
+  if (!b.espanol) { avisar(`«${b.titulo}» ya estaba en tu Biblioteca, con lo que ya hiciste (traducción, PDF en español). Lo tenés abajo.`); return; }
+  avisar(b.pos && b.pos < b.total ? `Ya estaba en tu Biblioteca: seguís donde quedaste (frase ${b.pos + 1} de ${b.total}).` : `«${b.titulo}» ya estaba en tu Biblioteca.`);
+  await abrirLibro(b.id);
 }
 // iOS solo deja sonar audio que se empezó con un toque: se «destraba» el reproductor en el toque mismo.
 function desbloquear() { if (!L.sonando) { vivo.src = SILENCIO; vivo.play().catch(() => {}); } }
@@ -1200,8 +1208,9 @@ $("generar").onclick = async () => {
     const r = await fetch("/api/extraer", { method: "POST", body: f });
     const j = await r.json();
     if (!r.ok) { importando(null); avisar("Error: " + j.detail); return; }
+    if (j.ya_estaba) { importando(null); $("texto").value = ""; botonLeer(); yaEstaba(j.ya_estaba); return; }
     importando("Guardando en la Biblioteca…");
-    const b = await guardarLibro(j.titulo, "link", j.texto, j.original);
+    const b = await guardarLibro(j.titulo, "link", j.texto, j.original, j.huella);
     importando(null); if (!b) return;
     $("texto").value = ""; botonLeer();
     avisar(`«${j.titulo}» · ${j.texto.length.toLocaleString("es-AR")} letras. Quedó en la Biblioteca.`);
@@ -1247,8 +1256,9 @@ $("pdf").onchange = async () => {
   const { ok, j } = await subir(f, (pct, fin) => importando(fin ? "Sacando el texto…" : `Subiendo «${a.name}»… ${pct} %`, fin ? null : pct));
   $("pdf").value = "";
   if (!ok) { importando(null); avisar("Error: " + j.detail); return; }
+  if (j.ya_estaba) { importando(null); yaEstaba(j.ya_estaba); return; }
   importando("Guardando en la Biblioteca…");
-  const b = await guardarLibro(j.titulo, j.tipo || "pdf", j.texto, j.original);
+  const b = await guardarLibro(j.titulo, j.tipo || "pdf", j.texto, j.original, j.huella);
   importando(null); if (!b) return;
   const extra = j.tipo === "doc" || j.tipo === "libro" ? "" : j.tipo === "epub" ? ` (${j.capitulos} ${j.capitulos === 1 ? "capítulo" : "capítulos"})` : j.paginas ? ` (${j.paginas} ${j.paginas === 1 ? "página" : "páginas"})` : "";
   if (pareceEspanol(j.texto)) {

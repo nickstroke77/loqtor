@@ -977,14 +977,19 @@ def guardar_libro(payload: dict):
         # se usa el que ya está, con la frase donde quedó.
         for f in LIBROS.glob("*.json"):
             viejo = json.loads(f.read_text())
-            if viejo.get("texto") == texto:
+            if viejo.get("texto") == texto or (payload.get("huella") and viejo.get("huella") == payload.get("huella")):
                 lid = viejo["id"]
+                if viejo.get("huella") == payload.get("huella"):
+                    return _resumen(viejo)  # el mismo archivo: queda como estaba, con su texto y su posición
                 break
     d = json.loads(_libro(lid).read_text()) if lid else {"id": uuid.uuid4().hex, "pos": 0, "creado": ahora}
     d.update(titulo=(str(payload.get("titulo") or "").strip() or texto[:60])[:200],
              origen=str(payload.get("origen", d.get("origen", ""))), texto=texto,
              total=len(frases(texto)), actualizado=ahora)
     d["pos"] = min(d.get("pos", 0), d["total"])
+    huella = str(payload.get("huella") or "")
+    if re.fullmatch(r"(archivo:[0-9a-f]{64}|link:\S+:[0-9a-f]{64})", huella):
+        d["huella"] = huella
     original = str(payload.get("original") or "")
     if re.fullmatch(r"[0-9a-f]{40}", original) and (ORIGINALES / f"{original}.pdf").exists():
         d["original"] = original
@@ -1188,8 +1193,49 @@ def leer_epub(datos: bytes) -> tuple[str, str, int]:
     return titulo, "\n\n".join(caps), len(caps)
 
 
+def _por_huella(huella: str) -> dict | None:
+    for f in LIBROS.glob("*.json"):
+        try:
+            d = json.loads(f.read_text())
+        except ValueError:
+            continue
+        if d.get("huella") == huella:
+            return d
+    return None
+
+
+def _url_normal(u: str) -> str:
+    """El mismo link escrito distinto: sin #ancla, sin parámetros de seguimiento (utm_…), sin / final, sin www."""
+    from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+    p = urlsplit(u.strip())
+    q = urlencode(sorted((k, v) for k, v in parse_qsl(p.query) if not k.lower().startswith(("utm_", "fbclid", "gclid"))))
+    host = p.netloc.lower().removeprefix("www.")
+    return urlunsplit((p.scheme.lower() or "https", host, p.path.rstrip("/") or "/", q, ""))
+
+
 @app.post("/api/extraer")
 async def extraer(archivo: UploadFile | None = File(None), url: str = Form("")):
+    """Saca el texto de un archivo o un link. Con su huella (el archivo: sha256 de los bytes; un link: la dirección
+    más el texto que trae) se reconoce lo que ya está en la Biblioteca: no se duplica y se sigue donde quedó.
+    Un link cuyo texto cambió es otro ítem."""
+    huella = None
+    if archivo is not None:
+        datos = await archivo.read()
+        await archivo.seek(0)
+        huella = "archivo:" + hashlib.sha256(datos).hexdigest()
+        if ya := _por_huella(huella):
+            return {"ya_estaba": _resumen(ya), "titulo": ya.get("titulo", ""), "huella": huella}
+    r = await _extraer(archivo, url)
+    if huella is None and url.strip():
+        huella = "link:" + _url_normal(url) + ":" + hashlib.sha256(r["texto"].encode()).hexdigest()
+        if ya := _por_huella(huella):
+            return {"ya_estaba": _resumen(ya), "titulo": ya.get("titulo", ""), "huella": huella}
+    r["huella"] = huella
+    return r
+
+
+async def _extraer(archivo: UploadFile | None, url: str):
     """Saca el texto para leer de un PDF, un EPUB o una página web."""
     if archivo is not None:
         from pypdf import PdfReader
@@ -1464,6 +1510,28 @@ def _traducir_lote(pedazos: list[str], cancelado=lambda: False, sistemas: list[s
     return [_sin_pensar(tok.decode(res[u])) for u in uids]
 
 
+# Caché de traducción por pedazo (data/cache-traduccion): texto chico, se guarda sin vencimiento. Si un libro se
+# vuelve a traducir (otra vez el mismo archivo, o el texto editado), lo que no cambió sale de acá al instante.
+CACHE_TRAD = DATA / "cache-traduccion"
+CACHE_TRAD.mkdir(parents=True, exist_ok=True)
+
+
+def _clave_trad(pedazo: str, sistema: str) -> str:
+    return hashlib.sha256(f"{LLM_TRADUCIR}\n{sistema}\n{pedazo}".encode()).hexdigest()
+
+
+def _trad_guardada(clave: str) -> str | None:
+    f = CACHE_TRAD / clave[:2] / f"{clave}.txt"
+    return f.read_text() if f.exists() else None
+
+
+def _guardar_trad(clave: str, texto: str):
+    f = CACHE_TRAD / clave[:2] / f"{clave}.txt"
+    f.parent.mkdir(exist_ok=True)
+    f.with_suffix(".tmp").write_text(texto)
+    f.with_suffix(".tmp").replace(f)
+
+
 def _soltar_traductor():
     """Al terminar no se descarga enseguida: el control de memoria lo descarga 5 min después de la última
     traducción (por si se pide otra) y vuelve a cargar E4B."""
@@ -1507,10 +1575,19 @@ def _traducir(tid: str, pedazos: list[str]):
             grupo = pedazos[len(t["partes"]):len(t["partes"]) + LOTE_TRADUCIR]
             # El glosario se vuelve a leer en cada tanda: lo que la persona corrige vale para lo que falta.
             glos = glosario_de(t["libro_id"]) if t.get("libro_id") else []
-            resultado = _traducir_lote(grupo, lambda: t.get("cancelar"),
-                                       [TRADUCIR + glosario.para_pedazo(glos or [], p) for p in grupo])
-            if resultado is None:
-                continue  # se canceló: arriba se corta
+            sistemas = [TRADUCIR + glosario.para_pedazo(glos or [], p) for p in grupo]
+            # Un pedazo ya traducido (en este u otro libro, con el mismo modelo, reglas y glosario) no se repite.
+            claves = [_clave_trad(p, si) for p, si in zip(grupo, sistemas)]
+            resultado = [_trad_guardada(c) for c in claves]
+            faltan = [k for k, r in enumerate(resultado) if r is None]
+            if faltan:
+                nuevos = _traducir_lote([grupo[k] for k in faltan], lambda: t.get("cancelar"), [sistemas[k] for k in faltan])
+                if nuevos is None:
+                    continue  # se canceló: arriba se corta
+                for k, r in zip(faltan, nuevos):
+                    resultado[k] = r
+                    if r.strip():
+                        _guardar_trad(claves[k], r)
             for p, r in zip(grupo, resultado):
                 t["partes"].append(r.strip() or p)
                 t["letras"] += len(p)

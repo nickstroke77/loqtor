@@ -1,5 +1,6 @@
 """Migración de datos con una «Mac vieja» de ejemplo (como la mini antes del 2026-12-14, con cosas a medias).
 Correr: venv/bin/python tests/test_migrar.py"""
+import hashlib
 import json
 import sys
 import tempfile
@@ -39,6 +40,11 @@ def mac_vieja(data: Path):
                                                "creado": "2026-12-01 10:00", "actualizado": "2026-12-01 10:00", "origen": "texto"})
     j(data / "libros" / ("2" * 32 + ".json"), {"id": "2" * 32, "texto": "Uno. Dos. Tres.", "pos": 99, "original": "f" * 40})
     (data / "libros" / ("3" * 32 + ".json")).write_text("{roto")
+    # Un PDF importado antes de las huellas, con su original guardado
+    (data / "originales").mkdir(parents=True)
+    (data / "originales" / ("e" * 40 + ".pdf")).write_bytes(b"%PDF-original")
+    j(data / "libros" / ("7" * 32 + ".json"), {"id": "7" * 32, "titulo": "PDF", "texto": "Uno.", "pos": 0, "total": 1,
+                                               "origen": "pdf", "original": "e" * 40})
     # Traducciones: una a medias, una rota, un PDF en español de un libro que ya no está
     j(data / "traducciones" / ("4" * 32 + ".json"), {"pedazos": ["a", "b", "c"], "partes": ["A"], "titulo": "Libro",
                                                      "origen": "texto", "guardar": True, "motor": "google"})
@@ -90,6 +96,8 @@ def probar():
         l2 = json.loads((data / "libros" / ("2" * 32 + ".json")).read_text())
         assert l2["pos"] == l2["total"] and l2["titulo"] and "creado" in l2 and "original" not in l2
         assert not (data / "libros" / ("3" * 32 + ".json")).exists()
+        l7 = json.loads((data / "libros" / ("7" * 32 + ".json")).read_text())
+        assert l7["huella"] == "archivo:" + hashlib.sha256(b"%PDF-original").hexdigest(), l7
         # Traducciones
         t4 = json.loads((data / "traducciones" / ("4" * 32 + ".json")).read_text())
         assert t4["partes"] == ["A"]
@@ -105,6 +113,11 @@ def probar():
         assert not list((tmp / "copias").iterdir())
         # Idempotente: otra vez no hace nada
         assert migrar.migrar(data, tmp, log=lambda _: None) == []
+        # De la versión 2 (la de la Mac mini hoy) a la 3: solo agrega las huellas, sin borrar nada
+        (data / "version").write_text("2")
+        l7.pop("huella"); j(data / "libros" / ("7" * 32 + ".json"), l7)
+        log = migrar.migrar(data, tmp, log=lambda _: None)
+        assert any("Huella" in x for x in log) and json.loads((data / "libros" / ("7" * 32 + ".json")).read_text())["huella"], log
     # Instalación nueva: no migra
     with tempfile.TemporaryDirectory() as t:
         assert migrar.migrar(Path(t) / "data", log=lambda _: None) == []
