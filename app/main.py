@@ -1338,7 +1338,7 @@ Reglas:
 _traducciones: dict[str, dict] = {}
 
 
-def _pedazos(texto: str, largo: int = 800, primero: int = 350) -> list[str]:
+def _pedazos(texto: str, largo: int = 800, primero: int = 800) -> list[str]:
     """Corta el texto en pedazos de hasta `largo` letras, sin partir párrafos (un párrafo enorme se parte por oraciones)."""
     unidades = []
     for par in texto.split("\n"):
@@ -1385,10 +1385,39 @@ def _traducir_pedazo(texto: str) -> str:
     finally:
         with _lock:
             it.close()
+    return _sin_pensar(out)
+
+
+def _sin_pensar(out: str) -> str:
     # Por si igual «piensa» antes de responder: se queda con lo que va después de ese bloque.
     if "<|channel>" in out or "<channel|>" in out:
         out = re.split(r"<channel\|>|<\|channel\|?>final", out)[-1]
     return out.strip()
+
+
+# Traducir varios pedazos a la vez rinde mucho más en la Mac (de a 4: unas 2,6 veces más rápido que de a uno;
+# de a 8, 3,6 veces, pero se queda sin memoria si hay otras cosas abiertas).
+LOTE_TRADUCIR = 4
+
+
+def _traducir_lote(pedazos: list[str]) -> list[str]:
+    from mlx_lm import batch_generate
+    from mlx_lm.sample_utils import make_sampler
+
+    if len(pedazos) == 1:
+        return [_traducir_pedazo(pedazos[0])]
+    with _lock:
+        m, tok = llm_traducir()
+        ps = [tok.apply_chat_template([{"role": "system", "content": TRADUCIR}, {"role": "user", "content": p}],
+                                      add_generation_prompt=True, tokenize=True, enable_thinking=False) for p in pedazos]
+        try:
+            r = batch_generate(m, tok, ps, max_tokens=[max(400, len(p)) for p in pedazos], sampler=make_sampler(temp=0.2))
+            _trad["last"] = time.time()
+            return [_sin_pensar(x) for x in r.texts]
+        except RuntimeError:  # sin memoria para el lote: de a uno
+            import mlx.core as mx
+            mx.clear_cache()
+    return [_traducir_pedazo(p) for p in pedazos]
 
 
 def _soltar_traductor():
@@ -1417,15 +1446,16 @@ def _guardar_traduccion(tid: str):
 def _traducir(tid: str, pedazos: list[str]):
     t = _traducciones[tid]
     try:
-        for p in pedazos[len(t["partes"]):]:
+        while len(t["partes"]) < len(pedazos):
             if t.get("cancelar"):
                 (TRADUCCIONES / f"{tid}.json").unlink(missing_ok=True)
                 _soltar_traductor()
                 return
-            r = _traducir_pedazo(p)
-            t["partes"].append(r.strip() or p)
+            grupo = pedazos[len(t["partes"]):len(t["partes"]) + LOTE_TRADUCIR]
+            for p, r in zip(grupo, _traducir_lote(grupo)):
+                t["partes"].append(r.strip() or p)
+                t["letras"] += len(p)
             t["hechas"] = len(t["partes"])
-            t["letras"] += len(p)
             _guardar_traduccion(tid)
         t["texto"] = "\n".join(t["partes"])
         if t["guardar"]:
@@ -1457,8 +1487,13 @@ def traducir(payload: dict):
     for k in [k for k, v in _traducciones.items() if v.get("listo") or v.get("error") or v.get("cancelar")]:
         _traducciones.pop(k, None)
     titulo = str(payload.get("titulo") or "").strip()
+    pedazos = _pedazos(texto)
+    # El mismo texto ya se está traduciendo (por ejemplo, se tocó Play dos veces): se usa esa misma traducción.
+    for k, v in _traducciones.items():
+        if v["pedazos"] == pedazos and not (v.get("listo") or v.get("error") or v.get("cancelar")):
+            return {"id": k, "total": v["total"]}
     tid = uuid.uuid4().hex
-    _empezar_traduccion(tid, _pedazos(texto), [], titulo or texto[:50].strip() + "…",
+    _empezar_traduccion(tid, pedazos, [], titulo or texto[:50].strip() + "…",
                         str(payload.get("origen") or "texto"), bool(titulo) or len(texto) > 15000)
     return {"id": tid, "total": _traducciones[tid]["total"]}
 
