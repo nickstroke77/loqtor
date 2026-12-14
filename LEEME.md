@@ -77,10 +77,14 @@ no cuenta) o al empezar el próximo capítulo.
 renglón; se eligen en «Editar» de cada voz) es un asistente tipo ChatGPT. Alfred viene con Loqtor (`app/voces-base/`,
 se copia la primera vez; si se borra, `data/voces-base.json` evita que vuelva): su prompt está en `personalidad.txt` (si falta, usa `ASISTENTE_PERSONALIDAD` de main.py). Antes de cada
 respuesta, el E4B decide (JSON, ~1,5 s) si hace falta consultar algo y qué, con `app/herramientas.py`: noticias (RSS
-de Google Noticias), Wikipedia (API), clima (Open-Meteo), dólar (DolarApi) y leer un link (trafilatura). Todo gratis y
-sin claves. No hay buscador web general: DuckDuckGo bloquea a los programas. Los datos van con el mensaje y la
+de Google Noticias), Wikipedia (API), clima (Open-Meteo), dólar (DolarApi), leer un link (trafilatura) y «Buscar en
+internet» con SearXNG en Docker (~/Services/searxng, 127.0.0.1:18090; en otra Mac sin SearXNG esa no aparece). Todo
+gratis y sin claves. Los datos van con el mensaje y la
 respuesta muestra las fuentes (no se leen en voz alta). Se probó dejar que el modelo pidiera las herramientas solo: el
 E4B inventaba en vez de buscar y el 12B tardaba 25–50 s y a veces se trababa «pensando».
+
+**La voz de Alfred:** diseñada con Qwen3-TTS VoiceDesign 4bit (no es la grabación de nadie): «hombre de unos 65 años,
+voz grave y cálida… mayordomo… acento rioplatense», leyendo el texto base. Está en `app/voces-base/alfred/ref.wav`.
 
 **Fotos de las voces:** `data/voces/<voz>/avatar.jpg` (256 px, recortada al centro por ffmpeg). Se cambia en
 «Editar» de cada voz; se ve en las tarjetas, en Charlar y en Leer, y viaja en el `.voz` exportado (con `herramientas`).
