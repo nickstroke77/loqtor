@@ -198,6 +198,11 @@ def _paso_exportes(data: Path, log) -> None:
             continue
         antes = dict(m)
         m.setdefault("id", d.name)
+        # Sin fecha o sin estado, la cola de audiolibros no puede ordenarlos ni seguirlos.
+        m.setdefault("creado", time.strftime("%Y-%m-%d %H:%M", time.localtime((d / "meta.json").stat().st_mtime)))
+        m.setdefault("titulo", "Audio")
+        if m.get("estado") not in ("generando", "listo", "error", "cancelado"):
+            m["estado"] = "listo" if (d / "completo.mp3").exists() else "generando"
         if m.get("estado") == "generando":
             hechas = len(list((d / "f").glob("*.mp3"))) if (d / "f").exists() else 0
             m["hechas"] = min(hechas, m.get("total") or hechas)

@@ -57,7 +57,7 @@ def mac_vieja(data: Path):
     a = e / ("a" * 32); (a / "f").mkdir(parents=True)
     for k in range(2):
         (a / "f" / f"{k:05d}.mp3").write_bytes(b"x")
-    j(a / "meta.json", {"titulo": "Audiolibro", "estado": "generando", "hechas": 0, "total": 10, "libro_id": "1" * 32})
+    j(a / "meta.json", {"estado": "generando", "hechas": 0, "total": 10, "libro_id": "1" * 32})  # sin fecha ni título
     j(a / "pedido.json", {}); (a / "texto.txt").write_text("x")
     (a / "meta.tmp").write_text("x")
     b = e / ("b" * 32); b.mkdir(); (b / "completo.mp3").write_bytes(b"x")
@@ -106,7 +106,7 @@ def probar():
         assert not list((data / "pdf_es").glob("*.tmp.pdf"))
         # Audiolibros
         ma = json.loads((data / "exportes" / ("a" * 32) / "meta.json").read_text())
-        assert ma["hechas"] == 2 and ma["estado"] == "generando" and not (data / "exportes" / ("a" * 32) / "meta.tmp").exists()
+        assert ma["hechas"] == 2 and ma["estado"] == "generando" and ma["creado"] and ma["titulo"] and not (data / "exportes" / ("a" * 32) / "meta.tmp").exists()
         assert json.loads((data / "exportes" / ("b" * 32) / "meta.json").read_text())["estado"] == "listo"
         assert not (data / "exportes" / ("c" * 32)).exists()
         assert "libro_id" not in json.loads((data / "exportes" / ("d" * 32) / "meta.json").read_text())
