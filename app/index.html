@@ -1042,10 +1042,10 @@ async function listarLibros() {
   // Traducciones en curso: siguen en la Mac aunque se cierre la página, y al terminar aparecen acá como libro.
   for (const t of tr) {
     const d = document.createElement("div"); d.className = "tarjeta";
-    const pct = Math.floor(1000 * t.letras / Math.max(1, t.letras_total)) / 10, horas = (t.letras_total - t.letras) / 85 / 3600;
+    const pct = Math.floor(1000 * t.letras / Math.max(1, t.letras_total)) / 10, horas = (t.faltan_seg ?? (t.letras_total - t.letras) / 85) / 3600; // con la velocidad medida; al principio, una estimada
     d.innerHTML = `<div class="libro-cab"><div class="libro-tapa texto">ES</div>
       <div style="min-width:0;flex:1"><div class="libro-tit">${esc(t.titulo)} (${t.tipo === "pdf" ? "PDF en español" : "en español"})</div>
-      <div class="ayuda" style="margin-top:4px">Traduciendo · ${pct.toLocaleString("es-AR")}&nbsp;% · falta${horas < 1 ? " menos de una hora" : `n unas ${Math.round(horas)} horas`}. ${t.tipo === "pdf" ? "Cuando termine, lo bajás desde el libro." : "Cuando termine, aparece acá."}</div></div>
+      <div class="ayuda" style="margin-top:4px">Traduciendo · ${pct.toLocaleString("es-AR")}&nbsp;% · falta${horas < 1 ? (horas * 60 < 2 ? " menos de un par de minutos" : `n unos ${Math.round(horas * 60)} min`) : `n unas ${Math.round(horas)} horas`}${t.faltan_seg == null ? " (calculando)" : ""}. ${t.tipo === "pdf" ? "Cuando termine, lo bajás desde el libro." : "Cuando termine, aparece acá."}</div></div>
       <button class="b-quitar quitar-x" title="Cancelar la traducción" aria-label="Cancelar la traducción">✕</button></div>
       <div class="barrita"><i style="width:${pct}%"></i></div>
       ${t.libro_id && t.tipo !== "pdf" ? '<div class="fila"><button class="chico b-seguir">▶ Escuchar lo ya traducido</button></div>' : ""}`;

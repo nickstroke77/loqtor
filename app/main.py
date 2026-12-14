@@ -1543,6 +1543,8 @@ def _empezar_traduccion(tid: str, pedazos: list[str], partes: list[str], titulo:
                           "letras_total": sum(map(len, pedazos)), "pedazos": pedazos, "partes": list(partes),
                           "titulo": titulo, "origen": origen, "guardar": guardar, "listo": False, "error": None}
     _traducciones[tid].update(extra or {})
+    # Para calcular cuánto falta con la velocidad real de esta Mac (no con una fija).
+    _traducciones[tid].update(t0=time.time(), letras0=_traducciones[tid]["letras"])
     _guardar_traduccion(tid)
     threading.Thread(target=_traducir, args=(tid, pedazos), daemon=True).start()
 
@@ -1630,11 +1632,19 @@ def bajar_pdf_es(lid: str):
     return FileResponse(f, media_type="application/pdf", filename=f"{nombre} (en español).pdf")
 
 
+def _falta_traducir(t: dict) -> int | None:
+    hecho, seg = t["letras"] - t.get("letras0", 0), time.time() - t.get("t0", time.time())
+    if hecho < 3000 or seg < 60:
+        return None  # todavía no hay con qué medir
+    return round((t["letras_total"] - t["letras"]) / (hecho / seg))
+
+
 @app.get("/api/traducciones")
 def traducciones_en_curso():
     """Las que siguen traduciendo (para mostrarlas en la Biblioteca)."""
     return [{"id": k, "titulo": v["titulo"], "hechas": v["hechas"], "total": v["total"],
-             "letras": v["letras"], "letras_total": v["letras_total"], "libro_id": v.get("libro_id"), "tipo": v.get("tipo")}
+             "letras": v["letras"], "letras_total": v["letras_total"], "libro_id": v.get("libro_id"), "tipo": v.get("tipo"),
+             "faltan_seg": _falta_traducir(v)}
             for k, v in _traducciones.items() if not (v.get("listo") or v.get("error") or v.get("cancelar"))]
 
 
