@@ -3,6 +3,7 @@
 Un solo modelo cargado a la vez. Se descarga de memoria después de IDLE_MIN minutos sin uso.
 """
 import asyncio
+import hashlib
 import json
 import os
 import re
@@ -1472,7 +1473,7 @@ TRADUCCIONES.mkdir(parents=True, exist_ok=True)
 def _guardar_traduccion(tid: str):
     t = _traducciones[tid]
     (TRADUCCIONES / f"{tid}.json").write_text(json.dumps(
-        {k: t.get(k) for k in ("pedazos", "partes", "titulo", "origen", "guardar", "motor", "libro_id")}, ensure_ascii=False))
+        {k: t.get(k) for k in ("pedazos", "partes", "titulo", "origen", "guardar", "motor", "libro_id", "clave")}, ensure_ascii=False))
 
 
 def _traducir(tid: str, pedazos: list[str]):
@@ -1501,6 +1502,12 @@ def _traducir(tid: str, pedazos: list[str]):
                     # Google corta si se le piden muchas cosas seguidas: lo que falta lo traduce la Mac.
                     t["motor"] = "mac"
                     t["aviso"] = "Google dejó de responder; lo que falta lo traduce la Mac."
+                    # Los pedazos de Google son largos (4000 letras); la Mac va mejor con pedazos chicos: el primero
+                    # sale en segundos y la lectura arranca antes.
+                    hechos = len(t["partes"])
+                    pedazos[hechos:] = [q for p in pedazos[hechos:] for q in _pedazos(p)]
+                    t["pedazos"], t["total"] = pedazos, len(pedazos)
+                    _guardar_traduccion(tid)
                     continue  # vuelve arriba: si mientras tanto se canceló, corta ahí
             if resultado is None:
                 grupo = pedazos[len(t["partes"]):len(t["partes"]) + LOTE_TRADUCIR]
@@ -1572,14 +1579,17 @@ def traducir(payload: dict):
     motor = "google" if payload.get("motor") == "google" else "mac"
     # Google acepta hasta ~5000 letras por pedido: pedazos más grandes, menos pedidos.
     pedazos = _pedazos(texto, 4000, 4000) if motor == "google" else _pedazos(texto)
-    # El mismo texto ya se está traduciendo (por ejemplo, se tocó Play dos veces): se usa esa misma traducción.
+    # El mismo texto ya se está traduciendo (por ejemplo, se tocó Play dos veces): se usa esa misma traducción,
+    # aunque se haya elegido otro traductor o Google haya cortado y la siga la Mac.
+    clave = hashlib.sha1(texto.encode()).hexdigest()
     for k, v in _traducciones.items():
-        if v["pedazos"] == pedazos and v["motor"] == motor and not (v.get("listo") or v.get("error") or v.get("cancelar")):
+        if v.get("clave") == clave and not (v.get("listo") or v.get("error") or v.get("cancelar")):
             return {"id": k, "total": v["total"]}
     tid = uuid.uuid4().hex
     _empezar_traduccion(tid, pedazos, [], titulo or texto[:50].strip() + "…",
                         str(payload.get("origen") or "texto"), bool(titulo) or len(texto) > 15000, motor,
                         str(payload.get("libro") or "") or None)
+    _traducciones[tid]["clave"] = clave
     return {"id": tid, "total": _traducciones[tid]["total"]}
 
 
@@ -1588,6 +1598,7 @@ def _retomar_traducciones():
         try:
             d = json.loads(f.read_text())
             _empezar_traduccion(f.stem, d["pedazos"], d["partes"], d["titulo"], d["origen"], d["guardar"], d.get("motor", "mac"), d.get("libro_id"))
+            _traducciones[f.stem]["clave"] = d.get("clave")
         except (ValueError, KeyError):
             f.unlink(missing_ok=True)
 
