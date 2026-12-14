@@ -1485,6 +1485,15 @@ def _traducir(tid: str, pedazos: list[str]):
                 return
             resultado = None
             if t["motor"] == "google":
+                # De a poco: las primeras partes enseguida, y después una cada 30 s. Cada parte son ~5 minutos
+                # de lectura, así que va muy por delante de lo que se escucha y Google no corta por exceso.
+                if len(t["partes"]) >= GOOGLE_ENSEGUIDA:
+                    for _ in range(GOOGLE_PAUSA):
+                        if t.get("cancelar"):
+                            break
+                        time.sleep(1)
+                    if t.get("cancelar"):
+                        continue
                 grupo = pedazos[len(t["partes"]):len(t["partes"]) + 1]
                 try:
                     resultado = [_traducir_google(grupo[0])]
@@ -1513,6 +1522,9 @@ def _traducir(tid: str, pedazos: list[str]):
         t["error"] = str(e)
         if t.get("cancelar"):
             (TRADUCCIONES / f"{tid}.json").unlink(missing_ok=True)
+
+
+GOOGLE_ENSEGUIDA, GOOGLE_PAUSA = 3, 30
 
 
 def _traducir_google(texto: str) -> str:
