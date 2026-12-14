@@ -66,7 +66,8 @@ for viejo in ["Qwen3-TTS-12Hz-1.7B-VoiceDesign-8bit", "Qwen3-TTS-12Hz-1.7B-Custo
               "Qwen3-TTS-12Hz-1.7B-VoiceDesign-4bit", "Qwen3-TTS-12Hz-1.7B-CustomVoice-4bit",
               "Qwen3-TTS-12Hz-1.7B-VoiceDesign-bf16", "Qwen3-TTS-12Hz-1.7B-CustomVoice-bf16",
               "Qwen3-4B-Instruct-2507-4bit", "Qwen3-8B-4bit",
-              "Qwen3-TTS-12Hz-0.6B-Base-8bit", "Qwen3-TTS-12Hz-0.6B-Base-bf16"]:
+              "Qwen3-TTS-12Hz-0.6B-Base-8bit", "Qwen3-TTS-12Hz-0.6B-Base-bf16",
+              "Qwen3-TTS-12Hz-0.6B-CustomVoice-bf16", "Qwen3.5-9B-MLX-4bit", "translategemma-12b-it-4bit"]:
     d = cache / f"models--mlx-community--{viejo}"
     if d.exists():
         print("  · borro", viejo, "(ya no se usa)", flush=True)
