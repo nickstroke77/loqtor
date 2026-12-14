@@ -65,9 +65,8 @@ la ficha de cada voz; se ve en las tarjetas, en «Lee:» y en el lector, y viaja
 **Charlar (quitado el 2026-12-14):** hubo una sección para charlar por voz con cada voz, con memoria, un
 asistente con herramientas (Alfred: dólar, clima, noticias, Wikipedia y búsqueda con SearXNG), modo conversación
 manos libres y respuestas opcionales con Google Gemini. Se sacó para que Loqtor haga bien una sola cosa: leer,
-traducir y guardar. Al actualizar, `_retirar_charlar()` mueve `data/charlas/` a `data/archivo/charlas-<fecha>/` y la
-voz Alfred que instalaba Loqtor (solo si es esa grabación, por su sha1) a `data/archivo/voz-alfred-<fecha>/`; borra
-`data/gemini.clave` y `data/voces-base.json`. No borra nada más. El código está en git (hasta el commit 7451fb0).
+traducir y guardar. Al actualizar, la migración de datos borra lo que quedó (ver «Migración de datos»). El código
+está en git (hasta el commit 7451fb0).
 
 **Importar:** mientras sube un archivo (con porcentaje) o trae un link, se ve un aviso con barra y los botones quedan
 apagados hasta que el texto está listo y guardado en la Biblioteca.
@@ -249,7 +248,7 @@ qué tono usó cada frase (`GET /api/ultimos-tonos`). Los tonos entran en el `.v
 - `data/voces/<nombre>/ref.wav` + `ref.txt`: voces guardadas (clonadas).
 - Los MP3 están en `data/exportes/<id>/` (`completo.mp3` + `meta.json`): los audiolibros (se ven en su texto de la
   Biblioteca) y los textos cortos ya leídos que se guardan con «Guardar MP3» en el lector (en «Audios sueltos»).
-- `data/archivo/`: lo que quedó de Charlar (charlas y la voz Alfred), por si se quiere recuperar. Se puede borrar.
+- `data/version`: número de esquema de los datos (ver «Migración de datos»). `data/archivo/pre-migracion-<fecha>/`: copia liviana previa a la última migración.
 - Un mismo texto no se repite en la Biblioteca: si se trae de nuevo, se usa el que ya está (con su posición).
 
 ## API
@@ -274,6 +273,30 @@ qué tono usó cada frase (`GET /api/ultimos-tonos`). Los tonos entran en el `.v
   `POST /api/copia/restaurar` `{token, existentes}`.
 - `GET /api/modelos`, `POST /api/modelos/liberar`.
 
+## Pruebas
+
+`sh scripts/probar.sh` (unos 35 s): **correrlo antes de cada commit y antes de reiniciar el servicio; si falla, no
+reiniciar.** Corre las pruebas unitarias (`tests/test_*.py`) y `tests/probar.py`, que levanta una instancia aparte
+en el puerto 18096 con un `data/` de prueba (copia solo la voz `nico`; `PROBAR_VOZ=` para otra) y nunca toca los datos
+de verdad. Prueba: que el JavaScript de la página compile (con `deno`), la precarga, leer un texto (audio válido con
+`ffprobe`), traer un link, importar un PDF y un EPUB, traducir una frase, armar un PDF en español de una página, la
+copia de seguridad y, después de reiniciar esa instancia, que la precarga y la voz anden (eso habría detectado el
+error de hilos de MLX). Si algo falla, deja los datos y el log de la prueba en una carpeta temporal y lo dice.
+
+## Migración de datos
+
+`app/migrar.py` corre al arrancar el servicio, antes que todo, y lleva `data/` de una versión vieja a la actual (el
+número de esquema está en `data/version`). Sirve para esta Mac y para cualquier otra que actualice con el instalador.
+Antes copia lo liviano que sigue en uso (config, pronunciación, metadatos de Biblioteca, traducciones y audios) en
+`data/archivo/pre-migracion-<fecha>/` y deja solo la última copia. Esquema 2 (2026-12-14): borra lo de Charlar
+(charlas, la voz Alfred que instalaba Loqtor —solo si es esa grabación, por sha1—, `gemini.clave`, `voces-base.json`,
+`personalidad.txt` y `herramientas` de cada voz y las claves viejas de `config.json`); si la voz por defecto no
+existe, pasa a Nico o a la primera; completa campos y ajusta posiciones de la Biblioteca; recalcula el avance de
+traducciones y audiolibros a medias desde lo que hay en disco (siguen solos al arrancar); quita JSON rotos, PDF en
+español a medio armar y carpetas de audio vacías; los audios de un libro que ya no está quedan en «Audios sueltos».
+Cada paso se puede correr dos veces sin romper nada. Lo que hace queda en el log («Migración: …»).
+`tests/test_migrar.py` lo prueba con una «Mac vieja» de ejemplo con cosas a medias.
+
 ## Operación
 
 - LaunchAgent: copia en `ar.npx.tts.plist` (la que vale es la de `~/Library/LaunchAgents/`).
@@ -296,7 +319,7 @@ navegador. `desinstalar.command` lo quita.
 
 **Actualizar esa Mac:** bajar el instalador de nuevo y volver a correrlo. El zip trae `VERSION`
 (fecha y commit, lo escribe `empaquetar.sh`); el instalador dice qué versión había y a cuál pasa,
-reemplaza el programa y las dependencias, no toca `data/` (voces, Biblioteca, audios; las charlas viejas pasan a `data/archivo/`),
+reemplaza el programa y las dependencias, no toca `data/` (voces, Biblioteca, audios; al arrancar, la migración la deja al día),
 borra los modelos de versiones viejas que ya no se usan y reinicia el servicio (espera a que el viejo
 baje antes de arrancarlo de nuevo). La versión se ve en Ajustes → Acerca de (`/api/opciones` → `version`).
 Las instrucciones para quien lo instala están en `instalador/Leeme.txt`.

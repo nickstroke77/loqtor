@@ -1,0 +1,233 @@
+"""Pruebas de punta a punta de Loqtor, en una instancia aparte (puerto 18096) con un data/ de prueba.
+Nunca toca los datos de verdad: copia solo una voz. Correr con scripts/probar.sh (antes de cada commit o reinicio).
+
+Prueba: que la página cargue y su JavaScript compile, leer un texto (audio válido), traer un link, importar un
+PDF y un EPUB, traducir una frase, armar un PDF en español de una página, la copia de seguridad, y que después de
+reiniciar la precarga funcione y la voz genere (eso habría detectado el error de hilos de MLX).
+"""
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+import zipfile
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parent.parent
+PUERTO = int(os.environ.get("PROBAR_PUERTO", "18096"))
+URL = f"http://127.0.0.1:{PUERTO}"
+VOZ = os.environ.get("PROBAR_VOZ", "nico")
+fallas: list[str] = []
+t_inicio = time.time()
+
+
+def paso(nombre):
+    def deco(fn):
+        t0 = time.time()
+        try:
+            r = fn()
+            print(f"  ok   {nombre} ({time.time() - t0:.1f} s){' · ' + r if r else ''}")
+        except Exception as e:  # noqa: BLE001
+            fallas.append(nombre)
+            print(f"  FALLA {nombre}: {e}")
+        return fn
+    return deco
+
+
+def pedir(ruta, datos=None, metodo=None, tipo="application/json", espera=120):
+    if isinstance(datos, (dict, list)):
+        datos = json.dumps(datos).encode()
+    r = urllib.request.Request(URL + ruta, data=datos, method=metodo or ("POST" if datos is not None else "GET"))
+    if datos is not None:
+        r.add_header("Content-Type", tipo)
+    with urllib.request.urlopen(r, timeout=espera) as resp:
+        return resp.read()
+
+
+def pedir_json(*a, **kw):
+    return json.loads(pedir(*a, **kw))
+
+
+def multipart(campos: dict) -> tuple[bytes, str]:
+    b = "----loqtorprueba"
+    out = io.BytesIO()
+    for k, v in campos.items():
+        out.write(f"--{b}\r\n".encode())
+        if isinstance(v, tuple):
+            out.write(f'Content-Disposition: form-data; name="{k}"; filename="{v[0]}"\r\n\r\n'.encode() + v[1] + b"\r\n")
+        else:
+            out.write(f'Content-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
+    out.write(f"--{b}--\r\n".encode())
+    return out.getvalue(), f"multipart/form-data; boundary={b}"
+
+
+def duracion(audio: bytes) -> float:
+    with tempfile.NamedTemporaryFile(suffix=".m4a") as f:
+        f.write(audio)
+        f.flush()
+        r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f.name],
+                           capture_output=True, text=True)
+    return float(r.stdout.strip() or 0)
+
+
+def esperar(fn, segundos=150):
+    fin = time.time() + segundos
+    while time.time() < fin:
+        r = fn()
+        if r:
+            return r
+        time.sleep(0.5)
+    raise TimeoutError(f"no terminó en {segundos} s")
+
+
+def arrancar(data: Path, tmp: Path, log: Path):
+    env = {**os.environ, "LOQTOR_DATA": str(data), "LOQTOR_TMP": str(tmp), "HF_HUB_OFFLINE": "1",
+           "PATH": "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"}
+    p = subprocess.Popen([str(RAIZ / "venv/bin/python"), "-m", "uvicorn", "main:app", "--app-dir", str(RAIZ / "app"),
+                          "--host", "127.0.0.1", "--port", str(PUERTO)], env=env, cwd=RAIZ,
+                         stdout=log.open("a"), stderr=subprocess.STDOUT)
+
+    def listo():
+        if p.poll() is not None:
+            raise RuntimeError("el servicio de prueba se cerró: ver " + str(log))
+        try:
+            return pedir_json("/api/opciones", espera=2)
+        except OSError:
+            return None
+    esperar(listo, 90)
+    return p
+
+
+def muestra_pdf() -> bytes:
+    import pymupdf
+    d = pymupdf.open()
+    pg = d.new_page()
+    pg.insert_text((72, 90), "The weather is nice today.", fontsize=14)
+    pg.insert_text((72, 120), "We are going to the park.", fontsize=11)
+    return d.tobytes()
+
+
+def muestra_epub() -> bytes:
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        z.writestr("mimetype", "application/epub+zip")
+        z.writestr("META-INF/container.xml", '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
+        z.writestr("OEBPS/content.opf", '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Libro de prueba</dc:title></metadata><manifest><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>')
+        z.writestr("OEBPS/c1.xhtml", '<html xmlns="http://www.w3.org/1999/xhtml"><body><h1>Capítulo uno</h1><p>Había una vez un libro de prueba.</p></body></html>')
+    return b.getvalue()
+
+
+def principal():
+    raiz_prueba = Path(tempfile.mkdtemp(prefix="loqtor-prueba-"))
+    data, tmp, log = raiz_prueba / "data", raiz_prueba / "tmp", raiz_prueba / "servicio.log"
+    origen = RAIZ / "data" / "voces" / VOZ
+    if not (origen / "ref.wav").exists():
+        sys.exit(f"No está la voz «{VOZ}» en data/voces para probar (PROBAR_VOZ=...)")
+    shutil.copytree(origen, data / "voces" / VOZ, ignore=shutil.ignore_patterns("tonos"))
+    data.mkdir(exist_ok=True)
+    # Tono automático apagado: así la prueba no carga Gemma E4B (menos memoria, más rápido).
+    (data / "config.json").write_text(json.dumps({"voz": VOZ, "auto": False, "velocidad": 1.0, "rapido": False}))
+    print(f"Pruebas en {URL} con datos en {raiz_prueba}")
+
+    @paso("JavaScript de la página compila")
+    def _():
+        html = (RAIZ / "app" / "index.html").read_text()
+        f = raiz_prueba / "pagina.js"
+        f.write_text(html.split("<script>")[1].split("</script>")[0])
+        r = subprocess.run(["deno", "eval", f"new Function(Deno.readTextFileSync({json.dumps(str(f))}))"],
+                           capture_output=True, text=True)
+        if r.returncode:
+            raise RuntimeError(r.stderr.strip().splitlines()[-1] if r.stderr.strip() else "deno falló")
+
+    srv = arrancar(data, tmp, log)
+    try:
+        @paso("la precarga cargó la voz al arrancar")
+        def _():
+            esperar(lambda: "Modelo voz cargado" in log.read_text(), 60)
+
+        @paso("la página carga")
+        def _():
+            assert b"Loqtor" in pedir("/")
+
+        @paso("leer un texto corto da audio válido")
+        def _():
+            d = duracion(pedir("/api/tts", {"texto": "Hola, esto es una prueba corta."}))
+            assert d > 0.8, f"dura {d} s"
+            return f"{d:.1f} s de audio"
+
+        @paso("traer un link")
+        def _():
+            cuerpo, tipo = multipart({"url": "https://example.com"})
+            r = pedir_json("/api/extraer", cuerpo, tipo=tipo, espera=40)
+            assert len(r.get("texto", "")) > 20, r
+
+        pdf = {}
+
+        @paso("importar un PDF")
+        def _():
+            cuerpo, tipo = multipart({"archivo": ("muestra.pdf", muestra_pdf())})
+            r = pedir_json("/api/extraer", cuerpo, tipo=tipo)
+            assert "weather" in r["texto"] and r.get("original"), r
+            pdf.update(r)
+
+        @paso("importar un EPUB")
+        def _():
+            cuerpo, tipo = multipart({"archivo": ("muestra.epub", muestra_epub())})
+            r = pedir_json("/api/extraer", cuerpo, tipo=tipo)
+            assert "libro de prueba" in r["texto"].lower(), r
+
+        @paso("traducir una frase")
+        def _():
+            tid = pedir_json("/api/traducir", {"texto": "Good morning. The train leaves at noon."})["id"]
+            r = esperar(lambda: (lambda d: d if d.get("listo") or d.get("error") else None)(pedir_json(f"/api/traducir/{tid}")))
+            assert not r.get("error") and "tren" in r.get("texto", "").lower(), r
+            return r["texto"]
+
+        @paso("armar un PDF en español de una página")
+        def _():
+            lib = pedir_json("/api/libros", {"titulo": "Muestra", "origen": "pdf", "texto": pdf["texto"], "original": pdf["original"]})
+            tid = pedir_json(f"/api/libros/{lib['id']}/pdf-es", b"")["id"]
+            r = esperar(lambda: (lambda d: d if d.get("listo") or d.get("error") else None)(pedir_json(f"/api/traducir/{tid}")))
+            assert not r.get("error"), r
+            out = pedir(f"/api/libros/{lib['id']}/pdf-es")
+            assert out[:4] == b"%PDF", "no es un PDF"
+
+        @paso("copia de seguridad")
+        def _():
+            z = zipfile.ZipFile(io.BytesIO(pedir("/api/copia")))
+            n = z.namelist()
+            assert "copia.json" in n and any(x.startswith(f"voces/{VOZ}/") for x in n), n[:10]
+    finally:
+        srv.terminate()
+        srv.wait(20)
+
+    srv = arrancar(data, tmp, log)
+    try:
+        @paso("después de reiniciar: precarga y la voz genera")
+        def _():
+            esperar(lambda: log.read_text().count("Modelo voz cargado") >= 2, 60)
+            d = duracion(pedir("/api/tts", {"texto": "Segunda prueba, después de reiniciar."}))
+            assert d > 0.8, f"dura {d} s"
+
+        @paso("sin errores en el log del servicio de prueba")
+        def _():
+            t = log.read_text()
+            assert "Traceback" not in t and "There is no Stream" not in t, "hay un error: ver " + str(log)
+    finally:
+        srv.terminate()
+        srv.wait(20)
+
+    print(f"Tardó {time.time() - t_inicio:.0f} s.")
+    if fallas:
+        print(f"FALLARON {len(fallas)}: " + "; ".join(fallas) + f"\nDatos y log de la prueba en {raiz_prueba}")
+        sys.exit(1)
+    shutil.rmtree(raiz_prueba, ignore_errors=True)
+    print("Todo bien.")
+
+
+if __name__ == "__main__":
+    principal()

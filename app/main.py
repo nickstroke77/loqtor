@@ -24,52 +24,27 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 
 BASE = Path(__file__).resolve().parent.parent
-VOCES = BASE / "data" / "voces"
+# Datos y temporales: se pueden mover con LOQTOR_DATA y LOQTOR_TMP (las pruebas usan una copia aparte).
+DATA = Path(os.environ.get("LOQTOR_DATA") or BASE / "data")
+TMP = Path(os.environ.get("LOQTOR_TMP") or BASE / "tmp")
+VOCES = DATA / "voces"
 VOCES.mkdir(parents=True, exist_ok=True)
-CONFIG = BASE / "data" / "config.json"
-DICCIONARIO = BASE / "data" / "diccionario.json"
-LIBROS = BASE / "data" / "libros"  # Biblioteca: textos guardados con la frase donde quedó la lectura
+CONFIG = DATA / "config.json"
+DICCIONARIO = DATA / "diccionario.json"
+LIBROS = DATA / "libros"  # Biblioteca: textos guardados con la frase donde quedó la lectura
 LIBROS.mkdir(parents=True, exist_ok=True)
-ORIGINALES = BASE / "data" / "originales"  # PDF importados tal cual, para poder armarlos traducidos
+ORIGINALES = DATA / "originales"  # PDF importados tal cual, para poder armarlos traducidos
 ORIGINALES.mkdir(parents=True, exist_ok=True)
-PDF_ES = BASE / "data" / "pdf_es"  # el mismo PDF con el texto en español, uno por libro
+PDF_ES = DATA / "pdf_es"  # el mismo PDF con el texto en español, uno por libro
 PDF_ES.mkdir(parents=True, exist_ok=True)
-TRABAJOS = BASE / "tmp" / "trabajos"
+TRABAJOS = TMP / "trabajos"
 TRABAJOS.mkdir(parents=True, exist_ok=True)
 
 
-def _retirar_charlar():
-    """Charlar se quitó (diciembre de 2026). Al actualizar, lo que quedó de esa época va a data/archivo/ (no se borra):
-    las charlas y la voz Alfred que instalaba Loqtor (solo si es esa misma grabación, sin cambios). La clave de Gemini
-    se borra: era un secreto que ya no se usa."""
-    import hashlib
-    from datetime import date
+# Antes que nada: si data/ es de una versión vieja, se deja en condiciones (ver migrar.py).
+import migrar  # noqa: E402
 
-    archivo = BASE / "data" / "archivo"
-    hoy = date.today().isoformat()
-    charlas = BASE / "data" / "charlas"
-    if charlas.exists():
-        archivo.mkdir(parents=True, exist_ok=True)
-        charlas.rename(archivo / f"charlas-{hoy}")
-    alfred = VOCES / "alfred"
-    base_f = BASE / "data" / "voces-base.json"
-    if (alfred / "ref.wav").exists() and hashlib.sha1((alfred / "ref.wav").read_bytes()).hexdigest() == "784e11023d4e8975728ef48e2e3a540a3acc73b8":
-        archivo.mkdir(parents=True, exist_ok=True)
-        alfred.rename(archivo / f"voz-alfred-{hoy}")
-        if CONFIG.exists():
-            c = json.loads(CONFIG.read_text())
-            if c.get("voz") == "alfred":
-                otras = sorted(p.name for p in VOCES.iterdir() if (p / "ref.wav").exists())
-                c["voz"] = "nico" if "nico" in otras else (otras[0] if otras else "")
-                CONFIG.write_text(json.dumps(c, ensure_ascii=False))
-    base_f.unlink(missing_ok=True)
-    (BASE / "data" / "gemini.clave").unlink(missing_ok=True)
-    if CONFIG.exists() and "motor" in (c := json.loads(CONFIG.read_text())):  # quién respondía en Charlar
-        c.pop("motor")
-        CONFIG.write_text(json.dumps(c, ensure_ascii=False, indent=1))
-
-
-_retirar_charlar()
+migrar.migrar(DATA, TMP)
 
 # Versiones comprimidas (8 y 4 bits): generan más rápido de lo que se habla, así la lectura no se corta.
 # La original (bf16) tardaba 1,3 veces lo que dura cada frase.
@@ -1362,7 +1337,7 @@ def _soltar_traductor():
 # Las traducciones largas (un libro tarda horas) se guardan en disco a medida que avanzan: si se reinicia el
 # servicio, siguen desde donde quedaron. Al terminar, si es largo o vino de la Biblioteca, queda guardado ahí
 # como «… (en español)», aunque nadie tenga la página abierta.
-TRADUCCIONES = BASE / "data" / "traducciones"
+TRADUCCIONES = DATA / "traducciones"
 TRADUCCIONES.mkdir(parents=True, exist_ok=True)
 
 
@@ -1748,7 +1723,7 @@ def borrar_voz(nombre: str):
 # Genera un texto entero (por ejemplo un libro) en un MP3, en segundo plano, de a tandas de frases.
 # Cada tanda queda en su propio MP3 (los MP3 se pueden pegar uno detrás del otro), así un corte
 # (reinicio de la Mac) no pierde lo hecho: al volver a arrancar sigue desde la última tanda.
-EXPORTES = BASE / "data" / "exportes"
+EXPORTES = DATA / "exportes"
 EXPORTES.mkdir(parents=True, exist_ok=True)
 TANDA = 8  # frases por tanda: entre tandas el lector puede usar el modelo
 _hay_exporte = threading.Event()
@@ -1969,7 +1944,7 @@ def ffmpeg_err(_, e):
 # Un .zip con lo que no se puede volver a armar: voces (grabación, tonos, foto), pronunciación, ajustes y los
 # textos de la Biblioteca con dónde quedó cada uno. No lleva los MP3 (se vuelven a preparar) ni los PDF originales.
 # Las copias viejas pueden traer charlas (de cuando existía Charlar): al restaurar se ignoran.
-COPIAS = BASE / "tmp" / "copias"
+COPIAS = TMP / "copias"
 SEGURO = re.compile(r"[A-Za-z0-9._-]+")
 
 
