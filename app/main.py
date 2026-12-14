@@ -1,6 +1,6 @@
 """Voz: texto a voz con Qwen3-TTS (mlx-audio), nativo en la Mac mini.
 
-Un solo modelo cargado a la vez. Se descarga de memoria después de IDLE_MIN minutos sin uso.
+La voz y Gemma E4B quedan cargados; el resto se descarga solo (ver ASR_IDLE_MIN y TRAD_IDLE_MIN).
 """
 import asyncio
 import hashlib
@@ -63,7 +63,15 @@ MODELOS = {
     # (1,3 veces), así que en textos largos puede haber pausas entre frases.
     "clon-max": "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16",
 }
-IDLE_MIN = 15
+# Qué queda cargado en la memoria (24 GB en la Mac mini):
+# - La voz y Gemma E4B (Charlar y tono automático) quedan siempre cargados: así nada tarda en arrancar.
+#   E4B no queda fijo si Charlar responde con Gemini y el tono automático está apagado.
+# - La transcripción (Qwen3-ASR) se descarga a los 30 min sin uso.
+# - Gemma 12B (traducir, el más pesado) se descarga 5 min después de que termina la última traducción.
+#   No entra junto con E4B: mientras traduce, E4B se descarga y vuelve solo al terminar.
+ASR_IDLE_MIN = 30
+TRAD_IDLE_MIN = 5
+E4B_IDLE_MIN = 10  # solo cuando E4B no tiene que quedar fijo
 MAX_CHARS = 4000
 
 DEFAULT = {
@@ -133,7 +141,8 @@ def llm_traducir():
             _llm["obj"] = None
             _pcache["cache"] = None
             mx.clear_cache()
-        _trad["obj"] = load(LLM_TRADUCIR)
+        _pcache.update(cache=None, modelo=None)
+        _trad["obj"] = _cronometrar("trad", lambda: load(LLM_TRADUCIR))
     _trad["last"] = time.time()
     return _trad["obj"]
 
@@ -146,7 +155,7 @@ def llm():
         if _trad["obj"] is not None:
             _trad["obj"] = None
             mx.clear_cache()
-        _llm["obj"] = load(LLM)
+        _llm["obj"] = _cronometrar("e4b", lambda: load(LLM))
     _llm["last"] = time.time()
     return _llm["obj"]
 
@@ -193,7 +202,7 @@ def get_model(key: str):
         _model["obj"] = None
         _model["key"] = None
         mx.clear_cache()
-        _model["obj"] = load_model(MODELOS[key])
+        _model["obj"] = _cronometrar("voz", lambda: load_model(MODELOS[key]))
         _model["key"] = key
         _limitar_cache()
     _model["last"] = time.time()
@@ -204,38 +213,93 @@ _asr = {"obj": None, "last": 0.0}
 
 
 def transcribir(f: Path) -> str:
-    """Pasa una grabación a texto con Qwen3-ASR. El modelo queda cargado hasta 15 min sin uso."""
+    """Pasa una grabación a texto con Qwen3-ASR. El modelo queda cargado hasta 30 min sin uso."""
     from mlx_audio.stt.utils import load_model as cargar_asr
 
     with _lock:
         if _asr["obj"] is None:
-            _asr["obj"] = cargar_asr(ASR)
+            _asr["obj"] = _cronometrar("asr", lambda: cargar_asr(ASR))
         _asr["last"] = time.time()
         return _asr["obj"].generate(str(f), language="Spanish").text.strip()
 
 
-def _reaper():
+_cargas: dict[str, float] = {}  # cuántos segundos tardó en cargar cada modelo la última vez
+
+
+def _cronometrar(nombre: str, cargar):
+    t0 = time.time()
+    obj = cargar()
+    _cargas[nombre] = round(time.time() - t0, 1)
+    print(f"Modelo {nombre} cargado en {_cargas[nombre]} s", flush=True)
+    return obj
+
+
+def _vaciar():
+    import gc
+
     import mlx.core as mx
 
-    while True:
-        time.sleep(60)
+    gc.collect()
+    mx.clear_cache()
+
+
+def _e4b_fijo() -> bool:
+    return not (motor_charla() == "gemini" and not cfg().get("auto", True))
+
+
+def _traduciendo() -> bool:
+    return any(not (v.get("listo") or v.get("error") or v.get("cancelar")) for v in _traducciones.values())
+
+
+def _clave_voz() -> str:
+    r = cfg().get("rapido", False)
+    return "clon-max" if r == "max" else "clon-rapido" if r else "clon"
+
+
+def _descargar(cual: str):
+    """Llamar con _lock tomado."""
+    if cual == "e4b":
+        _llm["obj"] = None
+        _pcache.update(cache=None, modelo=None)
+    elif cual == "trad":
+        _trad["obj"] = None
+        _pcache.update(cache=None, modelo=None)
+    elif cual == "asr":
+        _asr["obj"] = None
+    _vaciar()
+    _limitar_cache()
+
+
+def _mantener():
+    ahora = time.time()
+    with _lock:
+        if _asr["obj"] is not None and ahora - _asr["last"] > ASR_IDLE_MIN * 60:
+            _descargar("asr")
+        if _trad["obj"] is not None and not _traduciendo() and ahora - _trad["last"] > TRAD_IDLE_MIN * 60:
+            _descargar("trad")
+        if _llm["obj"] is not None and not _e4b_fijo() and ahora - _llm["last"] > E4B_IDLE_MIN * 60:
+            _descargar("e4b")
+    # Lo que tiene que quedar fijo y no está (al arrancar, o al terminar una traducción): se vuelve a cargar.
+    if _model["obj"] is None:
         with _lock:
-            if _model["obj"] is not None and time.time() - _model["last"] > IDLE_MIN * 60:
-                _model["obj"] = None
-                _model["key"] = None
-                mx.clear_cache()
-            if _llm["obj"] is not None and time.time() - _llm["last"] > IDLE_MIN * 60:
-                _llm["obj"] = None
-                mx.clear_cache()
-            if _trad["obj"] is not None and time.time() - _trad["last"] > IDLE_MIN * 60:
-                _trad["obj"] = None
-                mx.clear_cache()
-            if _asr["obj"] is not None and time.time() - _asr["last"] > IDLE_MIN * 60:
-                _asr["obj"] = None
-                mx.clear_cache()
+            if _model["obj"] is None:
+                get_model(_clave_voz())
+    if _e4b_fijo() and _llm["obj"] is None and _trad["obj"] is None and not _traduciendo():
+        with _lock:
+            if _llm["obj"] is None and _trad["obj"] is None:
+                llm()
 
 
-threading.Thread(target=_reaper, daemon=True).start()
+def _reaper():
+    time.sleep(2)
+    while True:
+        try:
+            _mantener()
+        except Exception as e:  # que un error al cargar no apague el control de la memoria
+            print("Control de memoria:", e, flush=True)
+        time.sleep(30)
+
+
 
 
 def _limitar_cache():
@@ -1801,13 +1865,9 @@ def _traducir_lote(pedazos: list[str], cancelado=lambda: False) -> list[str] | N
 
 
 def _soltar_traductor():
-    """Al terminar se descarga el modelo que traduce (unos 7 GB): la voz anda más rápido con esa memoria libre."""
-    import mlx.core as mx
-
-    with _lock:
-        if not any(not (v.get("listo") or v.get("error") or v.get("cancelar")) for v in _traducciones.values()):
-            _trad["obj"] = None
-            mx.clear_cache()
+    """Al terminar no se descarga enseguida: el control de memoria lo descarga 5 min después de la última
+    traducción (por si se pide otra) y vuelve a cargar E4B."""
+    _trad["last"] = time.time()
 
 
 # Las traducciones largas (un libro tarda horas) se guardan en disco a medida que avanzan: si se reinicia el
@@ -2656,3 +2716,62 @@ def restaurar_copia(payload: dict):
         f.write_text(json.dumps(sorted(antes | set(json.loads(z.read("voces-base.json"))))))
     (COPIAS / f"{token}.zip").unlink(missing_ok=True)
     return hecho
+
+
+# Modelos en la Mac: qué está cargado, cuánto ocupa y «Liberar memoria»
+def _gb_en_disco(repo: str) -> float:
+    """Lo que pesan los archivos del modelo: es más o menos lo que ocupa en la memoria."""
+    d = Path.home() / ".cache" / "huggingface" / "hub" / ("models--" + repo.replace("/", "--")) / "snapshots"
+    total = sum(f.stat().st_size for f in d.glob("*/*.safetensors")) if d.exists() else 0
+    return round(total / 1e9, 1)
+
+
+def _estado_modelos() -> dict:
+    import mlx.core as mx
+
+    voz = _model["key"] or _clave_voz()
+    lista = [
+        {"id": "voz", "nombre": MODELOS[voz].split("/")[-1], "tarea": "La voz: lee y habla en Charlar",
+         "cargado": _model["obj"] is not None, "gb": _gb_en_disco(MODELOS[voz]), "regla": "Siempre cargado"},
+        {"id": "e4b", "nombre": LLM.split("/")[-1], "tarea": "Charlar y tono automático",
+         "cargado": _llm["obj"] is not None, "gb": _gb_en_disco(LLM),
+         "regla": "Siempre cargado (sale un rato mientras se traduce)" if _e4b_fijo()
+         else "Se descarga a los 10 min sin uso (Charlar responde con Gemini)"},
+        {"id": "trad", "nombre": LLM_TRADUCIR.split("/")[-1], "tarea": "Traducir al español",
+         "cargado": _trad["obj"] is not None, "gb": _gb_en_disco(LLM_TRADUCIR),
+         "regla": "Se descarga 5 min después de la última traducción"},
+        {"id": "asr", "nombre": ASR.split("/")[-1], "tarea": "Pasar lo que decís a texto (micrófono)",
+         "cargado": _asr["obj"] is not None, "gb": _gb_en_disco(ASR), "regla": "Se descarga a los 30 min sin uso"},
+    ]
+    for m in lista:
+        m["carga_s"] = _cargas.get(m["id"])
+    return {"modelos": lista, "en_uso_gb": round(mx.get_active_memory() / 1e9, 1),
+            "reserva_gb": round(mx.get_cache_memory() / 1e9, 1), "traduciendo": _traduciendo()}
+
+
+@app.get("/api/modelos")
+def modelos_mac():
+    return _estado_modelos()
+
+
+@app.post("/api/modelos/liberar")
+def liberar_memoria():
+    """Descarga lo que no tiene que quedar fijo y no se está usando ahora, y suelta la memoria que MLX
+    se guarda para reusar. No corta una lectura ni una traducción: espera su turno en el lock."""
+    import mlx.core as mx
+
+    antes = mx.get_active_memory() + mx.get_cache_memory()
+    with _lock:
+        if _asr["obj"] is not None:
+            _descargar("asr")
+        if _trad["obj"] is not None and not _traduciendo():
+            _descargar("trad")
+        if _llm["obj"] is not None and not _e4b_fijo():
+            _descargar("e4b")
+        _vaciar()
+    despues = mx.get_active_memory() + mx.get_cache_memory()
+    return {**_estado_modelos(), "liberado_gb": round(max(0, antes - despues) / 1e9, 1)}
+
+
+# El control de memoria arranca al final, cuando ya está todo definido: precarga la voz y E4B.
+threading.Thread(target=_reaper, daemon=True).start()

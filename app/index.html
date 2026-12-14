@@ -340,6 +340,13 @@ body.en-lector #estado { bottom: calc(var(--abajo) + 84px); }
 #estado:empty { display: none; }
 
 /* Ajustes */
+.modelos { display: flex; flex-direction: column; margin-top: 10px; border: 1px solid var(--linea); border-radius: 11px; overflow: hidden; }
+.modelo { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 12px; }
+.modelo + .modelo { border-top: 1px solid var(--linea); }
+.modelo b { font-size: 14px; }
+.modelo .nom { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: var(--suave); word-break: break-all; }
+.modelo .ayuda { margin: 0; grid-column: 1 / -1; }
+.modelo .chip { align-self: start; justify-self: end; }
 .ajustes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .pag-ajustes { display: flex; flex-direction: column; gap: 14px; max-width: 720px; }
 .pag-ajustes .voz-elegida { display: flex; align-items: center; gap: 12px; margin: 14px 0; }
@@ -753,6 +760,16 @@ body.con-mini .charla-marco { height: calc(100vh - 56px - var(--mini)); }
       <input id="copiaArchivo" type="file" accept=".zip,application/zip" class="oculto">
     </div>
 
+    <div class="tarjeta" id="tModelos">
+      <h3 class="tit-tarjeta">Modelos en la Mac</h3>
+      <p class="ayuda">La voz y Gemma E4B quedan siempre cargados, así todo responde al instante. Los demás se descargan solos cuando no se usan.</p>
+      <div id="modelosLista" class="modelos"></div>
+      <div class="fila" style="margin-top:12px">
+        <button class="sec fijo" id="bLiberar"><i data-i="reiniciar"></i>Liberar memoria</button>
+        <span class="ayuda" id="modelosNota" style="margin:0"></span>
+      </div>
+    </div>
+
     <div class="tarjeta">
       <h3 class="tit-tarjeta">En el iPhone</h3>
       <p class="ayuda">Para tenerla como app: en Safari, Compartir → «Agregar a inicio». Se abre a pantalla completa y la lectura sigue con la pantalla bloqueada (anterior, pausa y siguiente desde ahí).</p>
@@ -971,7 +988,7 @@ function pestana(p, sinHistoria) {
   if (p === "escuchar") listarLibros();
   if (p === "voces") pintarVoces();
   if (p === "charlar") abrirCharla();
-  if (p === "ajustes") cargarDicc();
+  if (p === "ajustes") { cargarDicc(); pintarModelos(); }
   if (p !== "charlar" && CONV.on) terminarConv(); // fuera de Charlar no se sigue escuchando
   if (!sinHistoria) history.replaceState(null, "", "#" + p);
   if (antes !== p) scrollTo({ top: 0 });
@@ -2678,6 +2695,25 @@ $("bNuevaVoz").onclick = abrirNuevaVoz;
 cargado = cargar(true).then(() => { pestana(location.hash.slice(1), true); listarLibros(); });
 botonLeer(); pintarLAjustes();
 addEventListener("hashchange", () => pestana(location.hash.slice(1), true));
+
+// Modelos en la Mac
+function pintarModelos(r) {
+  const dibujar = d => {
+    $("modelosLista").innerHTML = d.modelos.map(m => `<div class="modelo">
+      <div><b>${esc(m.tarea)}</b><div class="nom">${esc(m.nombre)}</div></div>
+      ${m.cargado ? chip("verde", `Cargado · ${m.gb} GB`) : chip("", `Descargado · ${m.gb} GB`)}
+      <p class="ayuda">${esc(m.regla)}${m.carga_s != null ? ` · tardó ${String(m.carga_s).replace(".", ",")} s en cargar` : ""}</p></div>`).join("");
+    $("modelosNota").textContent = `En uso ahora: ${String(d.en_uso_gb).replace(".", ",")} GB` + (d.reserva_gb >= 0.1 ? ` y ${String(d.reserva_gb).replace(".", ",")} GB en reserva` : "") + (d.liberado_gb != null ? ` · Se liberaron ${String(d.liberado_gb).replace(".", ",")} GB.` : "");
+  };
+  if (r) return dibujar(r);
+  fetch("/api/modelos").then(x => x.json()).then(dibujar).catch(() => {});
+}
+$("bLiberar").onclick = async () => {
+  const b = $("bLiberar"); b.disabled = true;
+  try { pintarModelos(await (await fetch("/api/modelos/liberar", { method: "POST" })).json()); }
+  finally { b.disabled = false; }
+};
+setInterval(() => { if (seccion === "ajustes" && !document.hidden) pintarModelos(); }, 10000);
 </script>
 </body>
 </html>
