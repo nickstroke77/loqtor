@@ -784,7 +784,8 @@ def _resumen(d: dict) -> dict:
 @app.get("/api/libros")
 def listar_libros():
     libros = [json.loads(f.read_text()) for f in LIBROS.glob("*.json")]
-    return [_resumen(d) for d in sorted(libros, key=lambda d: d.get("actualizado", ""), reverse=True)]
+    aud = _audiolibros()
+    return [{**_resumen(d), "audiolibro": aud.get(d["id"])} for d in sorted(libros, key=lambda d: d.get("actualizado", ""), reverse=True)]
 
 
 @app.post("/api/libros")
@@ -1946,13 +1947,16 @@ def _exportar(d: Path):
             pares = list(gen)
         finally:
             gen.close()
-        audio, sr = np.concatenate([a for a, _ in pares]), pares[0][1]
+        # Una MP3 por frase: el lector las usa sueltas (un audiolibro suena sin esperas y se puede saltar a
+        # cualquier frase); al terminar se unen en una sola para bajarla.
+        (d / "f").mkdir(exist_ok=True)
+        filtro = ["-filter:a", f"atempo={vel}"] if abs(vel - 1) > 0.01 else []
         with tempfile.TemporaryDirectory() as t:
-            w = Path(t) / "a.wav"
-            sf.write(w, audio, sr)
-            filtro = ["-filter:a", f"atempo={vel}"] if abs(vel - 1) > 0.01 else []
-            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(w), *filtro, "-ar", "24000", "-ac", "1",
-                            "-c:a", "libmp3lame", "-b:a", "64k", str(d / f"{i:07d}.mp3")], check=True)
+            for k, (audio, sr) in enumerate(pares):
+                w = Path(t) / f"{k}.wav"
+                sf.write(w, audio, sr)
+                subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(w), *filtro, "-ar", "24000", "-ac", "1",
+                                "-c:a", "libmp3lame", "-b:a", "64k", str(d / "f" / f"{i + k:07d}.mp3")], check=True)
         i += len(bloque)
         if not (d / "meta.json").exists():
             return
@@ -1964,11 +1968,9 @@ def _exportar(d: Path):
         time.sleep(0.3)  # deja pasar al lector si está esperando el modelo
     # Une las tandas en un solo MP3 sin volver a codificar.
     lst = d / "lista.txt"
-    lst.write_text("".join(f"file '{f.name}'\n" for f in sorted(d.glob("0*.mp3"))))
+    lst.write_text("".join(f"file 'f/{f.name}'\n" for f in sorted((d / "f").glob("*.mp3"))))
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(lst),
                     "-c", "copy", str(d / "completo.mp3")], check=True)
-    for f in d.glob("0*.mp3"):
-        f.unlink()
     lst.unlink()
     m = _meta(d)
     m.update(estado="listo", terminado=time.strftime("%Y-%m-%d %H:%M"))
@@ -2019,7 +2021,7 @@ def nuevo_exporte(payload: dict):
         raise HTTPException(400, "Falta el texto")
     if len(texto) > MAX_LECTURA:
         raise HTTPException(400, f"Máximo {MAX_LECTURA:,} caracteres".replace(",", "."))
-    pedido = {k: v for k, v in payload.items() if k not in ("texto", "titulo", "frases", "desde")}
+    pedido = {k: v for k, v in payload.items() if k not in ("texto", "titulo", "frases", "desde", "libro")}
     parametros({**pedido, "texto": texto[:200]})  # valida la voz antes de encolar
     eid = uuid.uuid4().hex
     d = EXPORTES / eid
@@ -2028,7 +2030,9 @@ def nuevo_exporte(payload: dict):
     (d / "pedido.json").write_text(json.dumps(pedido, ensure_ascii=False))
     titulo = str(payload.get("titulo") or "").strip() or " ".join(texto.split()[:8])
     _guardar_meta(d, {"titulo": titulo[:120], "estado": "generando", "hechas": 0, "total": len(frases(texto)),
-                      "creado": time.strftime("%Y-%m-%d %H:%M:%S"), "voz": str(payload.get("voz") or payload.get("modo") or "")})
+                      "creado": time.strftime("%Y-%m-%d %H:%M:%S"), "voz": str(payload.get("voz") or payload.get("modo") or ""),
+                      # De un libro de la Biblioteca: al leerlo, el lector usa este audio (si el texto no cambió).
+                      "libro_id": str(payload.get("libro") or "") or None, "clave": hashlib.sha1(texto.encode()).hexdigest()})
     _hay_exporte.set()
     return _resumen_exp(d)
 
@@ -2067,6 +2071,40 @@ def bajar_exporte(eid: str):
         raise HTTPException(409, "Todavía no está listo")
     nombre = re.sub(r'[\\/:*?"<>|]+', "", _meta(d)["titulo"]).strip() or "lectura"
     return FileResponse(f, media_type="audio/mpeg", filename=f"{nombre}.mp3")
+
+
+@app.get("/api/exportes/{eid}/f/{i}")
+def frase_exporte(eid: str, i: int):
+    f = _exp(eid) / "f" / f"{i:07d}.mp3"
+    if not f.exists():
+        raise HTTPException(404, "Esa frase todavía no está")
+    return FileResponse(f, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+def _audiolibros() -> dict:
+    """libro_id → el audiolibro de ese libro (el más nuevo que corresponda al texto actual)."""
+    res = {}
+    for d in EXPORTES.iterdir():
+        if not (d / "meta.json").exists():
+            continue
+        m = _meta(d)
+        lid = m.get("libro_id")
+        if not lid or m.get("estado") not in ("generando", "listo") or not (LIBROS / f"{lid}.json").exists():
+            continue
+        if lid not in res or m["creado"] > res[lid]["creado"]:
+            res[lid] = {**m, "id": d.name}
+    out = {}
+    for lid, m in res.items():
+        texto = json.loads((LIBROS / f"{lid}.json").read_text())["texto"]
+        if m.get("clave") == hashlib.sha1(texto.encode()).hexdigest():
+            out[lid] = {"id": m["id"], "estado": m["estado"], "hechas": m.get("hechas", 0), "total": m.get("total", 0)}
+    return out
+
+
+@app.get("/api/libros/{lid}/audiolibro")
+def audiolibro_de(lid: str):
+    _libro(lid)
+    return _audiolibros().get(lid)
 
 
 @app.delete("/api/exportes/{eid}")
