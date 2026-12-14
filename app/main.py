@@ -2404,3 +2404,140 @@ def borrar_exporte(eid: str):
 @app.exception_handler(subprocess.CalledProcessError)
 def ffmpeg_err(_, e):
     return JSONResponse({"detail": "No se pudo convertir el audio"}, status_code=400)
+
+
+# ---------- Copia de seguridad ----------
+# Un .zip con lo que no se puede volver a armar: voces (grabación, tonos, foto, personalidad, herramientas),
+# charlas con su memoria, pronunciación, ajustes y los textos de la Biblioteca con dónde quedó cada uno.
+# No lleva los MP3 (se vuelven a preparar), los PDF originales ni secretos (la clave de Gemini va aparte).
+COPIAS = BASE / "tmp" / "copias"
+SEGURO = re.compile(r"[A-Za-z0-9._-]+")
+
+
+def _seguro(nombre: str) -> bool:
+    partes = nombre.split("/")
+    return all(SEGURO.fullmatch(p) and p not in (".", "..") for p in partes)
+
+
+@app.get("/api/copia")
+def bajar_copia():
+    buf = io.BytesIO()
+    voces, libros = [], 0
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for d in sorted(VOCES.iterdir()):
+            if not (d / "ref.wav").exists():
+                continue
+            voces.append({"id": d.name, "nombre": nombre_voz(d)})
+            for f in d.rglob("*"):
+                if f.is_file() and not f.name.startswith("."):
+                    z.write(f, f"voces/{d.name}/{f.relative_to(d).as_posix()}")
+        if CHARLAS.exists():
+            for f in CHARLAS.glob("*.json"):
+                z.write(f, f"charlas/{f.name}")
+            for f in (CHARLAS / "audios").glob("*.m4a"):
+                z.write(f, f"charlas/audios/{f.name}")
+        for f in sorted(LIBROS.glob("*.json")):
+            z.write(f, f"libros/{f.name}")
+            libros += 1
+        for f in (DICCIONARIO, CONFIG, BASE / "data" / "voces-base.json"):
+            if f.exists():
+                z.write(f, f.name)
+        z.writestr("copia.json", json.dumps({"loqtor": version(), "fecha": time.strftime("%Y-%m-%d %H:%M"),
+                                             "voces": voces, "libros": libros}, ensure_ascii=False, indent=1))
+    return Response(buf.getvalue(), media_type="application/zip",
+                    headers={"Content-Disposition": f"attachment; filename=Loqtor-copia-{time.strftime('%Y-%m-%d')}.zip"})
+
+
+def _abrir_copia(token: str) -> zipfile.ZipFile:
+    f = COPIAS / f"{token}.zip"
+    if not re.fullmatch(r"[0-9a-f]{32}", token) or not f.exists():
+        raise HTTPException(404, "Volvé a elegir el archivo de la copia")
+    return zipfile.ZipFile(f)
+
+
+@app.post("/api/copia/revisar")
+async def revisar_copia(archivo: UploadFile = File(...)):
+    """Sube la copia y dice qué tiene (y qué voces ya existen acá), sin tocar nada todavía."""
+    COPIAS.mkdir(parents=True, exist_ok=True)
+    for viejo in COPIAS.glob("*.zip"):
+        if time.time() - viejo.stat().st_mtime > 3600:
+            viejo.unlink(missing_ok=True)
+    token = uuid.uuid4().hex
+    destino = COPIAS / f"{token}.zip"
+    with destino.open("wb") as o:
+        while trozo := await archivo.read(1 << 20):
+            o.write(trozo)
+    try:
+        z = zipfile.ZipFile(destino)
+        info = json.loads(z.read("copia.json"))
+        nombres = z.namelist()
+    except (zipfile.BadZipFile, KeyError, ValueError):
+        destino.unlink(missing_ok=True)
+        raise HTTPException(400, "Ese archivo no es una copia de seguridad de Loqtor")
+    voces = [{**v, "existe": (VOCES / v["id"]).exists()} for v in info.get("voces", []) if SEGURO.fullmatch(v.get("id", ""))]
+    libros = [n for n in nombres if re.fullmatch(r"libros/[0-9a-f]{32}\.json", n)]
+    return {"token": token, "fecha": info.get("fecha"), "voces": voces,
+            "charlas": sum(1 for n in nombres if re.fullmatch(r"charlas/[^/]+\.json", n)),
+            "libros": len(libros), "libros_nuevos": sum(1 for n in libros if not (LIBROS / n.split("/")[1]).exists()),
+            "diccionario": "diccionario.json" in nombres}
+
+
+@app.post("/api/copia/restaurar")
+def restaurar_copia(payload: dict):
+    """Restaura una copia revisada. Las voces que ya existen se dejan como están, salvo que pida reemplazarlas."""
+    token = str(payload.get("token", ""))
+    reemplazar = payload.get("existentes") == "reemplazar"
+    z = _abrir_copia(token)
+    nombres = [n for n in z.namelist() if not n.endswith("/") and _seguro(n)]
+    hecho = {"voces": [], "salteadas": [], "libros": 0, "palabras": 0}
+    ids = sorted({n.split("/")[1] for n in nombres if n.startswith("voces/") and n.count("/") >= 2})
+    for vid in ids:
+        if f"voces/{vid}/ref.wav" not in nombres:
+            continue
+        d = VOCES / vid
+        if d.exists() and not reemplazar:
+            hecho["salteadas"].append(vid)
+            continue
+        tmp = VOCES / f".{vid}.restaurando"
+        shutil.rmtree(tmp, ignore_errors=True)
+        for n in nombres:
+            if n.startswith(f"voces/{vid}/"):
+                f = tmp / n[len(f"voces/{vid}/"):]
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_bytes(z.read(n))
+        if d.exists():
+            shutil.rmtree(d)
+        tmp.rename(d)
+        hecho["voces"].append(vid)
+        # La charla de esa voz (y lo que recuerda) viene con ella.
+        if f"charlas/{vid}.json" in nombres:
+            CHARLAS.mkdir(parents=True, exist_ok=True)
+            c = json.loads(z.read(f"charlas/{vid}.json"))
+            (CHARLAS / f"{vid}.json").write_text(json.dumps(c, ensure_ascii=False))
+            for m in c.get("mensajes", []) + c.get("archivo", []):
+                a = f"charlas/audios/{m.get('audio')}.m4a"
+                if m.get("audio") and a in nombres:
+                    (CHARLAS / "audios").mkdir(parents=True, exist_ok=True)
+                    (CHARLAS / "audios" / f"{m['audio']}.m4a").write_bytes(z.read(a))
+    for n in nombres:
+        if re.fullmatch(r"libros/[0-9a-f]{32}\.json", n) and not (LIBROS / n.split("/")[1]).exists():
+            (LIBROS / n.split("/")[1]).write_bytes(z.read(n))
+            hecho["libros"] += 1
+    if "diccionario.json" in nombres:
+        actual = json.loads(DICCIONARIO.read_text()) if DICCIONARIO.exists() else []
+        hay = {e.get("de", "").lower() for e in actual}
+        nuevas = [e for e in json.loads(z.read("diccionario.json")) if e.get("de") and e["de"].lower() not in hay]
+        if nuevas:
+            DICCIONARIO.write_text(json.dumps(actual + nuevas, ensure_ascii=False, indent=1))
+        hecho["palabras"] = len(nuevas)
+    if "config.json" in nombres:
+        c, copia = cfg(), json.loads(z.read("config.json"))
+        if reemplazar or not (VOCES / slug(c.get("voz", "")) / "ref.wav").exists():
+            c.update({k: v for k, v in copia.items() if k in DEFAULT or k == "expresion"})
+            CONFIG.write_text(json.dumps(c, ensure_ascii=False, indent=1))
+    if "voces-base.json" in nombres:
+        f = BASE / "data" / "voces-base.json"
+        antes = set(json.loads(f.read_text())) if f.exists() else set()
+        f.write_text(json.dumps(sorted(antes | set(json.loads(z.read("voces-base.json"))))))
+    (COPIAS / f"{token}.zip").unlink(missing_ok=True)
+    return hecho

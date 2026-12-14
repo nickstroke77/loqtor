@@ -674,7 +674,12 @@ body.con-mini .charla-marco { height: calc(100vh - 56px - var(--mini)); }
       <div class="fila" style="margin-top:10px"><button id="dAgregar" class="sec">+ Agregar palabra</button><button id="dGuardar">Guardar</button></div>
     </div>
 
-    <!-- COPIA -->
+    <div class="tarjeta" id="tCopia">
+      <h3 class="tit-tarjeta">Copia de seguridad</h3>
+      <p class="ayuda">Un .zip con tus voces (grabación, tonos, foto, personalidad y herramientas), las charlas y lo que recuerdan, la pronunciación, los ajustes y los textos de la Biblioteca con dónde quedaste. No lleva los MP3 ni los archivos originales.</p>
+      <div class="fila" style="margin-top:12px"><a class="boton sec fijo" href="/api/copia" download><i data-i="bajar"></i>Bajar copia de seguridad</a><button id="bRestaurar" class="sec fijo"><i data-i="subir"></i>Restaurar copia…</button></div>
+      <input id="copiaArchivo" type="file" accept=".zip,application/zip" class="oculto">
+    </div>
 
     <div class="tarjeta">
       <h3 class="tit-tarjeta">En el iPhone</h3>
@@ -762,6 +767,19 @@ body.con-mini .charla-marco { height: calc(100vh - 56px - var(--mini)); }
 <dialog id="dlgMemoria">
   <form method="dialog" class="dlg-cab"><h2>Lo que recuerda</h2><button class="ico-b" value="x" title="Cerrar" aria-label="Cerrar"><i data-i="x"></i></button></form>
   <p id="chMemoriaTxt" class="ayuda" style="white-space:pre-line;font-size:14px"></p>
+</dialog>
+<dialog id="dlgCopia">
+  <form method="dialog">
+    <h2 style="font-size:17px">Restaurar la copia</h2>
+    <div id="cpResumen" class="ayuda" style="font-size:13.5px;margin-top:8px"></div>
+    <div id="cpExisten" class="oculto" style="margin-top:12px">
+      <p style="margin:0 0 8px;font-weight:600" id="cpExistenTxt"></p>
+      <label class="chk"><input type="radio" name="cpModo" value="conservar" checked style="width:auto;min-height:0"> Dejar las mías como están (esas no se restauran)</label>
+      <label class="chk" style="margin-top:6px"><input type="radio" name="cpModo" value="reemplazar" style="width:auto;min-height:0"> Reemplazarlas por las de la copia (con su charla)</label>
+    </div>
+    <p class="ayuda" style="margin-top:12px">No se borra nada tuyo: los textos y palabras que ya tenés quedan; se suman los que faltan.</p>
+    <div class="dlg-pie"><button class="sec" value="no">Cancelar</button><button value="si" id="cpSi">Restaurar</button></div>
+  </form>
 </dialog>
 <div id="estado"></div>
 <script>
@@ -2472,6 +2490,34 @@ $("dGuardar").onclick = async () => {
   const r = await fetch("/api/diccionario", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(l) });
   avisar(r.ok ? "Pronunciación guardada." : "No se pudo guardar.");
   cargarDicc();
+};
+
+// ---------- Copia de seguridad ----------
+$("bRestaurar").onclick = () => $("copiaArchivo").click();
+$("copiaArchivo").onchange = async () => {
+  const a = $("copiaArchivo").files[0]; $("copiaArchivo").value = ""; if (!a) return;
+  const f = new FormData(); f.append("archivo", a);
+  avisar("Revisando la copia…");
+  const r = await fetch("/api/copia/revisar", { method: "POST", body: f });
+  const j = await r.json();
+  if (!r.ok) { avisar("Error: " + j.detail); return; }
+  avisar("");
+  const nuevas = j.voces.filter(v => !v.existe), existen = j.voces.filter(v => v.existe);
+  $("cpResumen").innerHTML = `Copia del ${esc(j.fecha || "—")}: ${j.voces.length} ${j.voces.length === 1 ? "voz" : "voces"}` +
+    (nuevas.length ? ` (${nuevas.length} ${nuevas.length === 1 ? "nueva" : "nuevas"}: ${nuevas.map(v => esc(v.nombre)).join(", ")})` : "") +
+    `, ${j.charlas} ${j.charlas === 1 ? "charla" : "charlas"}, ${j.libros} ${j.libros === 1 ? "texto" : "textos"} de la Biblioteca (${j.libros_nuevos} que no tenés)` + (j.diccionario ? " y la pronunciación." : ".");
+  $("cpExisten").classList.toggle("oculto", !existen.length);
+  $("cpExistenTxt").textContent = `Ya tenés ${existen.length === 1 ? "esta voz" : "estas voces"}: ${existen.map(v => v.nombre).join(", ")}. ¿Qué hago?`;
+  const d = $("dlgCopia"); d.returnValue = "";
+  d.showModal();
+  await new Promise(res => d.addEventListener("close", res, { once: true }));
+  if (d.returnValue !== "si") return;
+  const modo = d.querySelector("input[name=cpModo]:checked").value;
+  const rr = await fetch("/api/copia/restaurar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: j.token, existentes: modo }) });
+  const h = await rr.json();
+  if (!rr.ok) { avisar("Error: " + h.detail); return; }
+  await cargar(); cargarDicc(); listarLibros();
+  avisar(`Copia restaurada: ${h.voces.length} ${h.voces.length === 1 ? "voz" : "voces"}, ${h.libros} ${h.libros === 1 ? "texto" : "textos"}, ${h.palabras} ${h.palabras === 1 ? "palabra" : "palabras"}` + (h.salteadas.length ? `. Dejé como estaban: ${h.salteadas.length}.` : "."));
 };
 
 // ---------- Dónde quedó cada texto ----------
