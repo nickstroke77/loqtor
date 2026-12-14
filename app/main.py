@@ -1700,6 +1700,7 @@ def armar_glosario(lid: str, texto: str) -> list[dict]:
 
 @app.get("/api/libros/{lid}/glosario")
 def ver_glosario(lid: str):
+    _libro(lid)  # 404 si no existe
     g = glosario_de(lid)
     return {"armado": g is not None, "entradas": g or []}
 
