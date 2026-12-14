@@ -1583,7 +1583,7 @@ def traducir(payload: dict):
     # aunque se haya elegido otro traductor o Google haya cortado y la siga la Mac.
     clave = hashlib.sha1(texto.encode()).hexdigest()
     for k, v in _traducciones.items():
-        if v.get("clave") == clave and not (v.get("listo") or v.get("error") or v.get("cancelar")):
+        if (v.get("clave") == clave or (payload.get("libro") and v.get("libro_id") == payload.get("libro"))) and not (v.get("listo") or v.get("error") or v.get("cancelar")):
             return {"id": k, "total": v["total"]}
     tid = uuid.uuid4().hex
     _empezar_traduccion(tid, pedazos, [], titulo or texto[:50].strip() + "…",
@@ -1610,7 +1610,7 @@ threading.Thread(target=_retomar_traducciones, daemon=True).start()
 def traducciones_en_curso():
     """Las que siguen traduciendo (para mostrarlas en la Biblioteca)."""
     return [{"id": k, "titulo": v["titulo"], "hechas": v["hechas"], "total": v["total"],
-             "letras": v["letras"], "letras_total": v["letras_total"]}
+             "letras": v["letras"], "letras_total": v["letras_total"], "libro_id": v.get("libro_id")}
             for k, v in _traducciones.items() if not (v.get("listo") or v.get("error") or v.get("cancelar"))]
 
 

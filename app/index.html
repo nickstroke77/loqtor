@@ -1019,12 +1019,15 @@ async function listarLibros() {
   // Traducciones en curso: siguen en la Mac aunque se cierre la página, y al terminar aparecen acá como libro.
   for (const t of tr) {
     const d = document.createElement("div"); d.className = "tarjeta";
-    const pct = Math.floor(100 * t.letras / Math.max(1, t.letras_total)), horas = (t.letras_total - t.letras) / 30 / 3600;
+    const pct = Math.floor(100 * t.letras / Math.max(1, t.letras_total)), horas = (t.letras_total - t.letras) / 85 / 3600;
     d.innerHTML = `<div class="libro-cab"><div class="libro-tapa texto">ES</div>
       <div style="min-width:0;flex:1"><div class="libro-tit">${esc(t.titulo)} (en español)</div>
       <div class="ayuda" style="margin-top:4px">Traduciendo · ${pct}&nbsp;% · falta${horas < 1 ? " menos de una hora" : `n unas ${Math.round(horas)} horas`}. Cuando termine, aparece acá.</div></div>
       <button class="b-quitar quitar-x" title="Cancelar la traducción" aria-label="Cancelar la traducción">✕</button></div>
-      <div class="barrita"><i style="width:${pct}%"></i></div>`;
+      <div class="barrita"><i style="width:${pct}%"></i></div>
+      ${t.libro_id ? '<div class="fila"><button class="chico b-seguir">▶ Escuchar lo ya traducido</button></div>' : ""}`;
+    // Abre el original en «Leer»: el Play se engancha a esta misma traducción y lee mientras sigue traduciendo.
+    d.querySelector(".b-seguir")?.addEventListener("click", () => abrirLibro(t.libro_id, true));
     d.querySelector(".b-quitar").onclick = async () => {
       if (!confirm(`¿Cancelar la traducción de «${t.titulo}»?`)) return;
       await fetch("/api/traducir/" + t.id, { method: "DELETE" });
