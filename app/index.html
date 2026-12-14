@@ -512,8 +512,10 @@ body.con-mini .charla-marco { height: calc(100vh - 56px - var(--mini)); }
   #cuerpo p, #espera { max-width: 58ch; }
   .lec-tit b { font-size: 16px; } .lec-tit span { font-size: 13px; }
   /* Charlar: ocupa justo el alto de la ventana, sin doble scroll */
-  #pg-charlar { max-width: 1240px; }
-  .charla-marco { height: calc(100dvh - 64px); grid-template-columns: 260px minmax(0, 1fr); }
+  #pg-charlar { max-width: none; margin: 0; min-width: 0; }
+  .charla-marco { width: 100%; height: calc(100dvh - 64px); grid-template-columns: 260px minmax(0, 1100px); justify-content: start; }
+  #chLog { gap: 10px; }
+  .msj { max-width: min(78%, 680px); }
   body.con-mini .charla-marco { height: calc(100dvh - 32px - var(--mini) - 24px); }
   .msj { font-size: 15px; }
 }
@@ -525,7 +527,7 @@ body.con-mini .charla-marco { height: calc(100vh - 56px - var(--mini)); }
   #pestanas button { flex-direction: row; justify-content: flex-start; gap: 12px; min-height: 42px; padding: 0 12px; font-size: 14.5px; }
   #pestanas button .ico { width: 20px; height: 20px; }
   main { padding: 40px 56px; }
-  .charla-marco { height: calc(100dvh - 80px); grid-template-columns: 280px minmax(0, 1fr); }
+  .charla-marco { height: calc(100dvh - 80px); grid-template-columns: 290px minmax(0, 1100px); }
   body.con-mini .charla-marco { height: calc(100dvh - 40px - var(--mini) - 24px); }
 }
 /* Celular: en la cabecera de Charlar, las herramientas van en una fila abajo */
@@ -593,7 +595,6 @@ button.abierto, button.ico-b.abierto { background: var(--acc-suave); color: var(
 <body>
 <header>
   <div class="tit"><img src="/iconos/icono-180.png" alt=""><h1>Loqtor</h1></div>
-  <button id="vozActual" class="voz-actual" title="Cambiar la voz" aria-haspopup="menu"><span class="avatar" id="vaAvatar"></span><span class="va-txt"><b id="vaNombre">—</b><span>Voz actual</span></span><i data-i="abajo"></i></button>
   <!-- Para sumar una sección: un botón acá con data-p="x" y un <section id="pg-x"> en main. -->
   <nav id="pestanas">
     <button data-p="escuchar" class="on"><i data-i="auris"></i><span>Escuchar</span></button>
@@ -1224,7 +1225,7 @@ const subtituloVoz = c => c?.herramientas?.length ? "Asistente · con herramient
 async function abrirCharla() {
   await cargado;
   const g = localStorage.getItem("voz-charla");
-  vozCharla = vozDe($("clon").value) ? $("clon").value : vozDe(g) ? g : clones[0]?.id || "";
+  vozCharla = vozDe(vozCharla) ? vozCharla : vozDe(g) ? g : vozDe($("clon").value) ? $("clon").value : clones[0]?.id || "";
   pintarVocesCharla();
   await pintarCharla();
 }
@@ -1239,7 +1240,6 @@ function elegirCharla(id) {
   if (id === vozCharla) return;
   if (CONV.on) terminarConv();
   vozCharla = id; localStorage.setItem("voz-charla", id); chTurno++; chAudio.pause();
-  if ($("clon").value !== id) usarVoz(id); // la misma voz para Escuchar y Charlar
   pintarVocesCharla(); pintarCharla();
 }
 // Charla vacía: quién es y unas preguntas para arrancar (para un asistente, según sus herramientas).
@@ -1529,7 +1529,7 @@ async function pintarFicha() {
 }
 $("fVolver").onclick = cerrarFicha;
 $("fOir").onclick = e => oirVoz(e.currentTarget, vozFicha);
-$("fCharlar").onclick = () => { cambiarVoz(vozFicha); pestana("charlar"); };
+$("fCharlar").onclick = () => { localStorage.setItem("voz-charla", vozFicha); vozCharla = vozFicha; pestana("charlar"); };
 $("fUsar").onclick = () => { usarVoz(vozFicha); avisar(`Ahora las lecturas nuevas las lee ${nombreVoz(vozFicha)}.`); };
 $("fMas").onclick = e => abrirMenu(e.currentTarget, [
   ["exportar", "Exportar (.voz)", () => location.href = "/api/voces/" + encodeURIComponent(vozFicha) + "/exportar"], "-",
@@ -2784,15 +2784,15 @@ setInterval(() => { if (seccion === "ajustes" && !document.hidden) pintarModelos
 // Voz actual: una sola para Escuchar y Charlar. Se ve y se cambia en la lateral (arriba en el celular) y en Escuchar.
 function pintarVozActual() {
   const c = vozDe($("clon").value);
-  for (const [av, nom] of [["vaAvatar", "vaNombre"], ["eAvatar", "eNombre"]]) { avatarEn($(av), c); $(nom).textContent = c?.nombre || "Sin voces"; }
+  avatarEn($("eAvatar"), c); $("eNombre").textContent = c?.nombre || "Sin voces";
   $("eAjustes").innerHTML = ICO.ajustes + `<span>${esc(textoOpc("velocidad"))} · Calidad ${esc(textoOpc("rapido").toLowerCase())}</span>` + ICO.abajo;
   $("eVel").value = $("velocidad").value; $("eCal").value = $("rapido").value; $("eExp").value = $("expresion").value;
   $("eAjAyuda").textContent = `${AYUDA_CALIDAD[$("rapido").value]} ${AYUDA_EXPRESION[$("expresion").value]}`;
 }
+// Escuchar y Charlar recuerdan cada una su voz: la de leer es la «Lectura por defecto»; la de Charlar, la última charla.
 function cambiarVoz(id) {
   if (!vozDe(id)) return;
-  if (seccion === "charlar") return elegirCharla(id);
-  usarVoz(id); vozCharla = id; localStorage.setItem("voz-charla", id);
+  usarVoz(id);
   if (seccion === "escuchar") listarLibros();
 }
 function menuVoces(boton) {
@@ -2800,7 +2800,6 @@ function menuVoces(boton) {
   abrirMenu(boton, [...clones.map(c => [avatarHtml(c), c.nombre, () => cambiarVoz(c.id), false, c.id === $("clon").value]), "-",
     ["mic", "Administrar voces", () => pestana("voces")]]);
 }
-$("vozActual").onclick = ev => { ev.stopPropagation(); menuVoces(ev.currentTarget); };
 $("eVoz").onclick = ev => { ev.stopPropagation(); menuVoces(ev.currentTarget); };
 $("eVel").innerHTML = $("velocidad").innerHTML; $("eCal").innerHTML = $("rapido").innerHTML; $("eExp").innerHTML = $("expresion").innerHTML;
 for (const [e, d] of [["eVel", "velocidad"], ["eCal", "rapido"], ["eExp", "expresion"]]) $(e).addEventListener("change", () => { $(d).value = $(e).value; recordar(); });

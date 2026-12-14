@@ -167,9 +167,9 @@ web suma una versión con la semilla siguiente, sin perder las anteriores; "Leer
 palabra entera (sin importar mayúsculas) por cómo se tiene que decir.
 Cada fila tiene un botón para escuchar cómo queda antes de guardar (`/api/tts` con `sin_diccionario: true`).
 
-**Pantalla** (rediseño 2026-12-14; «Loqtor son tus voces: cada voz te lee y charla con vos»). **Voz actual**: arriba
-en la lateral (en el celular, un chip arriba a la derecha) se ve y se cambia la voz que lee y charla; es una sola para
-Escuchar y Charlar (elegir otra en la lista de Charlar la cambia también). Es la «Lectura por defecto» de Ajustes.
+**Pantalla** (rediseño 2026-12-14; «Loqtor son tus voces: cada voz te lee y charla con vos»). La voz se elige donde se usa: en Escuchar
+con «Lee: [voz] ▾» (es la «Lectura por defecto» de Ajustes; en el lector, la de esa lectura) y en Charlar con la lista
+de voces (cada dispositivo recuerda la última charla en `voz-charla`). Son independientes.
 Cuatro secciones:
 - **Escuchar** (antes Leer + Biblioteca + Mis audios): arriba una sola caja para escribir o pegar un texto o un
   link (si es `https://…` la web lo detecta, trae el artículo y lo lee: «Traer y leer»; la caja arranca en 4 renglones
