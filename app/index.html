@@ -106,11 +106,12 @@ main > section { max-width: 1040px; margin: 0 auto; }
 #rvTipo { margin: 3px 0 0; }
 .cab-texto { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
 #origen { background: var(--acc-suave); color: var(--texto); padding: 7px 10px; border-radius: 8px; margin: 0 0 10px; }
-.pie-texto { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
-.pie-texto .ayuda { margin: 0; flex: 1; min-width: 0; }
+/* El aviso va en su propio renglón y los controles abajo, en fila; si no entran, bajan al renglón siguiente. */
+.pie-texto { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.pie-texto .ayuda { margin: 0; flex: 1 1 100%; }
+.pie-texto .ayuda:empty { display: none; }
 .pie-texto button { flex: 0 0 auto; }
-.pie-texto #motorTr, .pie-texto #motorTr.oculto + #bTraducir, .pie-texto #bTraducir.oculto + #bGuardarLibro { margin-left: auto; }
-.pie-texto select.chico { width: auto; padding: 6px 8px; font-size: 13px; }
+.pie-texto select.chico { width: auto; flex: 0 1 auto; min-width: 0; padding: 6px 8px; font-size: 13px; }
 /* Mientras se importa un archivo o un link */
 .importa { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; padding: 10px 12px; border-radius: 10px; background: var(--acc-suave); color: var(--acc-fuerte); font-size: 13.5px; }
 .importa .giro { width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: giro .8s linear infinite; flex: 0 0 auto; }
@@ -354,7 +355,7 @@ dialog label:not(.boton) { margin-top: 12px; }
     <div id="origen" class="ayuda oculto"></div>
     <div id="importa" class="importa oculto" role="status"><span class="giro"></span><span id="impTxt" class="imp-txt"></span><span id="impBarra" class="imp-barra sin-fin"><i></i></span></div>
     <textarea id="texto" placeholder="Escribí o pegá el texto…"></textarea>
-    <div class="pie-texto"><p id="enBiblio" class="ayuda"></p><select id="motorTr" class="chico oculto" title="Con qué traducir" aria-label="Traducir con"><option value="mac">Traducir con la Mac (mejor)</option><option value="google">Traducir con Google (instantáneo)</option></select><button id="bTraducir" class="sec chico oculto">Traducir al español</button><button id="bBajarTexto" class="sec chico oculto" title="Descargar la traducción como archivo de texto">Bajar traducción</button><button id="bGuardarLibro" class="sec chico">Guardar en Biblioteca</button></div>
+    <div class="pie-texto"><p id="enBiblio" class="ayuda"></p><select id="motorTr" class="chico oculto" title="Con qué traducir" aria-label="Traducir con"><option value="mac">Con la Mac (mejor)</option><option value="google">Con Google (rápido)</option></select><button id="bTraducir" class="sec chico oculto">Traducir al español</button><button id="bBajarTexto" class="sec chico oculto" title="Descargar la traducción como archivo de texto">Bajar traducción</button><button id="bGuardarLibro" class="sec chico">Guardar en Biblioteca</button></div>
     <p id="trAvance" class="ayuda oculto" style="margin:6px 0 0"></p>
   </div>
 
