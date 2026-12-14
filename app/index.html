@@ -506,7 +506,7 @@ body.con-mini .charla-marco { height: calc(100vh - 56px - var(--mini)); }
   main { padding: 32px 40px; }
   main > section { max-width: 1120px; }
   /* Escuchar: la caja de texto crece con la pantalla */
-  .entrada textarea#texto { min-height: clamp(130px, 24dvh, 340px); font-size: 16px; }
+  .entrada textarea#texto { font-size: 16px; }
   /* Lector: 65 a 75 letras por línea, centrado */
   #cuerpo { font-size: clamp(19px, 1.2vw, 22px); padding: 48px 56px 35vh; }
   #cuerpo p, #espera { max-width: 58ch; }
@@ -539,11 +539,57 @@ body.con-mini .charla-marco { height: calc(100vh - 56px - var(--mini)); }
   #motor { display: flex; width: 100%; }
   #motor button { flex: 1 1 0; white-space: normal; min-height: 40px; line-height: 1.2; padding: 4px 8px; }
 }
+/* Voz actual (lateral; arriba en el celular) y «Lee:» en Escuchar */
+.voz-actual { display: flex; align-items: center; gap: 10px; width: 100%; justify-content: flex-start; text-align: left; font-weight: 400;
+  background: var(--panel-2); color: var(--texto); border: 1px solid var(--linea); border-radius: 12px; padding: 8px 10px; min-height: 52px; }
+.voz-actual:hover { background: var(--acc-suave); }
+.voz-actual .avatar { width: 34px; height: 34px; font-size: 14px; }
+.va-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.va-txt b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.va-txt span { font-size: 11.5px; color: var(--suave); }
+.voz-actual .ico { width: 16px; height: 16px; color: var(--suave); }
+.lee { background: var(--panel-2); color: var(--texto); border: 1px solid var(--linea); font-weight: 600; gap: 7px; padding: 0 10px 0 8px; }
+.lee:hover { background: var(--acc-suave); }
+.lee .et { color: var(--suave); font-weight: 500; }
+.lee .avatar { width: 24px; height: 24px; font-size: 11px; }
+.lee .ico { width: 15px; height: 15px; color: var(--suave); }
+#eAjustes { padding: 0 10px; font-weight: 500; }
+.e-aj { position: relative; }
+#eAjPop { left: 0; right: auto; top: auto; bottom: calc(100% + 6px); width: min(420px, calc(100vw - 24px)); }
+.entrada-pie .espacio { flex: 1 1 0; }
+.entrada-ayuda { margin: 4px 2px 0; }
+.menu .avatar { width: 24px; height: 24px; font-size: 11px; }
+.menu button.on { background: var(--acc-suave); color: var(--acc); font-weight: 650; }
+.chip.con-av { display: inline-flex; align-items: center; gap: 5px; padding-left: 2px; }
+.chip.con-av .avatar { width: 18px; height: 18px; font-size: 9px; }
+.seguir .con-voz { display: inline-flex; align-items: center; gap: 5px; }
+.seguir .con-voz .avatar { width: 18px; height: 18px; font-size: 9px; }
+/* La caja de texto arranca en 4 renglones y crece sola al escribir o pegar (hasta la mitad de la pantalla) */
+.entrada textarea#texto { min-height: 0; height: auto; resize: none; overflow-y: auto; }
+/* Foco visible solo con el teclado */
+button:focus, .boton:focus { outline: none; }
+button:focus-visible, .boton:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+@media (min-width: 1000px) and (max-width: 1399px) {
+  .voz-actual { flex-direction: column; gap: 4px; padding: 8px 4px; text-align: center; }
+  .va-txt { align-items: center; width: 100%; }
+  .va-txt b { font-size: 12.5px; max-width: 100%; }
+  .va-txt span, .voz-actual .ico { display: none; }
+}
+@media (max-width: 999px) {
+  header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .voz-actual { width: auto; min-height: 36px; padding: 3px 10px 3px 3px; border-radius: 20px; gap: 7px; max-width: 55%; }
+  .voz-actual .avatar { width: 30px; height: 30px; font-size: 13px; }
+  .va-txt span { display: none; }
+  .entrada-pie .espacio { display: none; }
+  .entrada-pie .lee, .entrada-pie .e-aj { flex: 1 1 auto; }
+  .e-aj #eAjustes { width: 100%; }
+}
 </style>
 </head>
 <body>
 <header>
   <div class="tit"><img src="/iconos/icono-180.png" alt=""><h1>Loqtor</h1></div>
+  <button id="vozActual" class="voz-actual" title="Cambiar la voz" aria-haspopup="menu"><span class="avatar" id="vaAvatar"></span><span class="va-txt"><b id="vaNombre">—</b><span>Voz actual</span></span><i data-i="abajo"></i></button>
   <!-- Para sumar una sección: un botón acá con data-p="x" y un <section id="pg-x"> en main. -->
   <nav id="pestanas">
     <button data-p="escuchar" class="on"><i data-i="auris"></i><span>Escuchar</span></button>
@@ -561,8 +607,16 @@ body.con-mini .charla-marco { height: calc(100vh - 56px - var(--mini)); }
   <div class="tarjeta entrada">
     <div id="importa" class="importa oculto" role="status"><span class="giro"></span><span id="impTxt" class="imp-txt"></span><span id="impBarra" class="imp-barra sin-fin"><i></i></span></div>
     <textarea id="texto" placeholder="Escribí o pegá el texto, o un link (https://…)" aria-label="Texto o link para escuchar"></textarea>
+    <p id="entradaAyuda" class="ayuda entrada-ayuda"></p>
     <div class="entrada-pie">
-      <p id="entradaAyuda" class="ayuda"></p>
+      <button id="eVoz" class="lee" title="Quién lee" aria-haspopup="menu"><span class="et">Lee:</span><span class="avatar" id="eAvatar"></span><b id="eNombre">—</b><i data-i="abajo"></i></button>
+      <div class="e-aj"><button id="eAjustes" class="lee" title="Velocidad, calidad y expresión" aria-haspopup="dialog"></button>
+        <div id="eAjPop" class="pop oculto"><div class="ajustes">
+          <div><label for="eVel">Velocidad</label><select id="eVel"></select></div>
+          <div><label for="eCal">Calidad</label><select id="eCal"></select></div>
+          <div><label for="eExp">Expresión</label><select id="eExp"></select></div>
+        </div><p class="ayuda" id="eAjAyuda"></p></div></div>
+      <span class="espacio"></span>
       <button id="bPdf" class="sec" title="PDF, EPUB, Kindle, Word, TXT y más"><i data-i="archivo"></i>Elegir un archivo…</button>
       <input id="pdf" type="file" accept=".pdf,.epub,.mobi,.azw,.azw3,.prc,.fb2,.docx,.doc,.rtf,.odt,.txt,.md,.html,.htm,application/pdf,application/epub+zip" class="oculto">
       <button id="generar"><i data-i="play"></i>Leer en voz alta</button>
@@ -894,6 +948,7 @@ const ICO = {
   mas: svg('<circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/>', true),
   mas1: svg('<path d="M12 5v14M5 12h14"/>'),
   volver: svg('<path d="M15 18l-6-6 6-6"/>'),
+  abajo: svg('<path d="M6 9l6 6 6-6"/>'),
   archivo: svg('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>'),
   link: svg('<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>'),
   texto: svg('<path d="M4 6h16M4 12h16M4 18h10"/>'),
@@ -958,9 +1013,10 @@ function abrirMenu(boton, items) {
   const m = document.createElement("div"); m.className = "menu"; m.setAttribute("role", "menu");
   for (const it of items) {
     if (it === "-") { m.append(document.createElement("hr")); continue; }
-    const [ico, texto, fn, peligro] = it;
+    const [ico, texto, fn, peligro, on] = it;
     const b = document.createElement("button"); b.setAttribute("role", "menuitem");
-    b.innerHTML = (ICO[ico] || "") + `<span>${esc(texto)}</span>`; if (peligro) b.className = "peligro";
+    b.innerHTML = (ICO[ico] || (String(ico || "").startsWith("<") ? ico : "")) + `<span>${esc(texto)}</span>`; if (peligro) b.className = "peligro";
+    if (on) b.classList.add("on");
     b.onclick = e => { e.stopPropagation(); cerrarMenu(); fn(); };
     m.append(b);
   }
@@ -1036,7 +1092,7 @@ function ajustarAuto() {
   $("rvTipo").innerHTML = !clones.length ? 'Todavía no hay voces. <a href="#" id="rvCrear">Crear una</a>'
     : `${n ? `${n + 1} tonos grabados` : "Sin tonos grabados"} · la eligen las lecturas nuevas`;
   $("rvCrear")?.addEventListener("click", ev => { ev.preventDefault(); pestana("voces"); abrirNuevaVoz(); });
-  ayudaCalidad(); pintarLAjustes();
+  ayudaCalidad(); pintarLAjustes(); pintarVozActual();
 }
 function usarVoz(id) { $("clon").value = id; ajustarAuto(); recordar(); pintarVoces(); }
 
@@ -1161,7 +1217,7 @@ const subtituloVoz = c => c?.herramientas?.length ? "Asistente · con herramient
 async function abrirCharla() {
   await cargado;
   const g = localStorage.getItem("voz-charla");
-  vozCharla = vozDe(vozCharla) ? vozCharla : vozDe(g) ? g : $("clon").value;
+  vozCharla = vozDe($("clon").value) ? $("clon").value : vozDe(g) ? g : clones[0]?.id || "";
   pintarVocesCharla();
   await pintarCharla();
 }
@@ -1176,6 +1232,7 @@ function elegirCharla(id) {
   if (id === vozCharla) return;
   if (CONV.on) terminarConv();
   vozCharla = id; localStorage.setItem("voz-charla", id); chTurno++; chAudio.pause();
+  if ($("clon").value !== id) usarVoz(id); // la misma voz para Escuchar y Charlar
   pintarVocesCharla(); pintarCharla();
 }
 // Charla vacía: quién es y unas preguntas para arrancar (para un asistente, según sus herramientas).
@@ -1465,7 +1522,7 @@ async function pintarFicha() {
 }
 $("fVolver").onclick = cerrarFicha;
 $("fOir").onclick = e => oirVoz(e.currentTarget, vozFicha);
-$("fCharlar").onclick = () => { localStorage.setItem("voz-charla", vozFicha); vozCharla = vozFicha; pestana("charlar"); };
+$("fCharlar").onclick = () => { cambiarVoz(vozFicha); pestana("charlar"); };
 $("fUsar").onclick = () => { usarVoz(vozFicha); avisar(`Ahora las lecturas nuevas las lee ${nombreVoz(vozFicha)}.`); };
 $("fMas").onclick = e => abrirMenu(e.currentTarget, [
   ["exportar", "Exportar (.voz)", () => location.href = "/api/voces/" + encodeURIComponent(vozFicha) + "/exportar"], "-",
@@ -1638,6 +1695,7 @@ function botonLeer() {
   $("entradaAyuda").textContent = link ? "Es un link: traigo el texto de la página, sin menús ni publicidad, y lo leo."
     : t ? `${t.length.toLocaleString("es-AR")} letras` + (pareceEspanol(t) ? " · Queda guardado en la Biblioteca." : " · No parece estar en español: lo traduzco mientras lo leo.")
     : "También podés elegir un archivo: PDF, EPUB, Kindle, Word, TXT y más.";
+  crecerCaja();
 }
 $("texto").addEventListener("input", botonLeer);
 $("texto").addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $("generar").click(); } });
@@ -1756,7 +1814,7 @@ function pintarBiblio() {
     const activo = L.activa && libro?.id === s.id;
     caja.innerHTML = `<p class="sub-tit">Seguir escuchando</p><div class="tarjeta seguir"><div class="libro-tapa grande ${s.origen}">${TAPA[s.origen] || ""}</div>
       <div class="info"><div class="libro-tit">${esc(s.titulo)}</div><div class="barrita"><i style="width:${pctDe(s.pos, s.total)}%"></i></div>
-      <div class="ayuda" style="margin:0">Frase ${s.pos + 1} de ${s.total} · ${pctDe(s.pos, s.total)}&nbsp;%</div></div>
+      <div class="ayuda" style="margin:0">Frase ${s.pos + 1} de ${s.total} · ${pctDe(s.pos, s.total)}&nbsp;%${(v => v ? ` · <span class="con-voz">${avatarHtml(v)}${esc(v.nombre)}</span>` : "")(vozDe(s.ajustes?.voz) || vozDe($("clon").value))}</div></div>
       <button class="fijo">${activo ? "Abrir" : ICO_PLAY + "Seguir leyendo"}</button></div>`;
     caja.querySelector("button").onclick = () => activo ? vistaLector(true) : abrirLibro(s.id);
   }
@@ -1805,7 +1863,8 @@ function filaLibro(b) {
   if (trPdf) chips.push(chip("acc", `Armando el PDF en español · ${pctDe(trPdf.letras, trPdf.letras_total)} %`, "traducir"));
   if (b.pdf_es) chips.push(chip("verde", "PDF en español", "check"));
   if (a) chips.push(a.estado === "listo" ? chip("verde", "Audiolibro listo", "auris") + chip("", "MP3") : chip("acc", `Preparando audiolibro · ${pctDe(a.hechas, a.total)} %`, "auris"));
-  if (b.ajustes?.voz && vozDe(b.ajustes.voz)) chips.push(chip("", "Voz: " + nombreVoz(b.ajustes.voz)));
+  const vb = vozDe(b.ajustes?.voz) || vozDe($("clon").value);
+  if (vb) chips.push(`<span class="chip con-av" title="Lo lee ${esc(vb.nombre)}">${avatarHtml(vb)}${esc(vb.nombre)}</span>`);
   d.innerHTML = `<div class="libro-tapa ${b.origen}">${TAPA[b.origen] || ""}</div>
     <div class="info" title="Abrir"><div class="libro-tit">${esc(b.titulo)}</div>
       <div class="sub">${b.pos && !fin ? `<div class="barrita"><i style="width:${pct}%"></i></div>` : ""}<span>${fin ? "Terminado" : b.pos ? `Frase ${b.pos + 1} de ${b.total} · ${pct}&nbsp;%` : `Sin empezar · ${b.total} frases`}</span></div>
@@ -2714,6 +2773,39 @@ $("bLiberar").onclick = async () => {
   finally { b.disabled = false; }
 };
 setInterval(() => { if (seccion === "ajustes" && !document.hidden) pintarModelos(); }, 10000);
+
+// Voz actual: una sola para Escuchar y Charlar. Se ve y se cambia en la lateral (arriba en el celular) y en Escuchar.
+function pintarVozActual() {
+  const c = vozDe($("clon").value);
+  for (const [av, nom] of [["vaAvatar", "vaNombre"], ["eAvatar", "eNombre"]]) { avatarEn($(av), c); $(nom).textContent = c?.nombre || "Sin voces"; }
+  $("eAjustes").innerHTML = ICO.ajustes + `<span>${esc(textoOpc("velocidad"))} · Calidad ${esc(textoOpc("rapido").toLowerCase())}</span>` + ICO.abajo;
+  $("eVel").value = $("velocidad").value; $("eCal").value = $("rapido").value; $("eExp").value = $("expresion").value;
+  $("eAjAyuda").textContent = `${AYUDA_CALIDAD[$("rapido").value]} ${AYUDA_EXPRESION[$("expresion").value]}`;
+}
+function cambiarVoz(id) {
+  if (!vozDe(id)) return;
+  if (seccion === "charlar") return elegirCharla(id);
+  usarVoz(id); vozCharla = id; localStorage.setItem("voz-charla", id);
+  if (seccion === "escuchar") listarLibros();
+}
+function menuVoces(boton) {
+  if (!clones.length) { pestana("voces"); return; }
+  abrirMenu(boton, [...clones.map(c => [avatarHtml(c), c.nombre, () => cambiarVoz(c.id), false, c.id === $("clon").value]), "-",
+    ["mic", "Administrar voces", () => pestana("voces")]]);
+}
+$("vozActual").onclick = ev => { ev.stopPropagation(); menuVoces(ev.currentTarget); };
+$("eVoz").onclick = ev => { ev.stopPropagation(); menuVoces(ev.currentTarget); };
+$("eVel").innerHTML = $("velocidad").innerHTML; $("eCal").innerHTML = $("rapido").innerHTML; $("eExp").innerHTML = $("expresion").innerHTML;
+for (const [e, d] of [["eVel", "velocidad"], ["eCal", "rapido"], ["eExp", "expresion"]]) $(e).addEventListener("change", () => { $(d).value = $(e).value; recordar(); });
+$("eAjustes").onclick = ev => { ev.stopPropagation(); $("eAjPop").classList.toggle("oculto"); };
+document.addEventListener("click", ev => { if (!ev.target.closest(".e-aj")) $("eAjPop").classList.add("oculto"); });
+// La caja de texto crece sola (de 4 renglones hasta la mitad de la pantalla).
+function crecerCaja() {
+  const t = $("texto"), lh = parseFloat(getComputedStyle(t).lineHeight) || 24;
+  t.style.height = "auto";
+  t.style.height = Math.min(Math.max(t.scrollHeight, lh * 4 + 10), innerHeight * 0.5) + "px";
+}
+$("texto").addEventListener("input", crecerCaja); addEventListener("resize", crecerCaja); crecerCaja();
 </script>
 </body>
 </html>

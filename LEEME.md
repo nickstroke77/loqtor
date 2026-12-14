@@ -109,7 +109,15 @@ Las voces "Descripta" (VoiceDesign) y "De fábrica" (CustomVoice) se sacaron el 
 - Todo en español (`lang_code="spanish"`).
 - La versión de 8 bits genera 1 s de audio en unos 0,85 s en el M4 (bf16 tarda 1,3 s; 4 bits, 0,65 s).
   La primera vez después de un rato carga el modelo (~10 s).
-- En memoria: un modelo de voz (≈4 GB), el de lenguaje (≈4,6 GB, para el tono automático y Charlar) y el de transcripción (≈2,5 GB, al guardar voces y en Charlar). Cada uno se descarga solo después de 15 min sin uso.
+- En memoria (desde 2026-12-14): la voz (Qwen3-TTS 8 bits, ≈2,4 GB, carga en 2,5 s) y Gemma E4B (≈5,1 GB, Charlar y
+  tono automático, 3 s) quedan **siempre cargados** y se precargan al arrancar el servicio: así nada tarda en responder.
+  E4B no queda fijo si Charlar responde con Gemini y el tono automático está apagado (sale a los 10 min sin uso).
+  Qwen3-ASR (micrófono, ≈2,5 GB, 1 s) se descarga a los 30 min sin uso. Gemma 12B (traducir, ≈6,7 GB, 5,3 s) se
+  descarga 5 min después de la última traducción; no entra junto con E4B, así que mientras traduce E4B sale y vuelve
+  solo al terminar. Lo hace `_mantener()` cada 30 s (`ASR_IDLE_MIN`, `TRAD_IDLE_MIN`, `E4B_IDLE_MIN`). En Ajustes,
+  «Modelos en la Mac» muestra cada uno con su tarea, si está cargado, cuánto ocupa y cuánto tardó en cargar, y
+  «Liberar memoria» descarga lo que no es fijo y no se está usando (no corta una lectura ni una traducción) y suelta
+  la reserva de MLX (`GET /api/modelos`, `POST /api/modelos/liberar`).
 - Los modelos están en `~/.cache/huggingface/hub/` (fuera del backup: se vuelven a bajar).
   El LaunchAgent corre con `HF_HUB_OFFLINE=1`; para bajar uno nuevo:
   `venv/bin/python -c "from huggingface_hub import snapshot_download as s; s('mlx-community/…')"`.
@@ -159,14 +167,18 @@ web suma una versión con la semilla siguiente, sin perder las anteriores; "Leer
 palabra entera (sin importar mayúsculas) por cómo se tiene que decir.
 Cada fila tiene un botón para escuchar cómo queda antes de guardar (`/api/tts` con `sin_diccionario: true`).
 
-**Pantalla** (rediseño 2026-12-14; «Loqtor son tus voces: cada voz te lee y charla con vos»). Cuatro secciones:
+**Pantalla** (rediseño 2026-12-14; «Loqtor son tus voces: cada voz te lee y charla con vos»). **Voz actual**: arriba
+en la lateral (en el celular, un chip arriba a la derecha) se ve y se cambia la voz que lee y charla; es una sola para
+Escuchar y Charlar (elegir otra en la lista de Charlar la cambia también). Es la «Lectura por defecto» de Ajustes.
+Cuatro secciones:
 - **Escuchar** (antes Leer + Biblioteca + Mis audios): arriba una sola caja para escribir o pegar un texto o un
-  link (si es `https://…` la web lo detecta, trae el artículo y lo lee: «Traer y leer»), «Elegir un archivo…» y
-  «Leer en voz alta». Todo lo que se lee queda solo en la Biblioteca (ya no hay «Guardar en Biblioteca»: un texto
+  link (si es `https://…` la web lo detecta, trae el artículo y lo lee: «Traer y leer»; la caja arranca en 4 renglones
+  y crece sola hasta la mitad de la pantalla), «Lee: [voz] ▾» y «Normal · Calidad normal ▾» (velocidad, calidad y
+  expresión por defecto, ahí mismo), «Elegir un archivo…» y «Leer en voz alta». Todo lo que se lee queda solo en la Biblioteca (ya no hay «Guardar en Biblioteca»: un texto
   pegado se guarda al leerlo, con la primera línea como título; el mismo texto no se duplica). Abajo,
   «Seguir escuchando» (lo último a mitad) y la Biblioteca como lista, con búsqueda por título y filtros Todo / En
   curso / Traduciendo / Con audio. Cada texto muestra chips (tipo, «Traduciendo al español» con avance, «En otro
-  idioma», «Audiolibro listo» / «Preparando audiolibro», MP3, PDF en español, voz con que se escuchó) y un menú ⋯
+  idioma», «Audiolibro listo» / «Preparando audiolibro», MP3, PDF en español, foto y nombre de la voz que lo lee) y un menú ⋯
   con solo lo que aplica: Desde el principio, Traducir al español, Preparar audiolibro, Bajar MP3, PDF en español /
   Bajar PDF en español, Bajar traducción (o el texto), Editar el texto (lo pone en la caja; si se cambia, se guarda
   como texto nuevo), Cancelar traducción, Cancelar o borrar el audiolibro, Quitar de la Biblioteca. Los MP3 que no son
@@ -193,7 +205,9 @@ Cada fila tiene un botón para escuchar cómo queda antes de guardar (`/api/tts`
   de Charlar (Mac o Gemini), Pronunciación, Copia de seguridad, instrucciones para el iPhone, «Bajar Loqtor para otra
   Mac» y Acerca de (versión y modelos).
 
-En la compu el menú va al costado; en el celular, abajo como una app. La sección va en la dirección (`#escuchar`,
+En la compu el menú va al costado (ancho desde 1400 px; entre 1000 y 1400, compacto con ícono y etiqueta); en el
+celular, abajo como una app. Probado en 1512×830 y 1728×960 (MacBook Pro 14 y 16), 1440×900, 1280×720 y 390×844:
+letra base de 15 px en la compu, lector a unas 70 letras por línea, Charlar al alto justo de la ventana. La sección va en la dirección (`#escuchar`,
 `#charlar`, `#voces`, `#ajustes`). Íconos de línea (SVG en `ICO`, en el HTML `<i data-i="…">`), sin emojis. Las
 preguntas usan un diálogo propio (`confirmar()`), no el del navegador. Modo claro y oscuro según el sistema. Para
 sumar una sección: un botón en `#pestanas` con `data-p`, un `<section id="pg-…">` y el nombre en `SECCIONES`.
