@@ -681,7 +681,6 @@ def _correr(tid: str, args, kw, vel):
     try:
         for a, sr in gen:
             if t.get("cancelar"):
-                _soltar_traductor()
                 return
             todo.append(a)
             data, _ = codificar(a, sr, "m4a", vel)
