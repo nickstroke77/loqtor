@@ -667,6 +667,23 @@ body.con-mini .charla-marco { height: calc(100vh - 56px - var(--mini)); }
       <label class="chk" style="margin-top:12px"><input type="checkbox" id="auto"> <span id="autoTexto">Tono automático</span></label>
     </div>
 
+    <div class="tarjeta" id="tGemini">
+      <h3 class="tit-tarjeta">Respuestas de Charlar</h3>
+      <p class="ayuda">Quién escribe lo que te responden las voces en Charlar (también la búsqueda de Alfred y lo que recuerdan).</p>
+      <div class="seg" id="motor" style="margin-top:12px"><button data-m="mac" class="on">La Mac (Gemma, privado)</button><button data-m="gemini">Google Gemini (más rápido)</button></div>
+      <div id="gemCaja" class="oculto" style="margin-top:14px">
+        <label for="gemClave">Clave de API de Google AI Studio</label>
+        <div class="fila"><input id="gemClave" type="password" autocomplete="off" spellcheck="false" placeholder="Pegá la clave"><button id="gemGuardar" class="sec fijo">Guardar clave</button></div>
+        <p class="ayuda" id="gemEstado"></p>
+        <p class="ayuda">¿No tenés? Sacala gratis en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. Queda guardada solo en esta Mac, no viaja en la copia de seguridad.</p>
+        <label for="gemModelo" style="margin-top:12px">Modelo</label>
+        <div class="fila"><select id="gemModelo" disabled><option value="">Primero guardá la clave</option></select><button id="gemProbar" class="sec fijo" disabled>Probar</button></div>
+        <p class="ayuda" id="gemPrueba"></p>
+        <p class="ayuda">En el plan gratis, Google puede usar lo que le mandás para mejorar sus productos. Las voces y el audio se siguen haciendo en la Mac.</p>
+        <p class="ayuda">Si Gemini no responde (sin internet, límite del plan gratis o clave inválida), responde la Mac y te avisa.</p>
+      </div>
+    </div>
+
     <div class="tarjeta" id="dDicc">
       <h3 class="tit-tarjeta">Pronunciación</h3>
       <p class="ayuda">Palabras, siglas o nombres que lee mal: escribí cómo se tienen que decir. Se aplica siempre, con todas las voces. Ej.: «npx» → «ene pe equis». Con el botón de escuchar probás cómo queda antes de guardar.</p>
@@ -1198,6 +1215,7 @@ async function enviarCharla(texto, audio = "") {
       $("chLog").scrollTop = $("chLog").scrollHeight;
     }
     if (t.error) { p.remove(); avisar("Error: " + t.error); }
+    if (t.aviso && !m.aviso) { m.aviso = true; avisar(t.aviso); }
     if (t.fuentes?.length) ponerFuentes(d, t.fuentes);
   };
   const turno = ++chTurno;
@@ -2491,6 +2509,57 @@ $("dGuardar").onclick = async () => {
   avisar(r.ok ? "Pronunciación guardada." : "No se pudo guardar.");
   cargarDicc();
 };
+
+// ---------- Respuestas de Charlar: la Mac o Google Gemini ----------
+let GEM = {};
+async function cargarGemini() {
+  GEM = await fetch("/api/gemini").then(r => r.json()).catch(() => ({}));
+  document.querySelectorAll("#motor button").forEach(b => b.classList.toggle("on", b.dataset.m === (GEM.motor || "mac")));
+  $("gemCaja").classList.toggle("oculto", GEM.motor !== "gemini");
+  $("gemEstado").innerHTML = GEM.clave ? `Clave guardada (${esc(GEM.clave)}). <a href="#" id="gemBorrar">Borrarla</a>` : "Todavía no hay clave: mientras tanto responde la Mac.";
+  $("gemBorrar")?.addEventListener("click", async e => {
+    e.preventDefault();
+    if (!await confirmar("¿Borrar la clave de Gemini?", "Charlar vuelve a responder con la Mac.", "Borrar", true)) return;
+    await fetch("/api/gemini", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ borrar_clave: true }) });
+    cargarGemini();
+  });
+  $("gemProbar").disabled = $("gemModelo").disabled = !GEM.clave;
+  if (GEM.clave && GEM.motor === "gemini") cargarModelos();
+  pintarMotor();
+}
+async function cargarModelos() {
+  const r = await fetch("/api/gemini/modelos"); const j = await r.json();
+  if (!r.ok) { $("gemPrueba").textContent = j.detail; return; }
+  $("gemModelo").innerHTML = j.modelos.map(m => `<option value="${esc(m.id)}">${esc(m.nombre)}${m.id === j.sugerido ? " (sugerido)" : ""}</option>`).join("");
+  $("gemModelo").value = j.elegido; GEM.modelo = j.elegido; pintarMotor();
+}
+async function guardarGemini(datos) {
+  const r = await fetch("/api/gemini", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(datos) });
+  const j = await r.json();
+  if (!r.ok) { avisar("Error: " + j.detail); return false; }
+  return true;
+}
+document.querySelectorAll("#motor button").forEach(b => b.onclick = async () => { if (await guardarGemini({ motor: b.dataset.m })) cargarGemini(); });
+$("gemGuardar").onclick = async () => {
+  const k = $("gemClave").value.trim(); if (!k) { $("gemClave").focus(); return; }
+  if (!await guardarGemini({ clave: k })) return;
+  $("gemClave").value = ""; avisar("Clave guardada en esta Mac."); cargarGemini();
+};
+$("gemModelo").onchange = async () => { await guardarGemini({ modelo: $("gemModelo").value }); GEM.modelo = $("gemModelo").value; $("gemPrueba").textContent = ""; };
+$("gemProbar").onclick = async () => {
+  $("gemProbar").disabled = true; $("gemPrueba").textContent = "Preguntando…";
+  const j = await fetch("/api/gemini/probar", { method: "POST" }).then(r => r.json()).catch(() => ({ ok: false, error: "sin conexión con la Mac" }));
+  $("gemProbar").disabled = false;
+  $("gemPrueba").textContent = j.ok ? `Anda: respondió en ${String(j.segundos).replace(".", ",")} s. «${j.respuesta}»` : `No anduvo: ${j.error || j.detail}. Mientras tanto responde la Mac.`;
+};
+// En la cabecera de Charlar: quién responde.
+function pintarMotor() {
+  const g = GEM.motor === "gemini" && GEM.clave && GEM.modelo;
+  $("chMotor").classList.remove("oculto");
+  $("chMotor").textContent = g ? "Responde Gemini" : "Responde la Mac";
+  $("chMotor").title = g ? `Google ${GEM.modelo}; si falla, responde la Mac` : "Gemma, en esta Mac";
+}
+cargarGemini();
 
 // ---------- Copia de seguridad ----------
 $("bRestaurar").onclick = () => $("copiaArchivo").click();

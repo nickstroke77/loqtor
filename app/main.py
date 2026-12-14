@@ -633,7 +633,7 @@ def opciones():
     import herramientas
 
     return {"emociones": list(EMOCIONES), "clones": clones, "herramientas": {n: v[0] for n, v in herramientas.disponibles().items()}, "default": cfg(), "cargado": _model["key"],
-            "instalador": (BASE / ".git").exists(), "version": version(),
+            "instalador": (BASE / ".git").exists(), "version": version(), "motor_charla": motor_charla(),
             "modelos": {"Voz": MODELOS["clon"].split("/")[-1], "Charlar y tono automático": LLM.split("/")[-1],
                         "Traducción": LLM_TRADUCIR.split("/")[-1], "Transcripción": ASR.split("/")[-1]}}
 
@@ -1303,6 +1303,121 @@ def _llm_responder(mensajes: list[dict], max_tokens: int, clave: str | None = No
     return (prefijo + "".join(_llm_stream(mensajes, max_tokens, clave, modelo, prefijo))).strip()
 
 
+# ---------- Quién escribe las respuestas de Charlar: la Mac (Gemma) o Google Gemini ----------
+# Opcional. La clave va SOLO en data/gemini.clave (permisos 600): no está en config.json ni en la copia de
+# seguridad ni en el .voz, y a la página vuelve enmascarada. Si Gemini falla, responde la Mac y se avisa.
+GEMINI_CLAVE = BASE / "data" / "gemini.clave"
+
+
+def _clave_gemini() -> str:
+    return GEMINI_CLAVE.read_text().strip() if GEMINI_CLAVE.exists() else ""
+
+
+def motor_charla() -> str:
+    c = cfg()
+    return "gemini" if c.get("motor") == "gemini" and c.get("gemini_modelo") and _clave_gemini() else "mac"
+
+
+def _chat_stream(mensajes: list[dict], max_tokens: int, clave: str | None = None, prefijo: str = "", info: dict | None = None,
+                 json_modo: bool = False):
+    """Como _llm_stream, pero con Gemini si está elegido. info recibe «motor» y, si hubo que volver a la Mac, «aviso»."""
+    info = info if info is not None else {}
+    if motor_charla() == "gemini" and not info.get("aviso"):  # si ya falló en este turno, no se espera de nuevo
+        import gemini
+
+        dio = False
+        try:
+            for trozo in gemini.stream(_clave_gemini(), cfg()["gemini_modelo"], mensajes, max_tokens, json_modo):
+                if not dio:
+                    info["motor"] = "gemini"
+                dio = True
+                yield trozo
+            if dio:
+                return
+            motivo = "no respondió nada"
+        except gemini.Falla as e:
+            motivo = e.args[0]
+        except Exception as e:  # noqa: BLE001
+            motivo = type(e).__name__
+        if dio:  # se cortó a mitad: queda lo que llegó
+            return
+        print("charla: Gemini no disponible (" + motivo + "), responde la Mac", flush=True)
+        info["aviso"] = "Respondió la Mac: Gemini no estaba disponible (" + motivo + ")."
+    info["motor"] = "mac"
+    if prefijo:
+        yield prefijo
+    yield from _llm_stream(mensajes, max_tokens, clave, None, prefijo)
+
+
+def _chat_responder(mensajes: list[dict], max_tokens: int, clave: str | None = None, prefijo: str = "", info: dict | None = None,
+                    json_modo: bool = False) -> str:
+    return "".join(_chat_stream(mensajes, max_tokens, clave, prefijo, info, json_modo)).strip()
+
+
+@app.get("/api/gemini")
+def ver_gemini():
+    c, k = cfg(), _clave_gemini()
+    return {"motor": c.get("motor", "mac"), "modelo": c.get("gemini_modelo", ""), "clave": ("…" + k[-4:]) if k else "", "activo": motor_charla() == "gemini"}
+
+
+@app.put("/api/gemini")
+def guardar_gemini(payload: dict):
+    c = cfg()
+    if "motor" in payload:
+        c["motor"] = "gemini" if payload["motor"] == "gemini" else "mac"
+    if payload.get("modelo"):
+        if not re.fullmatch(r"[a-z0-9.\-]+", str(payload["modelo"])):
+            raise HTTPException(400, "Modelo inválido")
+        c["gemini_modelo"] = str(payload["modelo"])
+    if payload.get("borrar_clave"):
+        GEMINI_CLAVE.unlink(missing_ok=True)
+    elif payload.get("clave"):
+        k = str(payload["clave"]).strip()
+        if not re.fullmatch(r"[A-Za-z0-9_\-]{20,100}", k):
+            raise HTTPException(400, "Eso no parece una clave de Google AI Studio")
+        fd = os.open(GEMINI_CLAVE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(k)
+        os.chmod(GEMINI_CLAVE, 0o600)
+    CONFIG.write_text(json.dumps(c, ensure_ascii=False, indent=1))
+    return ver_gemini()
+
+
+@app.get("/api/gemini/modelos")
+def modelos_gemini():
+    import gemini
+
+    k = _clave_gemini()
+    if not k:
+        raise HTTPException(400, "Primero guardá la clave")
+    try:
+        lista, sugerido = gemini.modelos(k)
+    except gemini.Falla as e:
+        raise HTTPException(502, "Google no respondió: " + e.args[0])
+    c = cfg()
+    if not c.get("gemini_modelo") and sugerido:
+        c["gemini_modelo"] = sugerido
+        CONFIG.write_text(json.dumps(c, ensure_ascii=False, indent=1))
+    return {"modelos": lista, "sugerido": sugerido, "elegido": c.get("gemini_modelo") or sugerido}
+
+
+@app.post("/api/gemini/probar")
+def probar_gemini():
+    import gemini
+
+    k, c = _clave_gemini(), cfg()
+    if not k or not c.get("gemini_modelo"):
+        raise HTTPException(400, "Falta la clave o el modelo")
+    t0 = time.time()
+    try:
+        r = "".join(gemini.stream(k, c["gemini_modelo"], [
+            {"role": "system", "content": "Respondé en español rioplatense, en una sola oración corta."},
+            {"role": "user", "content": "¿Cuál es la capital de Argentina?"}], 60)).strip()
+    except gemini.Falla as e:
+        return {"ok": False, "error": e.args[0]}
+    return {"ok": bool(r), "segundos": round(time.time() - t0, 1), "respuesta": r[:200], "error": "" if r else "no respondió nada"}
+
+
 def _limpiar_respuesta(t: str) -> str:
     t = re.sub(r"[*_#`>]+", "", t)
     t = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]", "", t)
@@ -1344,7 +1459,7 @@ def _preparar_charla(voz: str, texto: str, audio: str = ""):
     viejos = c["mensajes"][:-CHARLA_VENTANA]
     if len(viejos) >= 6:
         charla_txt = "\n".join(f"{'Persona' if x['rol'] == 'yo' else 'Vos'}: {x['texto']}" for x in viejos)
-        c["memoria"] = _llm_responder([
+        c["memoria"] = _chat_responder([
             {"role": "system", "content": CHARLA_RESUMEN},
             {"role": "user", "content": f"Memoria hasta ahora:\n{c['memoria'] or '(nada)'}\n\nConversación nueva:\n{charla_txt}"},
         ], 500)
@@ -1379,7 +1494,7 @@ def _guardar_respuesta(voz: str, c: dict, r: str, fuentes: list[str] | None = No
 
 def charlar(voz: str, texto: str, audio: str = "") -> dict:
     c, msgs = _preparar_charla(voz, texto, audio)
-    r = _ordenar_respuesta(c, _llm_responder(msgs, 130, clave=slug(voz)))
+    r = _ordenar_respuesta(c, _chat_responder(msgs, 130, clave=slug(voz)))
     _guardar_respuesta(voz, c, r)
     return {"respuesta": r}
 
@@ -1423,7 +1538,7 @@ def _hablar(tid: str, voz: str, texto: str, audio: str, tts: dict | None):
             return
         c, msgs = _preparar_charla(voz, texto, audio)
         crudo, dicho = "", ""
-        for trozo in _llm_stream(msgs, 130, clave=slug(voz)):
+        for trozo in _chat_stream(msgs, 130, clave=slug(voz), info=t):
             crudo += trozo
             t["texto"] = _limpiar_respuesta(crudo)
             lista = frases(t["texto"])
@@ -1468,7 +1583,7 @@ Respondé solo JSON. Primero, en "motivo", en pocas palabras, qué pide la perso
 (Usá solo herramientas de la lista de arriba.)"""
 
 
-def _elegir_herramientas(msgs: list[dict], permitidas: list[str]) -> list[tuple[str, str]]:
+def _elegir_herramientas(msgs: list[dict], permitidas: list[str], info: dict | None = None) -> list[tuple[str, str]]:
     import herramientas
 
     antes = "\n".join(f"{'Persona' if m['role'] == 'user' else 'Asistente'}: {m['content'][:300]}" for m in msgs[1:-1][-4:])
@@ -1476,7 +1591,7 @@ def _elegir_herramientas(msgs: list[dict], permitidas: list[str]) -> list[tuple[
     charla = (f"Charla anterior (solo contexto):\n{antes}\n\n" if antes else "") + f"ÚLTIMO MENSAJE de la persona:\n{ultimo}"
     pedido = [{"role": "system", "content": ELEGIR_HERRAMIENTA.format(hoy=time.strftime("%d/%m/%Y"), herramientas=herramientas.descripcion(permitidas))},
               {"role": "user", "content": charla}]
-    crudo = _llm_responder(pedido, 100, prefijo='{"motivo": "')
+    crudo = _chat_responder(pedido, 100, prefijo='{"motivo": "', info=info, json_modo=True)
     try:
         usar = json.loads(re.search(r"\{.*\}", crudo, re.S).group(0)).get("usar") or []
     except Exception:  # noqa: BLE001
@@ -1499,7 +1614,7 @@ def _hablar_asistente(t: dict, voz: str, texto: str, audio: str, tts: dict | Non
 
     c, msgs = _preparar_charla(voz, texto, audio)
     fuentes: list[str] = []
-    usar = _elegir_herramientas(msgs, herramientas_de(VOCES / slug(voz)))
+    usar = _elegir_herramientas(msgs, herramientas_de(VOCES / slug(voz)), t)
     if usar and not t.get("cancelar"):
         t["texto"] = " ".join(herramientas.AVISO[n].format(a) for n, a in usar)
         with ThreadPoolExecutor(2) as ex:
@@ -1523,7 +1638,7 @@ def _hablar_asistente(t: dict, voz: str, texto: str, audio: str, tts: dict | Non
         hablante.start()
     try:
         crudo, limpio, dicho = "", "", 0
-        for trozo in _llm_stream(msgs, 600):
+        for trozo in _chat_stream(msgs, 600, info=t):
             if t.get("cancelar"):
                 return
             crudo += trozo
