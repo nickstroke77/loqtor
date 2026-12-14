@@ -1440,7 +1440,7 @@ TRADUCCIONES.mkdir(parents=True, exist_ok=True)
 def _guardar_traduccion(tid: str):
     t = _traducciones[tid]
     (TRADUCCIONES / f"{tid}.json").write_text(json.dumps(
-        {k: t[k] for k in ("pedazos", "partes", "titulo", "origen", "guardar")}, ensure_ascii=False))
+        {k: t[k] for k in ("pedazos", "partes", "titulo", "origen", "guardar", "motor")}, ensure_ascii=False))
 
 
 def _traducir(tid: str, pedazos: list[str]):
@@ -1451,8 +1451,13 @@ def _traducir(tid: str, pedazos: list[str]):
                 (TRADUCCIONES / f"{tid}.json").unlink(missing_ok=True)
                 _soltar_traductor()
                 return
-            grupo = pedazos[len(t["partes"]):len(t["partes"]) + LOTE_TRADUCIR]
-            for p, r in zip(grupo, _traducir_lote(grupo)):
+            if t["motor"] == "google":
+                grupo = pedazos[len(t["partes"]):len(t["partes"]) + 1]
+                resultado = [_traducir_google(grupo[0])]
+            else:
+                grupo = pedazos[len(t["partes"]):len(t["partes"]) + LOTE_TRADUCIR]
+                resultado = _traducir_lote(grupo)
+            for p, r in zip(grupo, resultado):
                 t["partes"].append(r.strip() or p)
                 t["letras"] += len(p)
             t["hechas"] = len(t["partes"])
@@ -1467,8 +1472,30 @@ def _traducir(tid: str, pedazos: list[str]):
         t["error"] = str(e)
 
 
-def _empezar_traduccion(tid: str, pedazos: list[str], partes: list[str], titulo: str, origen: str, guardar: bool):
-    _traducciones[tid] = {"total": len(pedazos), "hechas": len(partes), "letras": sum(map(len, pedazos[:len(partes)])),
+def _traducir_google(texto: str) -> str:
+    """Google Translate, el que usa la página pública (sin clave). Instantáneo, pero menos fiel que el de la Mac
+    (usa «tú», a veces cambia una palabra por otra). Reintenta si Google corta por exceso de pedidos."""
+    import urllib.parse
+    import urllib.request
+
+    datos = urllib.parse.urlencode({"client": "gtx", "sl": "auto", "tl": "es", "dt": "t", "q": texto}).encode()
+    for intento in range(5):
+        try:
+            req = urllib.request.Request("https://translate.googleapis.com/translate_a/single", data=datos,
+                                         headers={"User-Agent": "Mozilla/5.0"})
+            r = json.loads(urllib.request.urlopen(req, timeout=30).read())
+            time.sleep(0.3)  # sin apurar a Google: con muchos pedidos seguidos corta un rato
+            return "".join(x[0] for x in r[0] if x and x[0])
+        except Exception:  # noqa: BLE001
+            if intento == 4:
+                raise RuntimeError("Google Translate no respondió. Probá de nuevo en un rato o traducí con la Mac.")
+            time.sleep(5 * (intento + 1))
+    return texto
+
+
+def _empezar_traduccion(tid: str, pedazos: list[str], partes: list[str], titulo: str, origen: str, guardar: bool,
+                        motor: str = "mac"):
+    _traducciones[tid] = {"motor": motor, "total": len(pedazos), "hechas": len(partes), "letras": sum(map(len, pedazos[:len(partes)])),
                           "letras_total": sum(map(len, pedazos)), "pedazos": pedazos, "partes": list(partes),
                           "titulo": titulo, "origen": origen, "guardar": guardar, "listo": False, "error": None}
     _guardar_traduccion(tid)
@@ -1487,14 +1514,16 @@ def traducir(payload: dict):
     for k in [k for k, v in _traducciones.items() if v.get("listo") or v.get("error") or v.get("cancelar")]:
         _traducciones.pop(k, None)
     titulo = str(payload.get("titulo") or "").strip()
-    pedazos = _pedazos(texto)
+    motor = "google" if payload.get("motor") == "google" else "mac"
+    # Google acepta hasta ~5000 letras por pedido: pedazos más grandes, menos pedidos.
+    pedazos = _pedazos(texto, 4000, 4000) if motor == "google" else _pedazos(texto)
     # El mismo texto ya se está traduciendo (por ejemplo, se tocó Play dos veces): se usa esa misma traducción.
     for k, v in _traducciones.items():
-        if v["pedazos"] == pedazos and not (v.get("listo") or v.get("error") or v.get("cancelar")):
+        if v["pedazos"] == pedazos and v["motor"] == motor and not (v.get("listo") or v.get("error") or v.get("cancelar")):
             return {"id": k, "total": v["total"]}
     tid = uuid.uuid4().hex
     _empezar_traduccion(tid, pedazos, [], titulo or texto[:50].strip() + "…",
-                        str(payload.get("origen") or "texto"), bool(titulo) or len(texto) > 15000)
+                        str(payload.get("origen") or "texto"), bool(titulo) or len(texto) > 15000, motor)
     return {"id": tid, "total": _traducciones[tid]["total"]}
 
 
@@ -1502,7 +1531,7 @@ def _retomar_traducciones():
     for f in TRADUCCIONES.glob("*.json"):
         try:
             d = json.loads(f.read_text())
-            _empezar_traduccion(f.stem, d["pedazos"], d["partes"], d["titulo"], d["origen"], d["guardar"])
+            _empezar_traduccion(f.stem, d["pedazos"], d["partes"], d["titulo"], d["origen"], d["guardar"], d.get("motor", "mac"))
         except (ValueError, KeyError):
             f.unlink(missing_ok=True)
 

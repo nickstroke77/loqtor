@@ -109,7 +109,17 @@ main > section { max-width: 1040px; margin: 0 auto; }
 .pie-texto { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
 .pie-texto .ayuda { margin: 0; flex: 1; min-width: 0; }
 .pie-texto button { flex: 0 0 auto; }
-.pie-texto #bTraducir, .pie-texto #bTraducir.oculto + #bGuardarLibro { margin-left: auto; }
+.pie-texto #motorTr, .pie-texto #motorTr.oculto + #bTraducir, .pie-texto #bTraducir.oculto + #bGuardarLibro { margin-left: auto; }
+.pie-texto select.chico { width: auto; padding: 6px 8px; font-size: 13px; }
+/* Mientras se importa un archivo o un link */
+.importa { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; padding: 10px 12px; border-radius: 10px; background: var(--acc-suave); color: var(--acc-fuerte); font-size: 13.5px; }
+.importa .giro { width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: giro .8s linear infinite; flex: 0 0 auto; }
+@keyframes giro { to { transform: rotate(360deg); } }
+.importa .imp-txt { flex: 1; min-width: 0; }
+.importa .imp-barra { flex: 0 0 90px; height: 5px; border-radius: 3px; background: #8883; overflow: hidden; }
+.importa .imp-barra i { display: block; height: 100%; width: 0; background: currentColor; transition: width .2s; }
+.importa .imp-barra.sin-fin i { width: 35%; animation: vaiven 1.1s ease-in-out infinite alternate; }
+@keyframes vaiven { from { margin-left: 0; } to { margin-left: 65%; } }
 #dAjustes > summary { min-height: 24px; }
 #dAjustes[open] #ajResumen { display: none; }
 #ajResumen { margin: 0 0 0 auto; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -342,8 +352,9 @@ dialog label:not(.boton) { margin-top: 12px; }
       <p class="ayuda">Saca el artículo de la página, sin menús ni publicidad.</p>
     </div>
     <div id="origen" class="ayuda oculto"></div>
+    <div id="importa" class="importa oculto" role="status"><span class="giro"></span><span id="impTxt" class="imp-txt"></span><span id="impBarra" class="imp-barra sin-fin"><i></i></span></div>
     <textarea id="texto" placeholder="Escribí o pegá el texto…"></textarea>
-    <div class="pie-texto"><p id="enBiblio" class="ayuda"></p><button id="bTraducir" class="sec chico oculto">Traducir al español</button><button id="bBajarTexto" class="sec chico oculto" title="Descargar la traducción como archivo de texto">Bajar traducción</button><button id="bGuardarLibro" class="sec chico">Guardar en Biblioteca</button></div>
+    <div class="pie-texto"><p id="enBiblio" class="ayuda"></p><select id="motorTr" class="chico oculto" title="Con qué traducir" aria-label="Traducir con"><option value="mac">Traducir con la Mac (mejor)</option><option value="google">Traducir con Google (instantáneo)</option></select><button id="bTraducir" class="sec chico oculto">Traducir al español</button><button id="bBajarTexto" class="sec chico oculto" title="Descargar la traducción como archivo de texto">Bajar traducción</button><button id="bGuardarLibro" class="sec chico">Guardar en Biblioteca</button></div>
     <p id="trAvance" class="ayuda oculto" style="margin:6px 0 0"></p>
   </div>
 
@@ -915,7 +926,13 @@ function pareceEspanol(t) {
   const es = new Set("el la los las de del que y en un una es por con para no se lo como más pero sus le ya o este sí porque esta entre cuando muy sin sobre también me hasta hay donde quien desde todo nos durante uno ni contra ese eso".split(" "));
   return p.filter(w => es.has(w)).length / p.length > 0.12;
 }
-const verTraducir = () => $("bTraducir").classList.toggle("oculto", !$("texto").value.trim() || pareceEspanol($("texto").value) || !!trabajoTr);
+const verTraducir = () => {
+  const no = !$("texto").value.trim() || pareceEspanol($("texto").value);
+  $("bTraducir").classList.toggle("oculto", no || !!trabajoTr);
+  $("motorTr").classList.toggle("oculto", no); // también decide con qué traduce «Leer en voz alta»
+};
+$("motorTr").value = localStorage.getItem("motorTr") || "mac";
+$("motorTr").onchange = () => localStorage.setItem("motorTr", $("motorTr").value);
 let trabajoTr = null;
 // Después de traducir: se puede bajar el texto en español (mientras no se lo cambie).
 let ultimaTraduccion = "";
@@ -928,7 +945,7 @@ $("bBajarTexto").onclick = () => {
 };
 $("bTraducir").onclick = async () => {
   const texto = $("texto").value.trim(); if (!texto) return;
-  const r = await fetch("/api/traducir", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto, titulo: libro?.titulo || "", origen: libro?.origen || "" }) });
+  const r = await fetch("/api/traducir", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto, titulo: libro?.titulo || "", origen: libro?.origen || "", motor: $("motorTr").value }) });
   const j = await r.json();
   if (!r.ok) { avisar("Error: " + j.detail); return; }
   trabajoTr = j.id; verTraducir();
@@ -1044,25 +1061,53 @@ async function textoTraido(j, extra, origen) {
   await guardarLibro(j.titulo, origen, j.texto);
   avisar("Texto listo y guardado en la Biblioteca. Tocá «Leer en voz alta».");
 }
+// Mientras se importa: aviso con barra (lo que se sube, y después sacar el texto) y los botones apagados.
+const BOTONES_IMPORTA = ["bPdf", "bTraer", "generar", "bTraducir", "bGuardarLibro", "otra"];
+function importando(msg, pct) {
+  const on = msg != null;
+  $("importa").classList.toggle("oculto", !on);
+  BOTONES_IMPORTA.forEach(id => { const b = $(id); if (!b) return; if (on) { b.dataset.antes ??= b.disabled; b.disabled = true; } else if (b.dataset.antes !== undefined) { b.disabled = b.dataset.antes === "true"; delete b.dataset.antes; } });
+  $("texto").readOnly = on;
+  if (!on) return;
+  $("impTxt").textContent = msg;
+  $("impBarra").classList.toggle("sin-fin", pct == null);
+  $("impBarra").firstChild.style.width = pct == null ? "" : pct + "%";
+}
+// Sube con XMLHttpRequest para poder mostrar cuánto se subió.
+function subir(f, alSubir) {
+  return new Promise(res => {
+    const x = new XMLHttpRequest();
+    x.open("POST", "/api/extraer");
+    x.upload.onprogress = e => e.lengthComputable && alSubir(Math.round(100 * e.loaded / e.total), e.loaded >= e.total);
+    x.upload.onload = () => alSubir(100, true);
+    x.onload = () => { let j; try { j = JSON.parse(x.responseText); } catch { j = { detail: x.status }; } res({ ok: x.status < 300, j }); };
+    x.onerror = () => res({ ok: false, j: { detail: "no se pudo conectar con la Mac" } });
+    x.send(f);
+  });
+}
 $("bPdf").onclick = () => $("pdf").click();
 $("pdf").onchange = async () => {
   const a = $("pdf").files[0]; if (!a) return;
   const f = new FormData(); f.append("archivo", a);
-  avisar("Sacando el texto del libro…");
-  const r = await fetch("/api/extraer", { method: "POST", body: f });
-  const j = await r.json(); $("pdf").value = "";
-  if (!r.ok) { avisar("Error: " + j.detail); return; }
-  textoTraido(j, j.tipo === "doc" || j.tipo === "libro" ? "" : j.tipo === "epub" ? ` (${j.capitulos} ${j.capitulos === 1 ? "capítulo" : "capítulos"})`
+  importando(`Subiendo «${a.name}»…`, 0);
+  const { ok, j } = await subir(f, (pct, fin) => importando(fin ? "Sacando el texto del libro…" : `Subiendo «${a.name}»… ${pct} %`, fin ? null : pct));
+  $("pdf").value = "";
+  if (!ok) { importando(null); avisar("Error: " + j.detail); return; }
+  importando("Guardando en la Biblioteca…");
+  await textoTraido(j, j.tipo === "doc" || j.tipo === "libro" ? "" : j.tipo === "epub" ? ` (${j.capitulos} ${j.capitulos === 1 ? "capítulo" : "capítulos"})`
     : ` (${j.paginas} ${j.paginas === 1 ? "página" : "páginas"})`, j.tipo || "pdf");
+  importando(null); verTraducir(); botonLeer();
 };
 $("bTraer").onclick = async () => {
   const url = $("url").value.trim(); if (!url) return;
   const f = new FormData(); f.append("url", url);
-  $("bTraer").disabled = true; avisar("Trayendo la página…");
+  importando("Trayendo la página…");
   const r = await fetch("/api/extraer", { method: "POST", body: f });
-  const j = await r.json(); $("bTraer").disabled = false;
-  if (!r.ok) { avisar("Error: " + j.detail); return; }
-  textoTraido(j, "", "link");
+  const j = await r.json();
+  if (!r.ok) { importando(null); avisar("Error: " + j.detail); return; }
+  importando("Guardando en la Biblioteca…");
+  await textoTraido(j, "", "link");
+  importando(null); verTraducir(); botonLeer();
 };
 
 // ---------- Lector: muestra el texto, resalta la frase que suena y genera por delante ----------
@@ -1123,7 +1168,7 @@ async function leerTraduciendo(texto) {
   versiones = []; proxima = 0; mostrarVersiones();
   semilla = proxima++;
   preparando = true; botonLeer();
-  const r = await fetch("/api/traducir", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto, titulo: libro?.titulo || "", origen: libro?.origen || "" }) });
+  const r = await fetch("/api/traducir", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto, titulo: libro?.titulo || "", origen: libro?.origen || "", motor: $("motorTr").value }) });
   const j = await r.json();
   preparando = false;
   if (!r.ok) { botonLeer(); avisar("Error: " + j.detail); return; }
