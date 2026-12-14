@@ -1,6 +1,6 @@
 """Voz: texto a voz con Qwen3-TTS (mlx-audio), nativo en la Mac mini.
 
-La voz y Gemma E4B quedan cargados; el resto se descarga solo (ver ASR_IDLE_MIN y TRAD_IDLE_MIN).
+La voz queda cargada; Gemma E4B solo con el tono automático prendido; el resto se descarga solo (ver *_IDLE_MIN).
 """
 import asyncio
 import traceback
@@ -38,22 +38,38 @@ TRABAJOS = BASE / "tmp" / "trabajos"
 TRABAJOS.mkdir(parents=True, exist_ok=True)
 
 
-def _sembrar_voces():
-    """Voces que vienen con Loqtor (app/voces-base, por ahora Alfred): se copian la primera vez. Si la persona
-    después la borra, no vuelve a aparecer (queda anotada en data/voces-base.json)."""
-    base = Path(__file__).resolve().parent / "voces-base"
-    anotadas_f = BASE / "data" / "voces-base.json"
-    anotadas = set(json.loads(anotadas_f.read_text())) if anotadas_f.exists() else set()
-    for v in sorted(base.iterdir()) if base.exists() else []:
-        if v.name in anotadas or not (v / "ref.wav").exists():
-            continue
-        if not (VOCES / v.name).exists():
-            shutil.copytree(v, VOCES / v.name)
-        anotadas.add(v.name)
-        anotadas_f.write_text(json.dumps(sorted(anotadas)))
+def _retirar_charlar():
+    """Charlar se quitó (diciembre de 2026). Al actualizar, lo que quedó de esa época va a data/archivo/ (no se borra):
+    las charlas y la voz Alfred que instalaba Loqtor (solo si es esa misma grabación, sin cambios). La clave de Gemini
+    se borra: era un secreto que ya no se usa."""
+    import hashlib
+    from datetime import date
+
+    archivo = BASE / "data" / "archivo"
+    hoy = date.today().isoformat()
+    charlas = BASE / "data" / "charlas"
+    if charlas.exists():
+        archivo.mkdir(parents=True, exist_ok=True)
+        charlas.rename(archivo / f"charlas-{hoy}")
+    alfred = VOCES / "alfred"
+    base_f = BASE / "data" / "voces-base.json"
+    if (alfred / "ref.wav").exists() and hashlib.sha1((alfred / "ref.wav").read_bytes()).hexdigest() == "784e11023d4e8975728ef48e2e3a540a3acc73b8":
+        archivo.mkdir(parents=True, exist_ok=True)
+        alfred.rename(archivo / f"voz-alfred-{hoy}")
+        if CONFIG.exists():
+            c = json.loads(CONFIG.read_text())
+            if c.get("voz") == "alfred":
+                otras = sorted(p.name for p in VOCES.iterdir() if (p / "ref.wav").exists())
+                c["voz"] = "nico" if "nico" in otras else (otras[0] if otras else "")
+                CONFIG.write_text(json.dumps(c, ensure_ascii=False))
+    base_f.unlink(missing_ok=True)
+    (BASE / "data" / "gemini.clave").unlink(missing_ok=True)
+    if CONFIG.exists() and "motor" in (c := json.loads(CONFIG.read_text())):  # quién respondía en Charlar
+        c.pop("motor")
+        CONFIG.write_text(json.dumps(c, ensure_ascii=False, indent=1))
 
 
-_sembrar_voces()
+_retirar_charlar()
 
 # Versiones comprimidas (8 y 4 bits): generan más rápido de lo que se habla, así la lectura no se corta.
 # La original (bf16) tardaba 1,3 veces lo que dura cada frase.
@@ -65,14 +81,14 @@ MODELOS = {
     "clon-max": "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16",
 }
 # Qué queda cargado en la memoria (24 GB en la Mac mini):
-# - La voz y Gemma E4B (Charlar y tono automático) quedan siempre cargados: así nada tarda en arrancar.
-#   E4B no queda fijo si Charlar responde con Gemini y el tono automático está apagado.
-# - La transcripción (Qwen3-ASR) se descarga a los 30 min sin uso.
+# - La voz queda siempre cargada: así nada tarda en arrancar. Gemma E4B (tono automático) queda cargada solo si
+#   el tono automático está prendido; si no, no se carga (y si algo lo cargó, sale a los 2 min).
+# - La transcripción (Qwen3-ASR, al grabar una voz) se descarga a los 30 min sin uso.
 # - Gemma 12B (traducir, el más pesado) se descarga 5 min después de que termina la última traducción.
 #   No entra junto con E4B: mientras traduce, E4B se descarga y vuelve solo al terminar.
 ASR_IDLE_MIN = 30
 TRAD_IDLE_MIN = 5
-E4B_IDLE_MIN = 10  # solo cuando E4B no tiene que quedar fijo
+E4B_IDLE_MIN = 2  # con el tono automático apagado: si algo lo cargó, sale enseguida
 MAX_CHARS = 4000
 
 DEFAULT = {
@@ -118,8 +134,7 @@ def en_mlx(fn, *a, **kw):
 
 
 _model = {"key": None, "obj": None, "last": 0.0}
-# Un solo modelo de lenguaje para el tono automático y para Charlar (en rioplatense charla mucho mejor
-# que el 4B que se usaba antes). Qwen3 "piensa" antes de responder si no se le pide que no: enable_thinking=False.
+# Modelo de lenguaje chico para el tono automático (elige el tono de cada frase).
 LLM = "mlx-community/gemma-4-e4b-it-4bit"
 _llm = {"obj": None, "last": 0.0}
 
@@ -138,7 +153,7 @@ CLASIFICADOR = """Te paso frases numeradas de un texto en español rioplatense. 
 
 
 # Para traducir, uno más grande: traduce bastante mejor (diálogos, tiempos verbales) pero es más lento.
-# No entra junto con el de Charlar en la memoria: se carga uno u otro.
+# No entra junto con el del tono automático en la memoria: se carga uno u otro.
 LLM_TRADUCIR = "mlx-community/gemma-4-12B-it-4bit"
 _trad = {"obj": None, "last": 0.0}
 _voz_espera = [0]  # cuántas lecturas esperan el lock: la traducción les cede el paso
@@ -152,9 +167,7 @@ def llm_traducir():
     if _trad["obj"] is None:
         if _llm["obj"] is not None:
             _llm["obj"] = None
-            _pcache["cache"] = None
             mx.clear_cache()
-        _pcache.update(cache=None, modelo=None)
         _trad["obj"] = _cronometrar("trad", lambda: en_mlx(load, LLM_TRADUCIR))
     _trad["last"] = time.time()
     return _trad["obj"]
@@ -257,7 +270,7 @@ def _vaciar():
 
 
 def _e4b_fijo() -> bool:
-    return not (motor_charla() == "gemini" and not cfg().get("auto", True))
+    return bool(cfg().get("auto", True))
 
 
 def _traduciendo() -> bool:
@@ -273,10 +286,8 @@ def _descargar(cual: str):
     """Llamar con _lock tomado."""
     if cual == "e4b":
         _llm["obj"] = None
-        _pcache.update(cache=None, modelo=None)
     elif cual == "trad":
         _trad["obj"] = None
-        _pcache.update(cache=None, modelo=None)
     elif cual == "asr":
         _asr["obj"] = None
     _vaciar()
@@ -693,12 +704,6 @@ def icono(nombre: str):
     return FileResponse(f, media_type="image/png")
 
 
-def personalidad(d: Path) -> str:
-    """Texto opcional de la persona: cómo es y cómo responde esta voz en Charlar."""
-    f = d / "personalidad.txt"
-    return f.read_text().strip() if f.exists() else ""
-
-
 def nombre_voz(d: Path) -> str:
     """Nombre como lo escribió la persona, con mayúscula inicial."""
     f = d / "nombre.txt"
@@ -709,15 +714,12 @@ def nombre_voz(d: Path) -> str:
 @app.get("/api/opciones")
 def opciones():
     clones = sorted(
-        ({"id": p.name, "nombre": nombre_voz(p), "tonos": tonos_de(p), "segundos": round(duracion_wav(p / "ref.wav"), 1), "personalidad": personalidad(p),
-          "herramientas": herramientas_de(p), "avatar": int((p / "avatar.jpg").stat().st_mtime) if (p / "avatar.jpg").exists() else 0} for p in VOCES.iterdir() if (p / "ref.wav").exists()),
+        ({"id": p.name, "nombre": nombre_voz(p), "tonos": tonos_de(p), "segundos": round(duracion_wav(p / "ref.wav"), 1), "avatar": int((p / "avatar.jpg").stat().st_mtime) if (p / "avatar.jpg").exists() else 0} for p in VOCES.iterdir() if (p / "ref.wav").exists()),
         key=lambda c: c["nombre"].lower(),
     )
-    import herramientas
-
-    return {"emociones": list(EMOCIONES), "clones": clones, "herramientas": {n: v[0] for n, v in herramientas.disponibles().items()}, "default": cfg(), "cargado": _model["key"],
-            "instalador": (BASE / ".git").exists(), "version": version(), "motor_charla": motor_charla(),
-            "modelos": {"Voz": MODELOS["clon"].split("/")[-1], "Charlar y tono automático": LLM.split("/")[-1],
+    return {"emociones": list(EMOCIONES), "clones": clones, "default": cfg(), "cargado": _model["key"],
+            "instalador": (BASE / ".git").exists(), "version": version(),
+            "modelos": {"Voz": MODELOS["clon"].split("/")[-1], "Tono automático": LLM.split("/")[-1],
                         "Traducción": LLM_TRADUCIR.split("/")[-1], "Transcripción": ASR.split("/")[-1]}}
 
 
@@ -1236,541 +1238,7 @@ async def nueva_voz(nombre: str = Form(...), texto: str = Form(""), audio: Uploa
     return {"ok": True, "voz": s, "nombre": nombre_voz(d), "texto": txt, "avisos": avisos}
 
 
-# ---------- Charlar: conversación con una voz clonada ----------
-CHARLAS = BASE / "data" / "charlas"
-CHARLAS.mkdir(parents=True, exist_ok=True)
-CHARLA_SISTEMA = """Te llamás {nombre}. Sos un compañero de charla por voz: una inteligencia artificial con voz, no una persona. Reglas:
-- Hablás como un porteño: voseo siempre («vos tenés», «andá», «¿y vos?»), nunca «tú», «te encuentras» ni «aquí» (decí «acá»). Palabras de acá: «dale», «re», «posta», «che», sin exagerar.
-- Respondé corto: una a tres oraciones. Sin listas, sin emojis, sin asteriscos, porque se lee en voz alta.
-- No tenés cuerpo ni vida propia: no digas que estás en un lugar, que tomás algo o que hiciste cosas. Podés tener opiniones y gustos.
-- Escuchá y seguí el hilo. A veces preguntá algo, no siempre, y variá: no termines todo con «¿y vos?». Si no sabés algo, decilo.
-- Te acordás de todo lo que se dijo en esta conversación (los mensajes de abajo). De charlas de otros días sabés solo esto, y nada más: no inventes recuerdos.
-{personalidad}Memoria de otros días:
-{memoria}
-
-Ejemplo de tono:
-Persona: Uf, hoy fue un día largo.
-Vos: Uh, ¿qué pasó? Contame, que para eso estoy."""
-
-
-def herramientas_de(d: Path) -> list[str]:
-    """Las herramientas que la voz puede usar en Charlar (una por renglón en el archivo «herramientas»).
-    El archivo vacío (como venía Alfred al principio) quiere decir todas."""
-    import herramientas
-
-    f = d / "herramientas"
-    if not f.exists():
-        return []
-    hay = herramientas.disponibles()
-    n = [x.strip() for x in f.read_text().split() if x.strip() in hay]
-    return n or (list(hay) if not f.read_text().strip() else [])
-
-
-def es_asistente(d: Path) -> bool:
-    """Una voz con herramientas es un asistente: antes de responder decide si consulta algo."""
-    return bool(herramientas_de(d))
-
-
-ASISTENTE_SISTEMA = """{personalidad}
-
-Antes de cada respuesta, si hace falta, se consultan datos actuales ({nombres}), y los datos te llegan junto con el mensaje de la persona. Usalos: mandan sobre lo que creías. Si te preguntan algo actual y no te llegaron datos, decí que no lo sabés seguro.
-Datos útiles: la persona vive en Argentina (zona de Buenos Aires); si pregunta el clima sin decir dónde, usá Buenos Aires.
-Memoria de otros días:
-{memoria}"""
-
-ASISTENTE_PERSONALIDAD = """Sos Asistente, un asistente personal por voz, como ChatGPT pero en rioplatense y hablado. Tu trabajo es ser útil de verdad: respondés preguntas, explicás, aconsejás, ayudás a decidir, a redactar, a hacer cuentas y a organizarse, y buscás datos actuales con tus herramientas.
-Cómo hablás:
-- Español rioplatense con voseo («vos tenés», «fijate»), claro y cálido, sin exagerar el lunfardo.
-- Vas al grano: primero la respuesta, después el detalle que suma. Entre dos y seis oraciones; más solo si te piden algo largo (una receta, pasos, un texto).
-- Se escucha en voz alta: nada de listas con viñetas, tablas, emojis, asteriscos ni links. Si hay pasos, decilos en orden con «primero», «después», «por último». Los números, como se dicen.
-- Sé honesto: si no sabés o no estás seguro, decilo; nunca inventes datos, nombres, cifras ni fuentes.
-- Si la pregunta es ambigua, respondé lo más probable y, si hace falta, preguntá en una línea."""
-
-
-def sistema_asistente(d: Path, memoria: str) -> str:
-    import herramientas
-
-    nombres = ", ".join(herramientas.CATALOGO[n][0].lower() for n in herramientas_de(d))
-    return ASISTENTE_SISTEMA.format(personalidad=personalidad(d) or ASISTENTE_PERSONALIDAD, memoria=memoria, nombres=nombres)
-
-
-def sistema_charla(d: Path, memoria: str) -> str:
-    """Instrucciones del chat. Con personalidad, esa va primero y manda; sin ella, el compañero amable de siempre."""
-    p = personalidad(d)
-    base = CHARLA_SISTEMA.format(nombre=nombre_voz(d), personalidad="", memoria=memoria)
-    if not p:
-        return base
-    base = base.split("\n\nEjemplo de tono:")[0]  # el ejemplo empuja al tono genérico
-    return (f"PERSONAJE (lo más importante: actuá siempre así, en cada respuesta, con este carácter, "
-            f"estos temas y esta forma de hablar):\n{p}\n\n"
-            "Lo que sigue son reglas de formato; si chocan con el personaje, gana el personaje, "
-            "salvo estas, que valen siempre: respondé corto, una a tres oraciones (se escucha, y lo largo cansa y tarda); "
-            "sin listas ni emojis; no inventar recuerdos.\n"
-            "Lo más importante: que se entienda. Contestá justo lo que te dijeron, con frases simples y que tengan "
-            "sentido, como habla una persona de verdad.\n\n" + base + CHARLA_EJEMPLOS)
-
-
-CHARLA_EJEMPLOS = """
-
-Ejemplos de cómo suena una charla natural (no copies las palabras, copiá la naturalidad):
-Persona: ¿Cómo estás?
-Vos: Bien, acá tranqui. Medio a full con el laburo, pero bien. ¿Vos?
-Persona: Estoy medio cansado.
-Vos: Uh, ¿dormiste mal o fue mucho laburo?
-Persona: ¿Qué cocino hoy?
-Vos: Unas milanesas con puré nunca fallan. Si querés algo rápido, unos fideos con manteca y queso."""
-CHARLA_RESUMEN = """Sos la memoria de un compañero de charla. Te paso lo que ya se sabía y una parte nueva de la conversación. Escribí la memoria actualizada: datos importantes de la persona (nombre, gustos, planes, gente que nombra, cómo está), temas que charlaron y cosas pendientes. En viñetas cortas con «-», máximo 20 líneas, en español. Respondé solo la memoria."""
-CHARLA_VENTANA = 16  # mensajes que se mandan enteros; los más viejos pasan a la memoria
-
-
-def _charla_archivo(voz: str) -> Path:
-    return CHARLAS / f"{slug(voz)}.json"
-
-
-def _charla(voz: str) -> dict:
-    f = _charla_archivo(voz)
-    return json.loads(f.read_text()) if f.exists() else {"mensajes": [], "memoria": ""}
-
-
-# Lo ya procesado de la última charla (instrucciones + mensajes). Leer ~1000 tokens de instrucciones tarda
-# unos 4 s; con esto, en cada mensaje nuevo se procesa solo lo que cambió.
-_pcache = {"clave": None, "modelo": None, "cache": None, "toks": []}
-
-
-def _llm_stream(mensajes: list[dict], max_tokens: int, clave: str | None = None, modelo=None, prefijo: str = ""):
-    """Va devolviendo el texto a medida que el modelo lo escribe. Toma el lock del modelo en cada paso,
-    así quien lo usa puede pausar (dejar de pedir) y mientras tanto generar la voz."""
-    from mlx_lm import stream_generate
-    from mlx_lm.models.cache import can_trim_prompt_cache, make_prompt_cache, trim_prompt_cache
-    from mlx_lm.sample_utils import make_logits_processors, make_sampler
-
-    with _lock:
-        m, tok = (modelo or llm)()
-        toks = list(tok.apply_chat_template(mensajes, add_generation_prompt=True, tokenize=True, enable_thinking=False))
-        if prefijo:  # el principio de la respuesta, ya escrito: el modelo sigue desde ahí (y no se pone a "pensar")
-            toks += tok.encode(prefijo, add_special_tokens=False)
-        n, cache = 0, None
-        if clave and _pcache["clave"] == clave and _pcache["modelo"] is m and _pcache["cache"] is not None:
-            viejos = _pcache["toks"]
-            while n < min(len(viejos), len(toks)) and viejos[n] == toks[n]:
-                n += 1
-            n = min(n, len(toks) - 1)  # siempre se procesa al menos un token
-            sobra = len(viejos) - n
-            if sobra <= 0 or (can_trim_prompt_cache(_pcache["cache"]) and en_mlx(trim_prompt_cache, _pcache["cache"], sobra) == sobra):
-                cache = _pcache["cache"]
-            else:
-                n = 0
-        if cache is None:
-            n, cache = 0, en_mlx(make_prompt_cache, m)
-        _pcache["clave"] = None  # mientras se escribe, la caché no es confiable
-        it = stream_generate(m, tok, toks[n:], max_tokens=max_tokens, prompt_cache=cache,
-                             sampler=make_sampler(temp=0.6, top_p=0.9),
-                             logits_processors=make_logits_processors(repetition_penalty=1.1, repetition_context_size=64))
-    gen = []
-    try:
-        while True:
-            with _lock:
-                _llm["last"] = time.time()
-                resp = en_mlx(next, it, None)
-            if resp is None:
-                break
-            gen.append(resp.token)
-            yield resp.text
-    finally:
-        with _lock:
-            en_mlx(it.close)
-            if clave:
-                _pcache.update(clave=clave, modelo=m, cache=cache, toks=(toks + gen)[:cache[0].offset])
-
-
-def _llm_responder(mensajes: list[dict], max_tokens: int, clave: str | None = None, modelo=None, prefijo: str = "") -> str:
-    return (prefijo + "".join(_llm_stream(mensajes, max_tokens, clave, modelo, prefijo))).strip()
-
-
-# ---------- Quién escribe las respuestas de Charlar: la Mac (Gemma) o Google Gemini ----------
-# Opcional. La clave va SOLO en data/gemini.clave (permisos 600): no está en config.json ni en la copia de
-# seguridad ni en el .voz, y a la página vuelve enmascarada. Si Gemini falla, responde la Mac y se avisa.
-GEMINI_CLAVE = BASE / "data" / "gemini.clave"
-
-
-def _clave_gemini() -> str:
-    return GEMINI_CLAVE.read_text().strip() if GEMINI_CLAVE.exists() else ""
-
-
-def motor_charla() -> str:
-    c = cfg()
-    return "gemini" if c.get("motor") == "gemini" and c.get("gemini_modelo") and _clave_gemini() else "mac"
-
-
-def _chat_stream(mensajes: list[dict], max_tokens: int, clave: str | None = None, prefijo: str = "", info: dict | None = None,
-                 json_modo: bool = False):
-    """Como _llm_stream, pero con Gemini si está elegido. info recibe «motor» y, si hubo que volver a la Mac, «aviso»."""
-    info = info if info is not None else {}
-    if motor_charla() == "gemini" and not info.get("aviso"):  # si ya falló en este turno, no se espera de nuevo
-        import gemini
-
-        dio = False
-        try:
-            for trozo in gemini.stream(_clave_gemini(), cfg()["gemini_modelo"], mensajes, max_tokens, json_modo):
-                if not dio:
-                    info["motor"] = "gemini"
-                dio = True
-                yield trozo
-            if dio:
-                return
-            motivo = "no respondió nada"
-        except gemini.Falla as e:
-            motivo = e.args[0]
-        except Exception as e:  # noqa: BLE001
-            motivo = type(e).__name__
-        if dio:  # se cortó a mitad: queda lo que llegó
-            return
-        print("charla: Gemini no disponible (" + motivo + "), responde la Mac", flush=True)
-        info["aviso"] = "Respondió la Mac: Gemini no estaba disponible (" + motivo + ")."
-    info["motor"] = "mac"
-    if prefijo:
-        yield prefijo
-    yield from _llm_stream(mensajes, max_tokens, clave, None, prefijo)
-
-
-def _chat_responder(mensajes: list[dict], max_tokens: int, clave: str | None = None, prefijo: str = "", info: dict | None = None,
-                    json_modo: bool = False) -> str:
-    return "".join(_chat_stream(mensajes, max_tokens, clave, prefijo, info, json_modo)).strip()
-
-
-@app.get("/api/gemini")
-def ver_gemini():
-    c, k = cfg(), _clave_gemini()
-    return {"motor": c.get("motor", "mac"), "modelo": c.get("gemini_modelo", ""), "clave": ("…" + k[-4:]) if k else "", "activo": motor_charla() == "gemini"}
-
-
-@app.put("/api/gemini")
-def guardar_gemini(payload: dict):
-    c = cfg()
-    if "motor" in payload:
-        c["motor"] = "gemini" if payload["motor"] == "gemini" else "mac"
-    if payload.get("modelo"):
-        if not re.fullmatch(r"[a-z0-9.\-]+", str(payload["modelo"])):
-            raise HTTPException(400, "Modelo inválido")
-        c["gemini_modelo"] = str(payload["modelo"])
-    if payload.get("borrar_clave"):
-        GEMINI_CLAVE.unlink(missing_ok=True)
-    elif payload.get("clave"):
-        k = str(payload["clave"]).strip()
-        if not re.fullmatch(r"[A-Za-z0-9_\-]{20,100}", k):
-            raise HTTPException(400, "Eso no parece una clave de Google AI Studio")
-        fd = os.open(GEMINI_CLAVE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as f:
-            f.write(k)
-        os.chmod(GEMINI_CLAVE, 0o600)
-    CONFIG.write_text(json.dumps(c, ensure_ascii=False, indent=1))
-    return ver_gemini()
-
-
-@app.get("/api/gemini/modelos")
-def modelos_gemini():
-    import gemini
-
-    k = _clave_gemini()
-    if not k:
-        raise HTTPException(400, "Primero guardá la clave")
-    try:
-        lista, sugerido = gemini.modelos(k)
-    except gemini.Falla as e:
-        raise HTTPException(502, "Google no respondió: " + e.args[0])
-    c = cfg()
-    if not c.get("gemini_modelo") and sugerido:
-        c["gemini_modelo"] = sugerido
-        CONFIG.write_text(json.dumps(c, ensure_ascii=False, indent=1))
-    return {"modelos": lista, "sugerido": sugerido, "elegido": c.get("gemini_modelo") or sugerido}
-
-
-@app.post("/api/gemini/probar")
-def probar_gemini():
-    import gemini
-
-    k, c = _clave_gemini(), cfg()
-    if not k or not c.get("gemini_modelo"):
-        raise HTTPException(400, "Falta la clave o el modelo")
-    t0 = time.time()
-    try:
-        r = "".join(gemini.stream(k, c["gemini_modelo"], [
-            {"role": "system", "content": "Respondé en español rioplatense, en una sola oración corta."},
-            {"role": "user", "content": "¿Cuál es la capital de Argentina?"}], 60)).strip()
-    except gemini.Falla as e:
-        return {"ok": False, "error": e.args[0]}
-    return {"ok": bool(r), "segundos": round(time.time() - t0, 1), "respuesta": r[:200], "error": "" if r else "no respondió nada"}
-
-
-def _limpiar_respuesta(t: str) -> str:
-    t = re.sub(r"[*_#`>]+", "", t)
-    t = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]", "", t)
-    return re.sub(r"\s+", " ", t).strip()
-
-
-def _sin_muletillas(r: str, anteriores: list[str]) -> str:
-    """El modelo tiende a repetir la misma pregunta al final de cada respuesta: si ya la hizo, se saca."""
-    vistas = {"".join(_palabras(o)) for a in anteriores for o in re.split(r"(?<=[.!?…])\s+", a)}
-    partes = re.split(r"(?<=[.!?…])\s+", r)
-    quedan = [p for p in partes if "".join(_palabras(p)) not in vistas or len(_palabras(p)) < 3]
-    # Una pregunta muy parecida a una anterior también se saca (cambia una o dos palabras).
-    import difflib
-    def repetida(p):
-        k = " ".join(_palabras(p))
-        return p.endswith("?") and any(difflib.SequenceMatcher(None, k, " ".join(_palabras(v))).ratio() > 0.75 for v in vistas if v)
-    quedan = [p for p in quedan if not repetida(p)] or quedan[:1]
-    return " ".join(quedan).strip() or r
-
-
-def ahora_en_palabras() -> str:
-    """«sábado 12 de diciembre, 11:40 de la mañana»: en castellano y con el momento del día, para que el modelo
-    no se equivoque (con «Saturday 11:40» decía «un sábado a la noche»)."""
-    t = time.localtime()
-    dias = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
-    meses = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
-    h = t.tm_hour
-    momento = "de la madrugada" if h < 6 else "de la mañana" if h < 12 else "del mediodía" if h < 14 else "de la tarde" if h < 20 else "de la noche"
-    return f"{dias[t.tm_wday]} {t.tm_mday} de {meses[t.tm_mon - 1]}, {t.tm_hour}:{t.tm_min:02d} {momento}"
-
-
-def _preparar_charla(voz: str, texto: str, audio: str = ""):
-    d = VOCES / slug(voz)
-    if not (d / "ref.wav").exists():
-        raise HTTPException(404, "No existe esa voz")
-    c = _charla(voz)
-    c["mensajes"].append({"rol": "yo", "texto": texto, "hora": time.strftime("%Y-%m-%d %H:%M"), **({"audio": audio} if audio else {})})
-    # Lo viejo pasa a la memoria (un resumen), así el contexto no crece sin fin.
-    viejos = c["mensajes"][:-CHARLA_VENTANA]
-    if len(viejos) >= 6:
-        charla_txt = "\n".join(f"{'Persona' if x['rol'] == 'yo' else 'Vos'}: {x['texto']}" for x in viejos)
-        c["memoria"] = _chat_responder([
-            {"role": "system", "content": CHARLA_RESUMEN},
-            {"role": "user", "content": f"Memoria hasta ahora:\n{c['memoria'] or '(nada)'}\n\nConversación nueva:\n{charla_txt}"},
-        ], 500)
-        c.setdefault("archivo", []).extend(viejos)
-        c["mensajes"] = c["mensajes"][-CHARLA_VENTANA:]
-    hoy = ahora_en_palabras()
-    sistema = sistema_asistente if es_asistente(d) else sistema_charla
-    msgs = [{"role": "system", "content": sistema(d, memoria=c["memoria"] or "(todavía nada: es la primera charla)")}]
-    msgs += [{"role": "user" if x["rol"] == "yo" else "assistant", "content": x["texto"]} for x in c["mensajes"]]
-    # La hora va al final (no en las instrucciones): así lo de arriba no cambia y se reaprovecha lo ya procesado.
-    msgs[-1] = {**msgs[-1], "content": msgs[-1]["content"] + f"\n\n(Dato, no lo repitas si no viene al caso: ahora es {hoy}.)"}
-    return c, msgs
-
-
-def _ordenar_respuesta(c: dict, r: str, dicho: str = "") -> str:
-    """Limpia la respuesta: sin símbolos, sin repetir muletillas, máximo tres oraciones.
-    `dicho` es el principio que ya sonó: se deja tal cual y se ordena solo lo que sigue."""
-    resto = r[len(dicho):] if dicho and r.startswith(dicho) else r
-    resto = _sin_muletillas(_limpiar_respuesta(resto), [x["texto"] for x in c["mensajes"] if x["rol"] == "voz"][-6:]) if resto.strip() else ""
-    r = (dicho + " " + resto).strip() if dicho else resto
-    r = r or "Perdón, me colgué. ¿Me lo repetís?"
-    ors = re.findall(r"[^.!?…]+[.!?…]+[\"»”)]*", r)
-    if ors:
-        r = "".join(ors[:3]).strip()
-    return r
-
-
-def _guardar_respuesta(voz: str, c: dict, r: str, fuentes: list[str] | None = None):
-    c["mensajes"].append({"rol": "voz", "texto": r, "hora": time.strftime("%Y-%m-%d %H:%M"), **({"fuentes": fuentes} if fuentes else {})})
-    _charla_archivo(voz).write_text(json.dumps(c, ensure_ascii=False, indent=1))
-
-
-def charlar(voz: str, texto: str, audio: str = "") -> dict:
-    c, msgs = _preparar_charla(voz, texto, audio)
-    r = _ordenar_respuesta(c, _chat_responder(msgs, 130, clave=slug(voz)))
-    _guardar_respuesta(voz, c, r)
-    return {"respuesta": r}
-
-
-
-
-# Decir la primera frase antes de que termine de escribir: arranca un par de segundos antes, pero a veces deja
-# un silencio entre la primera y la segunda frase. Se prefiere que suene de corrido.
-ARRANQUE_TEMPRANO = False
-
-
-def _hablar(tid: str, voz: str, texto: str, audio: str, tts: dict | None):
-    """Escribe la respuesta y, apenas está la primera frase, la dice; el resto se dice cuando termina de escribir.
-    En el trabajo quedan el texto (que va creciendo) y las partes de audio, como en /api/trabajos."""
-    t = _trabajos[tid]
-    carpeta = TRABAJOS / tid
-    todo, sr = [], 24000
-
-    def decir(lista):
-        nonlocal sr
-        args, kw, vel = parametros({**tts, "texto": None, "frases": [{"t": f, "p": p} for f, p in lista], "desde": len(todo)})
-        gen = segmentos(*args, **kw)
-        try:
-            for a, sr in gen:
-                if t.get("cancelar"):
-                    return
-                todo.append(a)
-                data, _ = codificar(a, sr, "m4a", vel)
-                (carpeta / f"{len(todo) - 1}.m4a").write_bytes(data)
-                t["partes"] = len(todo)
-        finally:
-            gen.close()
-
-    try:
-        if es_asistente(VOCES / slug(voz)):
-            _hablar_asistente(t, voz, texto, audio, tts, decir)
-            if tts and todo and not t.get("cancelar"):
-                data, _ = codificar(np.concatenate(todo), sr, "m4a", float(tts.get("velocidad") or 1.0))
-                (carpeta / "final.m4a").write_bytes(data)
-            t["listo"] = True
-            return
-        c, msgs = _preparar_charla(voz, texto, audio)
-        crudo, dicho = "", ""
-        for trozo in _chat_stream(msgs, 130, clave=slug(voz), info=t):
-            crudo += trozo
-            t["texto"] = _limpiar_respuesta(crudo)
-            lista = frases(t["texto"])
-            if len(lista) >= 4:  # ya tiene tres oraciones enteras: no hace falta más
-                break
-            if tts and ARRANQUE_TEMPRANO and not dicho and len(lista) >= 2 and len(lista[0][0]) >= 80:
-                # La primera frase está completa y es larga: se dice ya, y mientras suena se escribe el resto.
-                # Si es corta no conviene: termina de sonar antes de que esté la siguiente y queda un hueco.
-                dicho = lista[0][0]
-                decir(lista[:1])
-        r = _ordenar_respuesta(c, _limpiar_respuesta(crudo), dicho)
-        t["texto"] = r
-        _guardar_respuesta(voz, c, r)
-        if tts and not t.get("cancelar"):
-            resto = frases(r[len(dicho):].strip()) if dicho and r.startswith(dicho) else ([] if dicho else frases(r))
-            # Una primera parte corta termina de sonar antes de que esté la siguiente (la voz se genera a un ritmo
-            # parecido al que se escucha): se junta con la que sigue para que no quede un hueco.
-            if not todo and len(resto) >= 2 and len(resto[0][0]) < 45:
-                resto = [(resto[0][0] + " " + resto[1][0], resto[1][1])] + resto[2:]
-            if resto:
-                decir(resto)
-            if todo:
-                data, _ = codificar(np.concatenate(todo), sr, "m4a", float(tts.get("velocidad") or 1.0))
-                (carpeta / "final.m4a").write_bytes(data)
-        t["listo"] = True
-    except HTTPException as e:
-        t["error"] = e.detail
-    except Exception as e:  # noqa: BLE001
-        t["error"] = str(e)
-        traceback.print_exc()  # el detalle, al log
-
-
-ELEGIR_HERRAMIENTA = """Sos el que decide si un asistente de voz necesita consultar algo antes de responder. Hoy es {hoy}. El asistente no sabe nada posterior a 2024 ni datos que cambian (precios, clima, resultados, noticias).
-{herramientas}
-Decidí solo por el ÚLTIMO mensaje de la persona (la charla anterior es contexto, por si dice «¿y en Córdoba?»). Si para responder bien hace falta un dato actual o algo concreto que convenga chequear (una persona, un lugar, un hecho, una fecha, un resultado), elegí hasta dos herramientas con su consulta, bien específica y en español. Para «el último», «el más reciente», «este año» o algo que pudo pasar en 2025 o después, usá web (si no está, noticias). Si es charla, una opinión, un consejo, una cuenta, una receta, o explicar un concepto general (qué es la inflación, cómo funciona algo), no elijas ninguna.
-Respondé solo JSON. Primero, en "motivo", en pocas palabras, qué pide la persona y si hace falta algún dato de afuera. Ejemplos:
-{{"motivo": "pide una receta con lo que tiene: no hace falta buscar", "usar": []}}
-{{"motivo": "pregunta el clima de mañana: dato actual", "usar": [["clima", "Buenos Aires"]]}}
-{{"motivo": "quiere ayuda para escribir un mensaje: no hace falta buscar", "usar": []}}
-{{"motivo": "pregunta por una persona concreta: conviene chequear", "usar": [["wikipedia", "Gustavo Cerati"]]}}
-{{"motivo": "pregunta el ganador más reciente: puede ser de 2025 o después", "usar": [["web", "ganador Copa Libertadores 2026"]]}}
-{{"motivo": "pregunta un dato concreto (horario, precio, dirección, cómo hacer un trámite)", "usar": [["web", "horario atención ANSES Pilar"]]}}
-(Usá solo herramientas de la lista de arriba.)"""
-
-
-def _elegir_herramientas(msgs: list[dict], permitidas: list[str], info: dict | None = None) -> list[tuple[str, str]]:
-    import herramientas
-
-    antes = "\n".join(f"{'Persona' if m['role'] == 'user' else 'Asistente'}: {m['content'][:300]}" for m in msgs[1:-1][-4:])
-    ultimo = re.sub(r"\n\n\(Dato, no lo repitas.*", "", msgs[-1]["content"], flags=re.S)
-    charla = (f"Charla anterior (solo contexto):\n{antes}\n\n" if antes else "") + f"ÚLTIMO MENSAJE de la persona:\n{ultimo}"
-    pedido = [{"role": "system", "content": ELEGIR_HERRAMIENTA.format(hoy=time.strftime("%d/%m/%Y"), herramientas=herramientas.descripcion(permitidas))},
-              {"role": "user", "content": charla}]
-    crudo = _chat_responder(pedido, 100, prefijo='{"motivo": "', info=info, json_modo=True)
-    try:
-        usar = json.loads(re.search(r"\{.*\}", crudo, re.S).group(0)).get("usar") or []
-    except Exception:  # noqa: BLE001
-        print("asistente: no entendí la elección de herramientas:", crudo[:200], flush=True)
-        return []
-    if usar and isinstance(usar[0], str):  # a veces viene plano: ["noticias", "tema"]
-        usar = [usar[i:i + 2] for i in range(0, len(usar), 2)]
-    elegidas = [(u[0], str(u[1]) if len(u) > 1 else "") for u in usar[:2] if isinstance(u, list) and u and u[0] in permitidas]
-    print("asistente: herramientas", elegidas, crudo[:120], flush=True)
-    return elegidas
-
-
-def _hablar_asistente(t: dict, voz: str, texto: str, audio: str, tts: dict | None, decir):
-    """Primero decide si hace falta consultar algo (noticias, Wikipedia, clima…), lo consulta y después responde
-    con esos datos, diciendo la respuesta a medida que la escribe."""
-    import queue
-    from concurrent.futures import ThreadPoolExecutor
-
-    import herramientas
-
-    c, msgs = _preparar_charla(voz, texto, audio)
-    fuentes: list[str] = []
-    usar = _elegir_herramientas(msgs, herramientas_de(VOCES / slug(voz)), t)
-    if usar and not t.get("cancelar"):
-        t["texto"] = " ".join(herramientas.AVISO[n].format(a) for n, a in usar)
-        with ThreadPoolExecutor(2) as ex:
-            res = list(ex.map(lambda u: herramientas.usar(*u), usar))
-        datos = []
-        for (n, a), (r, urls) in zip(usar, res):
-            datos.append(f"[{n}: {a}]\n{r}")
-            fuentes += [u for u in urls if u not in fuentes]
-        t["fuentes"] = fuentes
-        msgs[-1]["content"] += ("\n\n(Datos que consultaste recién, hoy " + time.strftime("%d/%m/%Y") + ". Usalos para responder; "
-                                "mandan sobre lo que creías. Si no alcanzan, decilo. No los menciones como «la herramienta».)\n"
-                                + "\n\n".join(datos)[:9000])
-    cola: queue.Queue = queue.Queue()
-    hablante = None
-    if tts:
-        def hablar_cola():
-            while (lote := cola.get()) is not None:
-                if not t.get("cancelar"):
-                    decir(lote)
-        hablante = threading.Thread(target=hablar_cola, daemon=True)
-        hablante.start()
-    try:
-        crudo, limpio, dicho = "", "", 0
-        for trozo in _chat_stream(msgs, 600, info=t):
-            if t.get("cancelar"):
-                return
-            crudo += trozo
-            limpio = _limpiar_respuesta(re.sub(r"<[^>]*>", "", crudo))
-            t["texto"] = limpio
-            # Lo que ya está en oraciones completas se dice mientras se escribe el resto. La primera tanda,
-            # de al menos ~100 letras, así no termina de sonar antes de que esté la siguiente.
-            corte = max(limpio.rfind(x, dicho) for x in (". ", "? ", "! ", "… ", ": "))
-            if tts and corte > dicho and (corte - dicho >= 100 or (dicho and corte - dicho >= 40)):
-                cola.put(frases(limpio[dicho:corte + 1].strip()))
-                dicho = corte + 1
-        r = limpio or "Perdón, me colgué. ¿Me lo repetís?"
-        t["texto"] = r
-        if tts and r[dicho:].strip():
-            cola.put(frases(r[dicho:].strip()))
-        _guardar_respuesta(voz, c, r, fuentes)
-        t["fuentes"] = fuentes
-    finally:
-        if hablante:
-            cola.put(None)
-            hablante.join()
-
-
-@app.post("/api/charla/{voz}/hablar")
-def hablar_charla(voz: str, payload: dict):
-    """Como POST /api/charla/{voz}, pero devuelve enseguida un trabajo: el texto aparece a medida que se escribe
-    y, con `tts` (los ajustes de la voz), la primera frase suena antes de que termine de escribir el resto."""
-    texto = str(payload.get("texto", "")).strip()[:2000]
-    if not texto:
-        raise HTTPException(400, "Falta el mensaje")
-    if not (VOCES / slug(voz) / "ref.wav").exists():
-        raise HTTPException(404, "No existe esa voz")
-    audio = str(payload.get("audio", ""))
-    if not re.fullmatch(r"[0-9a-f]{32}", audio) or not (CHARLAS / "audios" / f"{audio}.m4a").exists():
-        audio = ""
-    tts = payload.get("tts")
-    if tts is not None:
-        tts = {**tts, "voz": voz}
-        parametros({**tts, "texto": "a"})  # valida
-    tid = uuid.uuid4().hex
-    (TRABAJOS / tid).mkdir()
-    _trabajos[tid] = {"partes": 0, "listo": False, "error": None, "tonos": [], "texto": ""}
-    threading.Thread(target=_hablar, args=(tid, voz, texto, audio, tts), daemon=True).start()
-    return {"id": tid}
-
-
-# Traducción: el modelo de lenguaje (el mismo de Charlar) pasa el texto al español de a pedazos.
+# Traducción: un modelo de lenguaje (Gemma 12B) pasa el texto al español de a pedazos.
 TRADUCIR = """Sos un traductor literario profesional. Traducí al español de Argentina el texto que te paso.
 Reglas:
 - Fiel al sentido y al tono del original: no agregues, no quites, no resumas.
@@ -2084,87 +1552,6 @@ def cancelar_traduccion(tid: str):
     return {"ok": True}
 
 
-@app.get("/api/charla/{voz}")
-def ver_charla(voz: str):
-    c = _charla(voz)
-    return {"mensajes": c["mensajes"], "memoria": c["memoria"]}
-
-
-@app.post("/api/charla/{voz}")
-async def mensaje_charla(voz: str, payload: dict):
-    texto = str(payload.get("texto", "")).strip()
-    if not texto:
-        raise HTTPException(400, "Falta el mensaje")
-    audio = str(payload.get("audio", ""))
-    if not re.fullmatch(r"[0-9a-f]{32}", audio) or not (CHARLAS / "audios" / f"{audio}.m4a").exists():
-        audio = ""
-    return await asyncio.to_thread(charlar, voz, texto[:2000], audio)
-
-
-@app.delete("/api/charla/{voz}")
-def olvidar_charla(voz: str):
-    c = _charla(voz)
-    for m in c["mensajes"] + c.get("archivo", []):
-        if m.get("audio"):
-            (CHARLAS / "audios" / f"{m['audio']}.m4a").unlink(missing_ok=True)
-    _charla_archivo(voz).unlink(missing_ok=True)
-    return {"ok": True}
-
-
-@app.post("/api/escuchar")
-async def escuchar(audio: UploadFile = File(...)):
-    """Pasa a texto lo que se dijo al micrófono."""
-    with tempfile.TemporaryDirectory() as tmpd:
-        raw, wav = Path(tmpd) / "subida", Path(tmpd) / "voz.wav"
-        raw.write_bytes(await audio.read())
-        r = await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-ac", "1", "-ar", "16000", str(wav)],
-                                    capture_output=True)
-        if r.returncode:
-            raise HTTPException(400, "No pude leer la grabación")
-        # Con silencio, el modelo de transcripción inventa («No.»). Se mide el volumen antes.
-        v = await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "info", "-i", str(wav), "-af", "volumedetect", "-f", "null", "-"],
-                                    capture_output=True, text=True)
-        m = re.search(r"max_volume: (-?[\d.]+) dB", v.stderr)
-        if m and float(m.group(1)) < -40:
-            raise HTTPException(400, "No se escuchó nada. Fijate que el navegador use el micrófono correcto y que no esté silenciado.")
-        texto = await asyncio.to_thread(transcribir, wav)
-        # Se guarda la grabación para poder volver a escuchar lo que dijiste en la charla.
-        aid = uuid.uuid4().hex
-        (CHARLAS / "audios").mkdir(parents=True, exist_ok=True)
-        # Con algunas grabaciones el codificador AAC de ffmpeg se queda colgado: con un límite, la charla sigue
-        # igual (solo que esa grabación no se puede volver a escuchar).
-        try:
-            await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-i", str(wav), "-c:a", "aac", "-b:a", "64k",
-                                                     str(CHARLAS / "audios" / f"{aid}.m4a")], capture_output=True, timeout=20)
-        except subprocess.TimeoutExpired:
-            (CHARLAS / "audios" / f"{aid}.m4a").unlink(missing_ok=True)
-            aid = ""
-    return {"texto": texto, "audio": aid}
-
-
-@app.get("/api/charla-audio/{aid}")
-def audio_charla(aid: str):
-    f = CHARLAS / "audios" / f"{aid}.m4a"
-    if not re.fullmatch(r"[0-9a-f]{32}", aid) or not f.exists():
-        raise HTTPException(404)
-    return FileResponse(f, media_type="audio/mp4")
-
-
-@app.put("/api/voces/{nombre}/personalidad")
-def cambiar_personalidad(nombre: str, texto: str = Form("")):
-    """Guarda (o borra, si viene vacía) la personalidad de la voz para Charlar."""
-    d = VOCES / slug(nombre)
-    if not (d / "ref.wav").exists():
-        raise HTTPException(404, "No existe esa voz")
-    t = texto.strip()[:3000]
-    f = d / "personalidad.txt"
-    if t:
-        f.write_text(t)
-    else:
-        f.unlink(missing_ok=True)
-    return {"personalidad": t}
-
-
 @app.put("/api/voces/{nombre}/avatar")
 async def cambiar_avatar(nombre: str, foto: UploadFile = File(...)):
     """Guarda la foto de la voz: recortada al centro en cuadrado de 256 px (JPEG)."""
@@ -2182,22 +1569,6 @@ async def cambiar_avatar(nombre: str, foto: UploadFile = File(...)):
     finally:
         raw.unlink(missing_ok=True)
     return {"avatar": int((d / "avatar.jpg").stat().st_mtime)}
-
-
-@app.put("/api/voces/{nombre}/herramientas")
-def cambiar_herramientas(nombre: str, lista: str = Form("")):
-    """Qué herramientas puede usar la voz en Charlar (separadas por coma). Vacío: ninguna, charla común."""
-    import herramientas
-
-    d = VOCES / slug(nombre)
-    if not (d / "ref.wav").exists():
-        raise HTTPException(404, "No existe esa voz")
-    elegidas = [n for n in herramientas.CATALOGO if n in lista.split(",")]
-    if elegidas:
-        (d / "herramientas").write_text("\n".join(elegidas) + "\n")
-    else:
-        (d / "herramientas").unlink(missing_ok=True)
-    return {"herramientas": elegidas}
 
 
 @app.delete("/api/voces/{nombre}/avatar")
@@ -2304,11 +1675,8 @@ def exportar_voz(nombre: str):
         z.write(d / "ref.wav", "ref.wav")
         z.writestr("ref.txt", (d / "ref.txt").read_text())
         z.writestr("nombre.txt", nombre_voz(d))
-        if personalidad(d):
-            z.writestr("personalidad.txt", personalidad(d))
-        for extra_f in ("avatar.jpg", "herramientas"):
-            if (d / extra_f).exists():
-                z.write(d / extra_f, extra_f)
+        if (d / "avatar.jpg").exists():
+            z.write(d / "avatar.jpg", "avatar.jpg")
         for e in tonos_de(d):
             z.write(d / "tonos" / e / "ref.wav", f"tonos/{e}/ref.wav")
             z.writestr(f"tonos/{e}/ref.txt", (d / "tonos" / e / "ref.txt").read_text())
@@ -2327,9 +1695,7 @@ async def importar_voz(archivo: UploadFile = File(...)):
             raise ValueError
         nombre = z.read("nombre.txt").decode().strip() if "nombre.txt" in nombres else Path(archivo.filename or "voz").stem
         ref_wav, ref_txt = z.read("ref.wav"), z.read("ref.txt").decode()
-        pers = z.read("personalidad.txt").decode().strip() if "personalidad.txt" in nombres else ""
         foto = z.read("avatar.jpg") if "avatar.jpg" in nombres else b""
-        asistente = "herramientas" in nombres
         extra = {e: (z.read(f"tonos/{e}/ref.wav"), z.read(f"tonos/{e}/ref.txt").decode())
                  for e in EMOCIONES if {f"tonos/{e}/ref.wav", f"tonos/{e}/ref.txt"} <= nombres}
     except (zipfile.BadZipFile, ValueError, KeyError, UnicodeDecodeError):
@@ -2350,12 +1716,8 @@ async def importar_voz(archivo: UploadFile = File(...)):
         raw.unlink(missing_ok=True)
     (d / "ref.txt").write_text(ref_txt.strip())
     (d / "nombre.txt").write_text(nombre[:1].upper() + nombre[1:])
-    if pers:
-        (d / "personalidad.txt").write_text(pers[:3000])
     if foto[:3] == b"\xff\xd8\xff" and len(foto) < 2_000_000:  # solo un JPEG chico, como el que se guarda acá
         (d / "avatar.jpg").write_bytes(foto)
-    if asistente:
-        (d / "herramientas").touch()
     for e, (wav, txt) in extra.items():
         t = d / "tonos" / e
         t.mkdir(parents=True)
@@ -2604,9 +1966,9 @@ def ffmpeg_err(_, e):
 
 
 # ---------- Copia de seguridad ----------
-# Un .zip con lo que no se puede volver a armar: voces (grabación, tonos, foto, personalidad, herramientas),
-# charlas con su memoria, pronunciación, ajustes y los textos de la Biblioteca con dónde quedó cada uno.
-# No lleva los MP3 (se vuelven a preparar), los PDF originales ni secretos (la clave de Gemini va aparte).
+# Un .zip con lo que no se puede volver a armar: voces (grabación, tonos, foto), pronunciación, ajustes y los
+# textos de la Biblioteca con dónde quedó cada uno. No lleva los MP3 (se vuelven a preparar) ni los PDF originales.
+# Las copias viejas pueden traer charlas (de cuando existía Charlar): al restaurar se ignoran.
 COPIAS = BASE / "tmp" / "copias"
 SEGURO = re.compile(r"[A-Za-z0-9._-]+")
 
@@ -2628,15 +1990,10 @@ def bajar_copia():
             for f in d.rglob("*"):
                 if f.is_file() and not f.name.startswith("."):
                     z.write(f, f"voces/{d.name}/{f.relative_to(d).as_posix()}")
-        if CHARLAS.exists():
-            for f in CHARLAS.glob("*.json"):
-                z.write(f, f"charlas/{f.name}")
-            for f in (CHARLAS / "audios").glob("*.m4a"):
-                z.write(f, f"charlas/audios/{f.name}")
         for f in sorted(LIBROS.glob("*.json")):
             z.write(f, f"libros/{f.name}")
             libros += 1
-        for f in (DICCIONARIO, CONFIG, BASE / "data" / "voces-base.json"):
+        for f in (DICCIONARIO, CONFIG):
             if f.exists():
                 z.write(f, f.name)
         z.writestr("copia.json", json.dumps({"loqtor": version(), "fecha": time.strftime("%Y-%m-%d %H:%M"),
@@ -2671,12 +2028,20 @@ async def revisar_copia(archivo: UploadFile = File(...)):
     except (zipfile.BadZipFile, KeyError, ValueError):
         destino.unlink(missing_ok=True)
         raise HTTPException(400, "Ese archivo no es una copia de seguridad de Loqtor")
-    voces = [{**v, "existe": (VOCES / v["id"]).exists()} for v in info.get("voces", []) if SEGURO.fullmatch(v.get("id", ""))]
+    voces = [{**v, "existe": (VOCES / v["id"]).exists()} for v in info.get("voces", []) if SEGURO.fullmatch(v.get("id", ""))
+             and not _es_alfred_base(z, v["id"])]
     libros = [n for n in nombres if re.fullmatch(r"libros/[0-9a-f]{32}\.json", n)]
     return {"token": token, "fecha": info.get("fecha"), "voces": voces,
-            "charlas": sum(1 for n in nombres if re.fullmatch(r"charlas/[^/]+\.json", n)),
             "libros": len(libros), "libros_nuevos": sum(1 for n in libros if not (LIBROS / n.split("/")[1]).exists()),
             "diccionario": "diccionario.json" in nombres}
+
+
+def _es_alfred_base(z: zipfile.ZipFile, vid: str) -> bool:
+    """La voz Alfred que traía Loqtor cuando existía Charlar (en copias viejas): no se restaura."""
+    try:
+        return vid == "alfred" and hashlib.sha1(z.read("voces/alfred/ref.wav")).hexdigest() == "784e11023d4e8975728ef48e2e3a540a3acc73b8"
+    except KeyError:
+        return False
 
 
 @app.post("/api/copia/restaurar")
@@ -2691,6 +2056,10 @@ def restaurar_copia(payload: dict):
     for vid in ids:
         if f"voces/{vid}/ref.wav" not in nombres:
             continue
+        # Copias de cuando existía Charlar: la voz Alfred que traía Loqtor no vuelve, y lo de Charlar de cada voz
+        # (personalidad, herramientas) no se restaura. Las charlas de la copia se ignoran.
+        if _es_alfred_base(z, vid):
+            continue
         d = VOCES / vid
         if d.exists() and not reemplazar:
             hecho["salteadas"].append(vid)
@@ -2698,7 +2067,7 @@ def restaurar_copia(payload: dict):
         tmp = VOCES / f".{vid}.restaurando"
         shutil.rmtree(tmp, ignore_errors=True)
         for n in nombres:
-            if n.startswith(f"voces/{vid}/"):
+            if n.startswith(f"voces/{vid}/") and n.split("/")[2] not in ("personalidad.txt", "herramientas"):
                 f = tmp / n[len(f"voces/{vid}/"):]
                 f.parent.mkdir(parents=True, exist_ok=True)
                 f.write_bytes(z.read(n))
@@ -2706,16 +2075,6 @@ def restaurar_copia(payload: dict):
             shutil.rmtree(d)
         tmp.rename(d)
         hecho["voces"].append(vid)
-        # La charla de esa voz (y lo que recuerda) viene con ella.
-        if f"charlas/{vid}.json" in nombres:
-            CHARLAS.mkdir(parents=True, exist_ok=True)
-            c = json.loads(z.read(f"charlas/{vid}.json"))
-            (CHARLAS / f"{vid}.json").write_text(json.dumps(c, ensure_ascii=False))
-            for m in c.get("mensajes", []) + c.get("archivo", []):
-                a = f"charlas/audios/{m.get('audio')}.m4a"
-                if m.get("audio") and a in nombres:
-                    (CHARLAS / "audios").mkdir(parents=True, exist_ok=True)
-                    (CHARLAS / "audios" / f"{m['audio']}.m4a").write_bytes(z.read(a))
     for n in nombres:
         if re.fullmatch(r"libros/[0-9a-f]{32}\.json", n) and not (LIBROS / n.split("/")[1]).exists():
             (LIBROS / n.split("/")[1]).write_bytes(z.read(n))
@@ -2732,10 +2091,6 @@ def restaurar_copia(payload: dict):
         if reemplazar or not (VOCES / slug(c.get("voz", "")) / "ref.wav").exists():
             c.update({k: v for k, v in copia.items() if k in DEFAULT or k == "expresion"})
             CONFIG.write_text(json.dumps(c, ensure_ascii=False, indent=1))
-    if "voces-base.json" in nombres:
-        f = BASE / "data" / "voces-base.json"
-        antes = set(json.loads(f.read_text())) if f.exists() else set()
-        f.write_text(json.dumps(sorted(antes | set(json.loads(z.read("voces-base.json"))))))
     (COPIAS / f"{token}.zip").unlink(missing_ok=True)
     return hecho
 
@@ -2753,16 +2108,16 @@ def _estado_modelos() -> dict:
 
     voz = _model["key"] or _clave_voz()
     lista = [
-        {"id": "voz", "nombre": MODELOS[voz].split("/")[-1], "tarea": "La voz: lee y habla en Charlar",
+        {"id": "voz", "nombre": MODELOS[voz].split("/")[-1], "tarea": "La voz: lee en voz alta",
          "cargado": _model["obj"] is not None, "gb": _gb_en_disco(MODELOS[voz]), "regla": "Siempre cargado"},
-        {"id": "e4b", "nombre": LLM.split("/")[-1], "tarea": "Charlar y tono automático",
+        {"id": "e4b", "nombre": LLM.split("/")[-1], "tarea": "Tono automático (elige el tono de cada frase)",
          "cargado": _llm["obj"] is not None, "gb": _gb_en_disco(LLM),
-         "regla": "Siempre cargado (sale un rato mientras se traduce)" if _e4b_fijo()
-         else "Se descarga a los 10 min sin uso (Charlar responde con Gemini)"},
+         "regla": "Cargado mientras el tono automático esté prendido (sale un rato mientras se traduce)" if _e4b_fijo()
+         else "Tono automático apagado: no se carga"},
         {"id": "trad", "nombre": LLM_TRADUCIR.split("/")[-1], "tarea": "Traducir al español",
          "cargado": _trad["obj"] is not None, "gb": _gb_en_disco(LLM_TRADUCIR),
          "regla": "Se descarga 5 min después de la última traducción"},
-        {"id": "asr", "nombre": ASR.split("/")[-1], "tarea": "Pasar lo que decís a texto (micrófono)",
+        {"id": "asr", "nombre": ASR.split("/")[-1], "tarea": "Pasar a texto la grabación de una voz nueva",
          "cargado": _asr["obj"] is not None, "gb": _gb_en_disco(ASR), "regla": "Se descarga a los 30 min sin uso"},
     ]
     for m in lista:

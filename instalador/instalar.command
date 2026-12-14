@@ -21,7 +21,7 @@ echo "Instalador de Loqtor"
 echo "===================="
 if [ -n "$ANTES" ]; then
   echo "Ya está instalado (versión $ANTES). Lo actualizo a la versión $NUEVA."
-  echo "Las voces, la Biblioteca, las charlas y Mis audios no se tocan."
+  echo "Las voces, la Biblioteca y Mis audios no se tocan."
 else
   echo "Versión $NUEVA. Tarda un rato (la primera vez descarga unos 18 GB). No cierres esta ventana."
 fi
@@ -51,7 +51,7 @@ paso "3 de 5 · Modelos de voz (lo más largo: unos 18 GB)"
 if [ -z "${LOQTOR_SIN_MODELOS:-}" ]; then
   "$DIR/venv/bin/python" - <<'EOF' || falla "No se pudieron descargar los modelos. Revisá internet y volvé a correr el instalador: sigue desde donde quedó."
 from huggingface_hub import snapshot_download
-# Voz (calidad Normal), transcripción y el modelo de lenguaje (tono automático y Charlar). Máxima y Rápida se bajan solas la primera vez que se eligen.
+# Voz (calidad Normal), transcripción (voces nuevas) y el modelo de lenguaje (tono automático). Máxima y Rápida se bajan solas la primera vez que se eligen.
 for m in ["mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit",
           "mlx-community/Qwen3-ASR-1.7B-8bit",
           "mlx-community/gemma-4-e4b-it-4bit", "mlx-community/gemma-4-12B-it-4bit"]:

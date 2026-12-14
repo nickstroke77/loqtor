@@ -90,14 +90,27 @@ details > summary::-webkit-details-marker { display: none; }
 #chAvatar { flex: 0 0 auto; width: 44px; height: 44px; font-size: 18px; }
 .avatar { width: 36px; height: 36px; border-radius: 50%; background: linear-gradient(135deg, var(--acc), #b06bff); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 15px; flex: 0 0 auto; }
 
-header { background: var(--panel); border-right: 1px solid var(--linea); }
-header .tit { display: flex; align-items: center; gap: 9px; }
+/* Barra de arriba: fina y fija. Logo a la izquierda (vuelve a Escuchar), Ajustes a la derecha. */
+header { position: sticky; top: 0; z-index: 15; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  height: calc(56px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) max(16px, calc((100% - 1104px) / 2)) 0;
+  background: color-mix(in srgb, var(--panel) 88%, transparent); backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px);
+  border-bottom: 1px solid var(--linea); }
+header .tit { display: flex; align-items: center; gap: 9px; background: transparent; color: var(--texto); padding: 0 6px 0 0; min-height: 40px; }
+header .tit:hover { background: transparent; opacity: .85; }
 header .tit img { width: 30px; height: 30px; border-radius: 8px; }
 header h1 { font-size: 17px; margin: 0; letter-spacing: -.02em; }
-#pestanas button { display: flex; justify-content: flex-start; gap: 10px; background: transparent; color: var(--suave); font-weight: 600; }
+#pestanas { display: flex; gap: 4px; }
+#pestanas button { display: flex; align-items: center; gap: 8px; background: transparent; color: var(--suave); font-weight: 600; min-height: 38px; padding: 0 12px; }
 #pestanas button:hover { background: var(--acc-suave); color: var(--texto); }
 #pestanas button.on { background: var(--acc-suave); color: var(--acc); }
-main { padding: 16px 14px; }
+#pestanas button .ico { width: 19px; height: 19px; }
+main { padding: 24px 16px; }
+.volver-aj { margin: -6px 0 10px -8px; }
+@media (max-width: 999px) {
+  #pestanas button { width: 42px; padding: 0; justify-content: center; }
+  #pestanas button span { display: none; }
+}
+@media (min-width: 1000px) { main { padding: 36px 32px; } }
 main > section { max-width: 1040px; margin: 0 auto; }
 .cab-pagina { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
 .cab-pagina .fila > * { flex: 0 0 auto; }
@@ -167,50 +180,7 @@ dialog label:not(.boton) { margin-top: 12px; }
 .avisos { background: #f0a52422; color: var(--texto); border-radius: 9px; padding: 8px 10px; font-size: 13px; margin-top: 10px; }
 .avisos:empty { display: none; }
 
-/* Charlar */
-#chLog { display: flex; flex-direction: column; gap: 8px; min-height: 240px; max-height: calc(100vh - 330px); overflow-y: auto; padding: 14px; }
-.msj { max-width: 80%; padding: 8px 12px; border-radius: 14px; line-height: 1.4; white-space: pre-wrap; }
-.msj.yo { display: block; align-self: flex-end; background: var(--acc); color: #fff; border-bottom-right-radius: 4px; }
-.msj.voz::after, .msj.yo.con-audio::after { content: ""; display: inline-block; width: 13px; height: 13px; margin-left: 6px; vertical-align: -2px; background: currentColor; opacity: .45;
-  -webkit-mask: var(--m-alt) center / contain no-repeat; mask: var(--m-alt) center / contain no-repeat; }
-.msj.voz.sonando::after, .msj.yo.con-audio.sonando::after { opacity: .95; }
-.msj.pensando::after { display: none; }
-.msj.yo.con-audio { cursor: pointer; }
-.msj.yo.sonando { box-shadow: 0 0 0 2px var(--acc-suave); }
-.msj.voz.preparando::after { content: "preparando la voz…"; width: auto; height: auto; background: none; -webkit-mask: none; mask: none; font-size: 12px; font-style: italic; opacity: .7; animation: titila 1.2s ease-in-out infinite; }
-@keyframes titila { 50% { opacity: .3; } }
-.msj.voz { display: block; align-self: flex-start; background: var(--panel-2); border: 1px solid var(--linea); border-bottom-left-radius: 4px; cursor: pointer; }
-.msj.voz.sonando { border-color: var(--acc); box-shadow: 0 0 0 2px var(--acc-suave); }
-.msj.pensando { color: var(--suave); font-style: italic; }
-.msj .hora { display: block; font-size: 11px; opacity: .6; margin-top: 2px; }
-.ch-vacio { margin: auto; text-align: center; color: var(--suave); }
-.ch-redactar { display: flex; gap: 8px; align-items: flex-end; margin-top: 10px; }
-.ch-redactar textarea { flex: 1; resize: none; max-height: 140px; min-height: 42px; }
-.ch-redactar button { width: 42px; min-height: 42px; padding: 0; border-radius: 50%; flex: 0 0 auto; }
-.ch-mic { background: var(--acc-suave); color: var(--acc); }
-.ch-mic.grabando { background: #e5484d; color: #fff; animation: latir 1s infinite; }
-#chConversar.on { background: #e5484d; color: #fff; }
-.msj .fuentes { margin-top: 6px; font-size: 12px; opacity: .75; }
-.msj .fuentes a { color: inherit; }
-#chConversar.on.escucha { animation: latir 1s infinite; }
-@keyframes latir { 50% { box-shadow: 0 0 0 6px #e5484d33; } }
-:root { --m-alt: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 5 6 9H3v6h3l5 4z'/%3E%3Cpath d='M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13'/%3E%3C/svg%3E"); --mini: 64px; }
-.ico-b.g { width: 38px; min-height: 38px; height: 38px; border-radius: 10px; }
-button.peligro, .boton.peligro { background: #e5484d; color: #fff; }
-button.peligro:hover { background: #d13b40; }
-button.sec.peligro { background: #e5484d1a; color: #d93d42; }
-.tit-tarjeta { font-size: 15px; margin: 0 0 4px; letter-spacing: -.01em; }
-.tarjeta > .ayuda:first-of-type { margin-top: 0; }
-.chip.acc { background: var(--acc-suave); color: var(--acc); border-color: transparent; }
-.chip.verde { background: #1f9d8a1c; color: #12806e; border-color: transparent; }
-@media (prefers-color-scheme: dark) { .chip.verde { color: #4fd1b8; } }
-.chip.ambar { background: #f0a5241f; color: #b06d00; border-color: transparent; }
-@media (prefers-color-scheme: dark) { .chip.ambar { color: #f3b44a; } }
-.chip.con-ico { display: inline-flex; align-items: center; gap: 4px; }
-.chip .ico { width: 12px; height: 12px; }
-
 /* Marco: navegación */
-#pestanas button .ico { width: 19px; height: 19px; }
 
 /* Escuchar: entrada */
 .entrada textarea#texto { min-height: 120px; resize: vertical; line-height: 1.55; padding: 12px 14px; border: 0; background: transparent; box-shadow: none; padding: 4px 2px; font-size: 15px; }
@@ -348,7 +318,17 @@ body.en-lector #estado { bottom: calc(var(--abajo) + 84px); }
 .modelo .ayuda { margin: 0; grid-column: 1 / -1; }
 .modelo .chip { align-self: start; justify-self: end; }
 .ajustes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.pag-ajustes { display: flex; flex-direction: column; gap: 14px; max-width: 720px; }
+.pag-ajustes { display: flex; flex-direction: column; gap: 14px; }
+.sub-titulo { font-size: 18px; font-weight: 700; letter-spacing: -.015em; margin: 0 0 2px; }
+.bloque-voces { margin: 18px 0 36px; }
+/* Con la ficha de una voz abierta, Ajustes muestra solo la ficha (se vuelve con «‹ Voces») */
+#pg-ajustes:has(.en-ficha) > :not(#pg-voces) { display: none; }
+#pg-ajustes:has(.en-ficha) .bloque-voces { margin-top: 0; }
+.aj-sep { padding-top: 26px; margin-bottom: 14px; border-top: 1px solid var(--linea); }
+@media (min-width: 1000px) {
+  .pag-ajustes { display: block; columns: 2; column-gap: 16px; }
+  .pag-ajustes > * { break-inside: avoid; margin-bottom: 16px; }
+}
 .pag-ajustes .voz-elegida { display: flex; align-items: center; gap: 12px; margin: 14px 0; }
 .pag-ajustes .voz-elegida .quien { flex: 1; min-width: 0; }
 .pag-ajustes .voz-elegida select { font-weight: 650; }
@@ -357,17 +337,12 @@ body.en-lector #estado { bottom: calc(var(--abajo) + 84px); }
 .datos dt { color: var(--suave); }
 .datos dd { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; word-break: break-all; }
 
-/* Celular: menú abajo */
+/* Celular */
 @media (max-width: 999px) {
-  :root { --abajo: calc(60px + env(safe-area-inset-bottom)); --alto: 40px; }
+  :root { --alto: 40px; }
   body { font-size: 15px; }
   textarea, input, select { font-size: 16px; }
-  header { background: transparent; border: 0; padding: max(12px, env(safe-area-inset-top)) 16px 0; }
-  #pestanas { position: fixed; z-index: 25; left: 0; right: 0; bottom: 0; height: var(--abajo); padding: 4px 6px env(safe-area-inset-bottom); display: flex; background: var(--panel); border-top: 1px solid var(--linea); }
-  #pestanas button { flex: 1; flex-direction: column; justify-content: center; gap: 3px; font-size: 11px; padding: 4px 2px; background: transparent !important; }
-  #pestanas button.on { color: var(--acc); }
-  main { padding: 12px 12px calc(var(--abajo) + 20px); }
-  header .tit img { width: 28px; height: 28px; }
+  main { padding: 14px 12px calc(env(safe-area-inset-bottom) + 24px); }
   .tarjeta { padding: 14px; }
   .ajustes, .pop .ajustes { grid-template-columns: 1fr 1fr; }
   .ajustes > :first-child { grid-column: 1 / -1; }
@@ -387,57 +362,12 @@ body.en-lector #estado { bottom: calc(var(--abajo) + 84px); }
 }
 @media (max-width: 340px) { .ajustes { grid-template-columns: 1fr; } }
 
-/* Compu: menú al costado, Ajustes abajo */
 @media (min-width: 1000px) {
-  body { display: grid; grid-template-columns: var(--lateral) 1fr; min-height: 100vh; }
-  header { position: sticky; top: 0; height: 100vh; padding: 18px 12px; display: flex; flex-direction: column; gap: 22px; }
-  header .tit { padding: 0 6px; }
-  #pestanas { display: flex; flex-direction: column; gap: 2px; flex: 1; }
-  #pestanas button { min-height: 38px; padding: 0 10px; font-size: 13.5px; }
-  #pestanas button[data-p="ajustes"] { margin-top: auto; }
-  #mini, #lector { left: var(--lateral); }
   #mini { padding: 0 24px; gap: 8px; }
-  main { padding: 28px 36px; min-width: 0; }
   #cuerpo { font-size: clamp(19px, 1.15vw, 23px); line-height: 1.75; padding: 44px 48px 35vh; }
   #lector .lec-cab { padding: 12px 24px; }
   #barra { padding: 12px 24px; }
 }
-/* Charlar: voces a la izquierda, la charla a la derecha */
-.charla-marco { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 16px; height: calc(100vh - 56px); }
-body.con-mini .charla-marco { height: calc(100vh - 56px - var(--mini)); }
-.ch-voces { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
-.ch-voz { display: flex; align-items: center; gap: 10px; background: transparent; color: var(--texto); justify-content: flex-start; padding: 8px 10px; min-height: 58px;
-  border-radius: 12px; font-weight: 400; text-align: left; border: 1px solid transparent; white-space: normal; }
-.ch-voz:hover { background: var(--acc-suave); }
-.ch-voz.on { background: var(--panel); border-color: var(--linea); box-shadow: var(--sombra); }
-.ch-voz .avatar { width: 40px; height: 40px; }
-.ch-voz-txt { min-width: 0; display: flex; flex-direction: column; }
-.ch-voz-txt b { font-size: 14px; }
-.ch-voz-txt span { font-size: 12px; color: var(--suave); }
-.ch-panel { display: flex; flex-direction: column; padding: 0; min-height: 0; overflow: hidden; }
-.ch-cab { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--linea); }
-.ch-cab .avatar { width: 42px; height: 42px; font-size: 17px; }
-.ch-quien { flex: 1; min-width: 0; }
-.ch-quien b { display: block; font-size: 15.5px; }
-.ch-quien .chips { margin-top: 3px; }
-.ch-quien .ayuda { margin: 0; }
-#chLog { flex: 1; min-height: 0; max-height: none; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
-.ch-pie { border-top: 1px solid var(--linea); padding: 10px 14px 12px; }
-.ch-redactar { margin-top: 0; }
-.ch-opc { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
-.ch-opc .chk { margin-left: auto; }
-#chEstado { margin: 0; }
-.ch-vacio { margin: auto; text-align: center; color: var(--suave); max-width: 420px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.ch-vacio p { margin: 6px 0 4px; }
-.ch-vacio b { color: var(--texto); font-size: 16px; }
-.sugerencias { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
-.sugerencias button { white-space: normal; }
-.msj .fuentes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
-.fuente { display: inline-flex; align-items: center; gap: 5px; }
-.escuchar-esto { min-height: 22px; padding: 0 7px; font-size: 11.5px; border-radius: 6px; background: var(--acc-suave); color: var(--acc); gap: 4px; font-weight: 600; }
-.escuchar-esto:hover { background: var(--acc-medio); }
-.escuchar-esto .ico { width: 12px; height: 12px; }
-
 /* Voces: tarjetas y ficha */
 #pg-voces:not(.en-ficha) #ficha, #pg-voces.en-ficha #vocesInicio { display: none; }
 #listaVoces { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
@@ -466,17 +396,6 @@ body.con-mini .charla-marco { height: calc(100vh - 56px - var(--mini)); }
 #nvTonos #tonos { display: block; }
 #tonos .tono:nth-child(2) { border-top: 0; padding-top: 0; }
 @media (max-width: 999px) {
-  .charla-marco { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); gap: 10px; height: calc(100dvh - var(--abajo) - 76px); }
-  body.con-mini .charla-marco { height: calc(100dvh - var(--abajo) - 76px - var(--mini)); }
-  #pg-charlar { margin: 0 -4px; }
-  .ch-voces { flex-direction: row; overflow-x: auto; overflow-y: hidden; gap: 6px; padding: 2px; scrollbar-width: none; }
-  .ch-voz { flex: 0 0 auto; min-height: 0; padding: 6px 12px 6px 6px; border-radius: 30px; gap: 8px; }
-  .ch-voz .avatar { width: 32px; height: 32px; font-size: 14px; }
-  .ch-voz-txt span { display: none; }
-  .ch-cab { padding: 10px 12px; }
-  .ch-cab .et { display: none; }
-  .ch-cab button { padding: 0 9px; }
-  #chLog { padding: 12px; max-height: none; min-height: 0; }
   .ficha-grid, #tonos { grid-template-columns: 1fr; }
   #tonos .tono:nth-child(2) { border-top: 1px solid var(--linea); padding-top: 10px; }
   .ficha-cab { flex-direction: column; text-align: center; }
@@ -498,58 +417,14 @@ body.con-mini .charla-marco { height: calc(100vh - 56px - var(--mini)); }
   .libro-tit { font-size: 15.5px; }
   .item .sub { font-size: 13px; }
   .mini-info b { font-size: 14.5px; } .mini-info span { font-size: 13px; }
-  header { padding: 18px 8px; align-items: stretch; }
-  header .tit { justify-content: center; padding: 0; }
-  header .tit h1 { display: none; }
-  #pestanas button { flex-direction: column; justify-content: center; gap: 4px; min-height: 62px; padding: 6px 4px; font-size: 12px; }
-  #pestanas button .ico { width: 22px; height: 22px; }
-  main { padding: 32px 40px; }
-  main > section { max-width: 1120px; }
   /* Escuchar: la caja de texto crece con la pantalla */
   .entrada textarea#texto { font-size: 16px; }
   /* Lector: 65 a 75 letras por línea, centrado */
   #cuerpo { font-size: clamp(19px, 1.2vw, 22px); padding: 48px 56px 35vh; }
   #cuerpo p, #espera { max-width: 58ch; }
   .lec-tit b { font-size: 16px; } .lec-tit span { font-size: 13px; }
-  /* Charlar: ocupa justo el alto de la ventana, sin doble scroll */
-  #pg-charlar { max-width: none; margin: 0; min-width: 0; }
-  .charla-marco { width: 100%; height: calc(100dvh - 64px); grid-template-columns: 260px minmax(0, 1100px); justify-content: start; }
-  #chLog { gap: 10px; }
-  .msj { max-width: min(78%, 680px); }
-  body.con-mini .charla-marco { height: calc(100dvh - 32px - var(--mini) - 24px); }
-  .msj { font-size: 15px; }
 }
-@media (min-width: 1400px) {
-  :root { --lateral: 232px; }
-  header { padding: 22px 14px; }
-  header .tit { justify-content: flex-start; padding: 0 8px; }
-  header .tit h1 { display: block; font-size: 18px; }
-  #pestanas button { flex-direction: row; justify-content: flex-start; gap: 12px; min-height: 42px; padding: 0 12px; font-size: 14.5px; }
-  #pestanas button .ico { width: 20px; height: 20px; }
-  main { padding: 40px 56px; }
-  .charla-marco { height: calc(100dvh - 80px); grid-template-columns: 290px minmax(0, 1100px); }
-  body.con-mini .charla-marco { height: calc(100dvh - 40px - var(--mini) - 24px); }
-}
-/* Celular: en la cabecera de Charlar, las herramientas van en una fila abajo */
-@media (max-width: 999px) {
-  .ch-cab { flex-wrap: wrap; row-gap: 8px; }
-  .ch-quien { display: contents; }
-  .ch-quien b { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ch-quien .chips, .ch-quien .ayuda { order: 9; flex: 1 1 100%; margin: 0; }
-  .ch-quien .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .ch-quien .chip { white-space: nowrap; flex: 0 0 auto; }
-  #motor { display: flex; width: 100%; }
-  #motor button { flex: 1 1 0; white-space: normal; min-height: 40px; line-height: 1.2; padding: 4px 8px; }
-}
-/* Voz actual (lateral; arriba en el celular) y «Lee:» en Escuchar */
-.voz-actual { display: flex; align-items: center; gap: 10px; width: 100%; justify-content: flex-start; text-align: left; font-weight: 400;
-  background: var(--panel-2); color: var(--texto); border: 1px solid var(--linea); border-radius: 12px; padding: 8px 10px; min-height: 52px; }
-.voz-actual:hover { background: var(--acc-suave); }
-.voz-actual .avatar { width: 34px; height: 34px; font-size: 14px; }
-.va-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
-.va-txt b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.va-txt span { font-size: 11.5px; color: var(--suave); }
-.voz-actual .ico { width: 16px; height: 16px; color: var(--suave); }
+/* «Lee:» en Escuchar */
 .lee { background: var(--panel-2); color: var(--texto); border: 1px solid var(--linea); font-weight: 600; gap: 7px; padding: 0 10px 0 8px; }
 .lee:hover { background: var(--acc-suave); }
 .lee .et { color: var(--suave); font-weight: 500; }
@@ -571,17 +446,7 @@ body.con-mini .charla-marco { height: calc(100vh - 56px - var(--mini)); }
 /* Foco visible solo con el teclado */
 button:focus, .boton:focus { outline: none; }
 button:focus-visible, .boton:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
-@media (min-width: 1000px) and (max-width: 1399px) {
-  .voz-actual { flex-direction: column; gap: 4px; padding: 8px 4px; text-align: center; }
-  .va-txt { align-items: center; width: 100%; }
-  .va-txt b { font-size: 12.5px; max-width: 100%; }
-  .va-txt span, .voz-actual .ico { display: none; }
-}
 @media (max-width: 999px) {
-  header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-  .voz-actual { width: auto; min-height: 36px; padding: 3px 10px 3px 3px; border-radius: 20px; gap: 7px; max-width: 55%; }
-  .voz-actual .avatar { width: 30px; height: 30px; font-size: 13px; }
-  .va-txt span { display: none; }
   .entrada-pie .espacio { display: none; }
   .entrada-pie .lee, .entrada-pie .e-aj { flex: 1 1 auto; }
   .e-aj #eAjustes { width: 100%; }
@@ -594,13 +459,9 @@ button.abierto, button.ico-b.abierto { background: var(--acc-suave); color: var(
 </head>
 <body>
 <header>
-  <div class="tit"><img src="/iconos/icono-180.png" alt=""><h1>Loqtor</h1></div>
-  <!-- Para sumar una sección: un botón acá con data-p="x" y un <section id="pg-x"> en main. -->
+  <button class="tit" id="irInicio" title="Ir a Escuchar"><img src="/iconos/icono-180.png" alt=""><h1>Loqtor</h1></button>
   <nav id="pestanas">
-    <button data-p="escuchar" class="on"><i data-i="auris"></i><span>Escuchar</span></button>
-    <button data-p="charlar"><i data-i="charla"></i><span>Charlar</span></button>
-    <button data-p="voces"><i data-i="mic"></i><span>Voces</span></button>
-    <button data-p="ajustes"><i data-i="ajustes"></i><span>Ajustes</span></button>
+    <button data-p="ajustes" title="Ajustes" aria-label="Ajustes"><i data-i="ajustes"></i><span>Ajustes</span></button>
   </nav>
 </header>
 <main>
@@ -670,39 +531,16 @@ button.abierto, button.ico-b.abierto { background: var(--acc-suave); color: var(
 </section>
 
 <!-- ============ CHARLAR ============ -->
-<section id="pg-charlar" class="oculto">
-  <div class="charla-marco">
-    <nav id="chVoces" class="ch-voces" aria-label="Con quién charlar"></nav>
-    <div class="tarjeta ch-panel">
-      <div class="ch-cab">
-        <div id="chAvatar" class="avatar" aria-hidden="true"></div>
-        <div class="ch-quien"><b id="chNombre"></b><div id="chHerr" class="chips"></div></div>
-        <span id="chMotor" class="chip oculto"></span>
-        <button id="chMemBtn" class="sec chico" title="Lo que recuerda de charlas anteriores"><i data-i="reloj"></i><span class="et">Lo que recuerda</span></button>
-        <button id="chOlvidar" class="sec chico" title="Olvidar charla"><i data-i="basura"></i><span class="et">Olvidar charla</span></button>
-      </div>
-      <div id="chLog"></div>
-      <div class="ch-pie">
-        <div class="ch-redactar">
-          <button id="chMic" class="ch-mic" title="Hablar" aria-label="Hablar"><i data-i="mic"></i></button>
-          <textarea id="chTexto" rows="1" placeholder="Escribí o tocá el micrófono…" aria-label="Mensaje"></textarea>
-          <button id="chEnviar" title="Enviar" aria-label="Enviar"><i data-i="enviar"></i></button>
-        </div>
-        <div class="ch-opc">
-          <button id="chConversar" class="sec chico" title="Charlar sin tocar nada: te escucha, responde y vuelve a escucharte"><i data-i="ondas"></i>Modo conversación</button>
-          <span id="chEstado" class="ayuda"></span>
-          <label class="chk"><input type="checkbox" id="chVoz" checked> Responder en voz alta</label>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
 
-<!-- ============ VOCES ============ -->
-<section id="pg-voces" class="oculto">
+
+<!-- ============ AJUSTES ============ -->
+<section id="pg-ajustes" class="oculto">
+  <button id="ajVolver" class="sec chico volver-aj"><i data-i="volver"></i>Volver</button>
+  <div class="cab-pagina"><div><h2 class="titulo-pagina">Ajustes</h2><p class="bajada">Tus voces, cómo lee siempre, cómo pronuncia y tus copias.</p></div></div>
+<div id="pg-voces" class="bloque-voces">
  <div id="vocesInicio">
   <div class="cab-pagina">
-    <div><h2 class="titulo-pagina">Voces</h2><p class="bajada">Voces clonadas a partir de una grabación. Cada una te lee y charla con vos.</p></div>
+    <div><h2 class="sub-titulo">Voces</h2><p class="bajada">Voces clonadas a partir de una grabación. Cada una te lee con su voz.</p></div>
     <div class="fila"><button id="cImportar" class="sec"><i data-i="subir"></i>Importar .voz</button><button id="bNuevaVoz"><i data-i="mas1"></i>Nueva voz</button></div>
   </div>
   <input id="cArchivoVoz" type="file" accept=".voz,.zip,application/zip" class="oculto">
@@ -722,7 +560,6 @@ button.abierto, button.ico-b.abierto { background: var(--acc-suave); color: var(
       <p class="ayuda" id="fSub" style="margin:0 0 12px"></p>
       <div class="ficha-acc">
         <button id="fOir" class="sec vz-oir"><i data-i="play"></i>Escuchar</button>
-        <button id="fCharlar" class="sec"><i data-i="charla"></i>Charlar</button>
         <button id="fUsar"><i data-i="auris"></i>Leer con esta voz</button>
         <button id="fMas" class="ico-b g" title="Más acciones" aria-label="Más acciones"><i data-i="mas"></i></button>
       </div>
@@ -745,33 +582,14 @@ button.abierto, button.ico-b.abierto { background: var(--acc-suave); color: var(
       <p class="ayuda" style="margin-bottom:10px">Opcionales. La misma voz diciendo cada texto con esa emoción, unos 10 segundos. Con «Tono automático», cada frase se lee con el tono que le corresponde.</p>
       <div id="dtLugar"><div id="tonos"></div></div>
     </div>
-    <div class="tarjeta">
-      <h3 class="tit-tarjeta">Personalidad para Charlar <span class="ayuda" style="font-weight:normal">(opcional)</span></h3>
-      <p class="ayuda" style="margin-bottom:8px">Cómo es y cómo te responde: su carácter, de qué sabe, si es formal o en joda, si responde largo o corto… Vacío, es un compañero de charla amable.</p>
-      <textarea id="evPers" rows="5" maxlength="3000" placeholder="Ej.: Sos mi entrenador. Sos exigente pero con humor, me hablás de vos y me retás si no entrené. Respondé corto."></textarea>
-      <div class="fila" style="margin-top:8px;justify-content:flex-end"><button id="evGuardarPers" class="sec fijo">Guardar personalidad</button></div>
-    </div>
-    <div class="tarjeta">
-      <h3 class="tit-tarjeta">Herramientas en Charlar <span class="ayuda" style="font-weight:normal">(opcional)</span></h3>
-      <p class="ayuda" style="margin-bottom:10px">Qué puede consultar antes de responderte. Con alguna marcada se vuelve un asistente: decide sola cuándo buscar y te muestra las fuentes.</p>
-      <div id="evHerr" class="chips"></div>
-    </div>
-    <div class="tarjeta ancha">
-      <h3 class="tit-tarjeta">Lo que recuerda de charlas anteriores</h3>
-      <p id="fMemoria" class="ayuda" style="white-space:pre-line"></p>
-      <button id="fOlvidar" class="sec chico peligro" style="margin-top:10px"><i data-i="basura"></i>Olvidar charla</button>
-    </div>
   </div>
  </div>
-</section>
-
-<!-- ============ AJUSTES ============ -->
-<section id="pg-ajustes" class="oculto">
-  <div class="cab-pagina"><div><h2 class="titulo-pagina">Ajustes</h2><p class="bajada">Cómo lee siempre, cómo pronuncia y tus copias.</p></div></div>
+</div>
+  <h2 class="sub-titulo aj-sep">Lectura y la Mac</h2>
   <div class="pag-ajustes">
     <div class="tarjeta">
       <h3 class="tit-tarjeta">Lectura por defecto</h3>
-      <p class="ayuda">Así empieza cada lectura nueva y así habla Charlar. En el lector lo podés cambiar para un texto, y ese texto lo recuerda.</p>
+      <p class="ayuda">Así empieza cada lectura nueva. En el lector lo podés cambiar para un texto, y ese texto lo recuerda.</p>
       <div class="voz-elegida"><div class="avatar" id="rvInicial">·</div><div class="quien"><select id="clon" aria-label="Voz por defecto"></select><p id="rvTipo" class="ayuda" style="margin:3px 0 0"></p></div></div>
       <div class="ajustes">
         <div><label for="velocidad">Velocidad</label>
@@ -788,23 +606,6 @@ button.abierto, button.ico-b.abierto { background: var(--acc-suave); color: var(
       <label class="chk" style="margin-top:12px"><input type="checkbox" id="auto"> <span id="autoTexto">Tono automático</span></label>
     </div>
 
-    <div class="tarjeta" id="tGemini">
-      <h3 class="tit-tarjeta">Respuestas de Charlar</h3>
-      <p class="ayuda">Quién escribe lo que te responden las voces en Charlar (también la búsqueda de Alfred y lo que recuerdan).</p>
-      <div class="seg" id="motor" style="margin-top:12px"><button data-m="mac" class="on">La Mac (Gemma, privado)</button><button data-m="gemini">Google Gemini (más rápido)</button></div>
-      <div id="gemCaja" class="oculto" style="margin-top:14px">
-        <label for="gemClave">Clave de API de Google AI Studio</label>
-        <div class="fila"><input id="gemClave" type="password" autocomplete="off" spellcheck="false" placeholder="Pegá la clave"><button id="gemGuardar" class="sec fijo">Guardar clave</button></div>
-        <p class="ayuda" id="gemEstado"></p>
-        <p class="ayuda">¿No tenés? Sacala gratis en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. Queda guardada solo en esta Mac, no viaja en la copia de seguridad.</p>
-        <label for="gemModelo" style="margin-top:12px">Modelo</label>
-        <div class="fila"><select id="gemModelo" disabled><option value="">Primero guardá la clave</option></select><button id="gemProbar" class="sec fijo" disabled>Probar</button></div>
-        <p class="ayuda" id="gemPrueba"></p>
-        <p class="ayuda">En el plan gratis, Google puede usar lo que le mandás para mejorar sus productos. Las voces y el audio se siguen haciendo en la Mac.</p>
-        <p class="ayuda">Si Gemini no responde (sin internet, límite del plan gratis o clave inválida), responde la Mac y te avisa.</p>
-      </div>
-    </div>
-
     <div class="tarjeta" id="dDicc">
       <h3 class="tit-tarjeta">Pronunciación</h3>
       <p class="ayuda">Palabras, siglas o nombres que lee mal: escribí cómo se tienen que decir. Se aplica siempre, con todas las voces. Ej.: «npx» → «ene pe equis». Con el botón de escuchar probás cómo queda antes de guardar.</p>
@@ -814,14 +615,14 @@ button.abierto, button.ico-b.abierto { background: var(--acc-suave); color: var(
 
     <div class="tarjeta" id="tCopia">
       <h3 class="tit-tarjeta">Copia de seguridad</h3>
-      <p class="ayuda">Un .zip con tus voces (grabación, tonos, foto, personalidad y herramientas), las charlas y lo que recuerdan, la pronunciación, los ajustes y los textos de la Biblioteca con dónde quedaste. No lleva los MP3 ni los archivos originales.</p>
+      <p class="ayuda">Un .zip con tus voces (grabación, tonos y foto), la pronunciación, los ajustes y los textos de la Biblioteca con dónde quedaste. No lleva los MP3 ni los archivos originales.</p>
       <div class="fila" style="margin-top:12px"><a class="boton sec fijo" href="/api/copia" download><i data-i="bajar"></i>Descargar copia de seguridad</a><button id="bRestaurar" class="sec fijo"><i data-i="subir"></i>Restaurar copia…</button></div>
       <input id="copiaArchivo" type="file" accept=".zip,application/zip" class="oculto">
     </div>
 
     <div class="tarjeta" id="tModelos">
       <h3 class="tit-tarjeta">Modelos en la Mac</h3>
-      <p class="ayuda">La voz y Gemma E4B quedan siempre cargados, así todo responde al instante. Los demás se descargan solos cuando no se usan.</p>
+      <p class="ayuda">La voz queda siempre cargada, así la lectura arranca al instante. Gemma E4B queda cargada solo con el tono automático prendido. Los demás se descargan solos cuando no se usan.</p>
       <div id="modelosLista" class="modelos"></div>
       <div class="fila" style="margin-top:12px">
         <button class="sec fijo" id="bLiberar"><i data-i="reiniciar"></i>Liberar memoria</button>
@@ -842,7 +643,7 @@ button.abierto, button.ico-b.abierto { background: var(--acc-suave); color: var(
 
     <div class="tarjeta">
       <h3 class="tit-tarjeta">Acerca de Loqtor</h3>
-      <p class="ayuda">Todo corre en esta Mac: las voces, la charla, la traducción y la transcripción.</p>
+      <p class="ayuda">Todo corre en esta Mac: las voces, el tono automático, la traducción y la transcripción.</p>
       <dl class="datos" id="acerca"></dl>
     </div>
   </div>
@@ -912,10 +713,6 @@ button.abierto, button.ico-b.abierto { background: var(--acc-suave); color: var(
   </section>
 </dialog>
 
-<dialog id="dlgMemoria">
-  <form method="dialog" class="dlg-cab"><h2>Lo que recuerda</h2><button class="ico-b" value="x" title="Cerrar" aria-label="Cerrar"><i data-i="x"></i></button></form>
-  <p id="chMemoriaTxt" class="ayuda" style="white-space:pre-line;font-size:14px"></p>
-</dialog>
 <dialog id="dlgCopia">
   <form method="dialog">
     <h2 style="font-size:17px">Restaurar la copia</h2>
@@ -923,7 +720,7 @@ button.abierto, button.ico-b.abierto { background: var(--acc-suave); color: var(
     <div id="cpExisten" class="oculto" style="margin-top:12px">
       <p style="margin:0 0 8px;font-weight:600" id="cpExistenTxt"></p>
       <label class="chk"><input type="radio" name="cpModo" value="conservar" checked style="width:auto;min-height:0"> Dejar las mías como están (esas no se restauran)</label>
-      <label class="chk" style="margin-top:6px"><input type="radio" name="cpModo" value="reemplazar" style="width:auto;min-height:0"> Reemplazarlas por las de la copia (con su charla)</label>
+      <label class="chk" style="margin-top:6px"><input type="radio" name="cpModo" value="reemplazar" style="width:auto;min-height:0"> Reemplazarlas por las de la copia</label>
     </div>
     <p class="ayuda" style="margin-top:12px">No se borra nada tuyo: los textos y palabras que ya tenés quedan; se suman los que faltan.</p>
     <div class="dlg-pie"><button class="sec" value="no">Cancelar</button><button value="si" id="cpSi">Restaurar</button></div>
@@ -947,7 +744,6 @@ const esc = s => String(s).replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", 
 const svg = (d, lleno) => `<svg class="ico" viewBox="0 0 24 24" ${lleno ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'} aria-hidden="true">${d}</svg>`;
 const ICO = {
   auris: svg('<path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/>'),
-  charla: svg('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>'),
   mic: svg('<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/>'),
   ajustes: svg('<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>'),
   mas: svg('<circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/>', true),
@@ -1042,24 +838,30 @@ document.addEventListener("scroll", cerrarMenu, true);
 
 // Secciones
 let seccion = "escuchar";
-const SECCIONES = ["escuchar", "charlar", "voces", "ajustes"];
+const SECCIONES = ["escuchar", "ajustes"];
 function pestana(p, sinHistoria) {
+  if (p === "voces") p = "ajustes"; // enlaces viejos
   if (!SECCIONES.includes(p)) p = "escuchar";
   const antes = seccion; seccion = p;
   cerrarMenu();
   document.querySelectorAll("#pestanas button").forEach(b => b.classList.toggle("on", b.dataset.p === p));
   for (const k of SECCIONES) $("pg-" + k).classList.toggle("oculto", k !== p);
   if (p === "escuchar") listarLibros();
-  if (p === "voces") pintarVoces();
-  if (p === "charlar") abrirCharla();
-  if (p === "ajustes") { cargarDicc(); pintarModelos(); }
-  if (p !== "charlar" && CONV.on) terminarConv(); // fuera de Charlar no se sigue escuchando
+  if (p === "ajustes") { pintarVoces(); cargarDicc(); pintarModelos(); }
+  else if (vozFicha) cerrarFicha();
   if (!sinHistoria) history.replaceState(null, "", "#" + p);
   if (antes !== p) scrollTo({ top: 0 });
   actualizarMini();
 }
 // Tocar «Escuchar» estando en el lector vuelve a la Biblioteca (la lectura sigue en el reproductor de abajo).
-document.querySelectorAll("#pestanas button").forEach(b => b.onclick = () => { if (b.dataset.p === "escuchar" && seccion === "escuchar") vistaLector(false); pestana(b.dataset.p); });
+// Ajustes es una página propia: abre con #ajustes (así el botón Atrás del navegador vuelve a Escuchar).
+let entroAjustes = false;
+$("pestanas").querySelector('[data-p="ajustes"]').onclick = () => {
+  if (seccion === "ajustes") { $("ajVolver").click(); return; }
+  entroAjustes = true; location.hash = "ajustes";
+};
+$("ajVolver").onclick = () => { if (entroAjustes) { entroAjustes = false; history.back(); } else pestana("escuchar"); };
+$("irInicio").onclick = () => seccion === "escuchar" ? vistaLector(false) : $("ajVolver").click();
 
 // ---------- Voces y ajustes de lectura ----------
 // Ajustes (sección): lo de siempre (#clon, #velocidad, #rapido, #expresion, #auto).
@@ -1106,7 +908,7 @@ function usarVoz(id) { $("clon").value = id; ajustarAuto(); recordar(); pintarVo
 
 async function cargar(restaurar = false) {
   const o = await (await fetch("/api/opciones")).json();
-  clones = o.clones; HERRAMIENTAS = o.herramientas || {};
+  clones = o.clones;
   if (o.version) $("acerca").innerHTML = `<dt>Versión</dt><dd>${esc(o.version)}</dd>` + Object.entries(o.modelos || {}).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
   $("tInstalador").classList.toggle("oculto", !o.instalador);
   const opciones = clones.map(c => `<option value="${c.id}">${esc(c.nombre)}</option>`).join("") || "<option value=''>Sin voces</option>";
@@ -1163,307 +965,6 @@ $("lVel").innerHTML = $("velocidad").innerHTML; $("lCal").innerHTML = $("rapido"
 $("bLAjustes").onclick = () => $("lAjustes").classList.toggle("oculto");
 // Cambiar voz o ajustes en el lector: lo que sigue se genera de nuevo con lo nuevo, desde la frase actual.
 for (const id of ["lVoz", "lVel", "lCal", "lExp", "lAuto"]) $(id).addEventListener("change", () => { ajustarAuto(); aplicarCambios(); });
-// ---------- Charlar ----------
-const chAudio = new Audio();
-let chBurbuja = null;
-for (const ev of ["ended", "pause"]) chAudio.addEventListener(ev, () => { if (!chBurbuja?._generando) chBurbuja?.classList.remove("sonando"); });
-let vozCharla = "";
-const vozChat = () => vozCharla;
-// De dónde sacó el dato el Asistente: links chicos debajo de la respuesta (no se leen en voz alta).
-function ponerFuentes(d, fuentes) {
-  if (!fuentes?.length || d._fuentes) return;
-  d._fuentes = true;
-  const f = document.createElement("div"); f.className = "fuentes";
-  f.append("Fuentes: ");
-  fuentes.forEach(u => {
-    const s = document.createElement("span"); s.className = "fuente";
-    const a = document.createElement("a"); a.href = u; a.target = "_blank"; a.rel = "noopener";
-    try { a.textContent = new URL(u).hostname.replace(/^www\./, ""); } catch { a.textContent = u; }
-    a.onclick = e => e.stopPropagation();
-    // «Escuchar esto»: trae la página, la guarda en la Biblioteca y la lee con la voz de siempre.
-    const b = document.createElement("button"); b.className = "escuchar-esto"; b.title = "Traer la página y leerla en voz alta";
-    b.innerHTML = ICO.auris + "Escuchar esto"; b.onclick = e => { e.stopPropagation(); escucharLink(u, b); };
-    s.append(a, b); f.append(s);
-  });
-  d.append(f);
-}
-function burbuja(m) {
-  const d = document.createElement("div");
-  d.className = "msj " + m.rol;
-  d.textContent = m.texto;
-  ponerFuentes(d, m.fuentes);
-  if (m.rol === "voz") { d.title = "Tocá para escucharlo"; d.onclick = () => {
-    // Segundo toque mientras suena (o se genera): la detiene.
-    if (d.classList.contains("preparando")) { avisar("Ya viene: se está preparando la voz."); return; }
-    if (chBurbuja === d && (!chAudio.paused || d._generando)) { chTurno++; d._generando = false; chAudio.pause(); d.classList.remove("sonando"); return; }
-    destrabarAudio(); decir(m.texto, d);
-  }; }
-  // Lo que dijiste por micrófono: se puede volver a escuchar tu grabación.
-  if (m.rol === "yo" && m.audio) { d.classList.add("con-audio"); d.title = "Tocá para escuchar lo que dijiste"; d._url = "/api/charla-audio/" + m.audio; d.onclick = () => {
-    if (chBurbuja === d && !chAudio.paused) { chAudio.pause(); return; }
-    chTurno++; if (chBurbuja && chBurbuja !== d) { chBurbuja._generando = false; chBurbuja.classList.remove("sonando", "preparando"); }
-    chBurbuja = d; d.classList.add("sonando"); chAudio.src = d._url; chAudio.play().catch(() => noSuena(d));
-  }; }
-  return d;
-}
-let cargado = Promise.resolve();  // se completa cuando llegan las voces (al abrir la página)
-async function escucharLink(u, boton) {
-  desbloquear(); chTurno++; chAudio.pause(); if (CONV.on) terminarConv();
-  if (boton) boton.disabled = true;
-  avisar("Trayendo la página…");
-  const f = new FormData(); f.append("url", u);
-  const r = await fetch("/api/extraer", { method: "POST", body: f });
-  const j = await r.json();
-  if (boton) boton.disabled = false;
-  if (!r.ok) { avisar("No pude traer esa página: " + j.detail); return; }
-  const b = await guardarLibro(j.titulo, "link", j.texto, j.original); if (!b) return;
-  avisar(`«${j.titulo}» quedó en la Biblioteca.`);
-  ponerLector(b.ajustes); await leer(false);
-}
-// Una charla por voz: la lista de voces a la izquierda (arriba en el celular).
-const subtituloVoz = c => c?.herramientas?.length ? "Asistente · con herramientas" : c?.personalidad ? "Con personalidad" : "Para charlar";
-async function abrirCharla() {
-  await cargado;
-  const g = localStorage.getItem("voz-charla");
-  vozCharla = vozDe(vozCharla) ? vozCharla : vozDe(g) ? g : vozDe($("clon").value) ? $("clon").value : clones[0]?.id || "";
-  pintarVocesCharla();
-  await pintarCharla();
-}
-function pintarVocesCharla() {
-  $("chVoces").replaceChildren(...clones.map(c => {
-    const b = document.createElement("button"); b.className = "ch-voz" + (c.id === vozCharla ? " on" : "");
-    b.innerHTML = avatarHtml(c) + `<span class="ch-voz-txt"><b>${esc(c.nombre)}</b><span>${subtituloVoz(c)}</span></span>`;
-    b.onclick = () => elegirCharla(c.id); return b;
-  }));
-}
-function elegirCharla(id) {
-  if (id === vozCharla) return;
-  if (CONV.on) terminarConv();
-  vozCharla = id; localStorage.setItem("voz-charla", id); chTurno++; chAudio.pause();
-  pintarVocesCharla(); pintarCharla();
-}
-// Charla vacía: quién es y unas preguntas para arrancar (para un asistente, según sus herramientas).
-function vacioCharla(c) {
-  const h = c.herramientas || [], sug = [];
-  if (h.includes("dolar")) sug.push("¿Cómo está el dólar hoy?");
-  if (h.includes("clima")) sug.push("¿Qué tiempo hace mañana?");
-  if (h.includes("noticias")) sug.push("¿Qué noticias hay hoy?");
-  if (h.includes("wikipedia")) sug.push("¿Quién fue Alfonsina Storni?");
-  if (h.includes("web") && sug.length < 4) sug.push("Buscá qué películas se estrenan esta semana");
-  if (!h.length) sug.push("Hola, ¿cómo andás?", "Contame algo lindo", "¿Qué me recomendás leer?");
-  const d = document.createElement("div"); d.className = "ch-vacio";
-  d.innerHTML = `${avatarHtml(c, "grande")}<p><b>${esc(c.nombre)}</b><br>${h.length ? "Preguntale lo que quieras: busca los datos antes de responder y te muestra de dónde los sacó." : "Escribí o tocá el micrófono para hablar. Se acuerda de lo que charlan."}</p><div class="sugerencias"></div>`;
-  for (const t of sug) { const b = document.createElement("button"); b.className = "sec chico"; b.textContent = t; b.onclick = () => { destrabarAudio(); enviarCharla(t); }; d.querySelector(".sugerencias").append(b); }
-  $("chLog").replaceChildren(d);
-}
-async function pintarCharla() {
-  const v = vozChat(), c = vozDe(v);
-  avatarEn($("chAvatar"), c); $("chNombre").textContent = c?.nombre || "";
-  $("chHerr").innerHTML = (c?.herramientas || []).map(h => chip("acc", HERRAMIENTAS[h] || h)).join("") || `<span class="ayuda">${subtituloVoz(c)}</span>`;
-  if (!c) { $("chLog").innerHTML = "<p class='ch-vacio'>Primero creá una voz en «Voces».</p>"; return; }
-  const j = await (await fetch("/api/charla/" + encodeURIComponent(v))).json();
-  if (v !== vozCharla) return;
-  $("chLog").replaceChildren(...j.mensajes.map(burbuja));
-  if (!j.mensajes.length) vacioCharla(c);
-  $("chMemoriaTxt").textContent = j.memoria || "Todavía nada. Cuando la charla se hace larga, lo más viejo se resume acá.";
-  $("chLog").scrollTop = $("chLog").scrollHeight;
-}
-$("chMemBtn").onclick = () => $("dlgMemoria").showModal();
-// Dice la respuesta frase por frase a medida que se genera: la primera suena a los pocos segundos.
-let chTurno = 0;
-// iPhone y Safari solo dejan sonar un audio si se empezó con un toque. Con cada toque (enviar, micrófono,
-// tocar una respuesta) se hace sonar un silencio en el mismo reproductor: después ya puede sonar solo.
-function destrabarAudio() { if (chAudio.paused) { chAudio.src = SILENCIO; chAudio.play().catch(() => {}); } }
-async function decir(texto, d) {
-  const turno = ++chTurno;
-  if (chBurbuja && chBurbuja !== d) { chBurbuja._generando = false; chBurbuja.classList.remove("sonando"); }
-  chBurbuja = d; d.classList.add("sonando");
-  if (d._url) { chAudio.src = d._url; chAudio.play().catch(() => noSuena(d)); return; }
-  const r = await fetch("/api/trabajos", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ texto, voz: vozChat(), ...ajustesChat() }) });
-  if (!r.ok) { d.classList.remove("sonando"); avisar("No pude generar la voz."); return; }
-  const { id } = await r.json();
-  await sonarTrabajo(id, d, turno);
-}
-const ajustesChat = () => ({ auto: $("auto").checked && !$("auto").disabled, rapido: $("rapido").value === "max" ? "max" : !!$("rapido").value,
-  expresion: $("expresion").value, velocidad: +$("velocidad").value, intentos_pregunta: 2 });
-// Va bajando y haciendo sonar las partes de un trabajo. alTexto: para las respuestas que se escriben a la par.
-async function sonarTrabajo(id, d, turno, alTexto) {
-  d._generando = true; d.classList.add("preparando");
-  // Mientras suena una frase se bajan las siguientes: al terminar una, la otra ya está lista y no hay cortes.
-  const urls = []; let partes = 0, listo = false, error = null;
-  (async () => {
-    while (turno === chTurno && !listo) {
-      const t = await (await fetch("/api/trabajos/" + id)).json();
-      if (alTexto) alTexto(t);
-      if (t.error) { error = t.error; break; }
-      for (let k = partes; k < t.partes; k++)
-        urls[k] = fetch(`/api/trabajos/${id}/${k}`).then(x => x.blob()).then(b => URL.createObjectURL(b));
-      partes = t.partes; listo = !!t.listo;
-      if (!listo) await espera(200);
-    }
-  })();
-  let i = 0;
-  while (turno === chTurno) {
-    if (error) break; // el aviso lo da alTexto
-    if (i < partes) {
-      const u = await urls[i]; i++;
-      if (turno !== chTurno) break;
-      chAudio.src = u; d.classList.remove("preparando");
-      const ok = await chAudio.play().then(() => true, () => false);
-      if (!ok) { noSuena(d); break; }
-      await new Promise(res => { chAudio.onended = chAudio.onpause = chAudio.onerror = res; });
-      chAudio.onended = chAudio.onpause = chAudio.onerror = null;
-      if (turno !== chTurno || (chAudio.paused && !chAudio.ended)) break;
-      continue;
-    }
-    if (listo) { if (partes) d._url = `/api/trabajos/${id}/final`; break; }
-    await espera(80);
-  }
-  d._generando = false; d.classList.remove("preparando");
-  if (turno === chTurno) d.classList.remove("sonando");
-}
-function noSuena(d) {
-  d.classList.remove("sonando"); d._generando = false;
-  avisar("El navegador no dejó reproducir el audio. Tocá la respuesta para escucharla.");
-}
-async function enviarCharla(texto, audio = "") {
-  texto = texto.trim(); if (!texto) return;
-  const v = vozChat(); if (!v) return;
-  $("chLog").querySelector(".ch-vacio")?.remove();
-  $("chLog").append(burbuja({ rol: "yo", texto, audio }));
-  const p = burbuja({ rol: "pensando", texto: "pensando…" }); p.classList.add("voz");
-  $("chLog").append(p); $("chLog").scrollTop = $("chLog").scrollHeight;
-  $("chTexto").value = ""; altoChat(); $("chEnviar").disabled = true;
-  // La respuesta se va escribiendo y, con voz, la primera frase suena mientras se escribe el resto.
-  const conVoz = $("chVoz").checked;
-  const r = await fetch(`/api/charla/${encodeURIComponent(v)}/hablar`, { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ texto, audio, tts: conVoz ? ajustesChat() : null }) });
-  const j = await r.json();
-  if (!r.ok) { $("chEnviar").disabled = false; p.remove(); avisar("Error: " + j.detail); return; }
-  const m = { rol: "voz", texto: "" }, d = burbuja(m);
-  let mostrada = false;
-  const alTexto = t => {
-    if (t.texto && t.texto !== m.texto) {
-      m.texto = t.texto;
-      if (!mostrada) { mostrada = true; p.replaceWith(d); }
-      d.firstChild ? (d.firstChild.textContent = t.texto) : d.append(t.texto);
-      $("chLog").scrollTop = $("chLog").scrollHeight;
-    }
-    if (t.error && !m.error) { m.error = true; p.remove(); avisar("No pude responder: la Mac tuvo un error. Probá de nuevo."); if (CONV.on) terminarConv(); }
-    if (t.aviso && !m.aviso) { m.aviso = true; avisar(t.aviso); }
-    if (t.fuentes?.length) ponerFuentes(d, t.fuentes);
-  };
-  const turno = ++chTurno;
-  if (chBurbuja && chBurbuja !== d) { chBurbuja._generando = false; chBurbuja.classList.remove("sonando"); }
-  if (conVoz) { chBurbuja = d; d.classList.add("sonando"); await sonarTrabajo(j.id, d, turno, alTexto); }
-  while (true) { const t = await (await fetch("/api/trabajos/" + j.id)).json(); alTexto(t); if (t.listo || t.error) break; await espera(150); }
-  $("chEnviar").disabled = false;
-}
-const altoChat = () => { const t = $("chTexto"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight + 2, 140) + "px"; };
-$("chTexto").addEventListener("input", altoChat);
-$("chTexto").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); destrabarAudio(); enviarCharla($("chTexto").value); } });
-$("chEnviar").onclick = () => { destrabarAudio(); enviarCharla($("chTexto").value); };
-$("chMic").onclick = ev => {
-  const b = ev.currentTarget;
-  if (!(b._grabador && b._grabador.state === "recording")) chAudio.pause(); else destrabarAudio();
-  grabarCon(b, async blob => {
-    const f = new FormData(); f.append("audio", blob, "voz");
-    $("chTexto").placeholder = "Escuchando lo que dijiste…";
-    const r = await fetch("/api/escuchar", { method: "POST", body: f });
-    $("chTexto").placeholder = "Escribí o tocá el micrófono…";
-    const j = await r.json();
-    if (!r.ok || !j.texto) { avisar(r.ok ? "No se escuchó nada. Probá de nuevo." : "Error: " + j.detail); return; }
-    enviarCharla(j.texto, j.audio);
-  });
-};
-// ---------- Modo conversación (manos libres) ----------
-// Te escucha; cuando dejás de hablar (un silencio de algo más de un segundo) manda lo que dijiste, responde en voz
-// alta y vuelve a escucharte. Tocar el botón mientras habla la corta y te escucha; tocarlo mientras escucha, termina.
-var CONV = { on: false, stream: null, ctx: null, an: null, grab: null };
-function estadoConv(t, escucha) {
-  $("chEstado").textContent = t;
-  $("chConversar").classList.toggle("escucha", !!escucha);
-}
-function nivel() {
-  const d = new Float32Array(CONV.an.fftSize); CONV.an.getFloatTimeDomainData(d);
-  let s = 0; for (const x of d) s += x * x; return Math.sqrt(s / d.length);
-}
-// Graba hasta que la persona habla y después se queda callada. null si se apagó el modo o no habló.
-async function escucharTurno() {
-  const trozos = [], g = new MediaRecorder(CONV.stream);
-  CONV.grab = g;
-  g.ondataavailable = e => e.data.size && trozos.push(e.data);
-  const fin = new Promise(res => g.onstop = res);
-  g.start(250);
-  estadoConv("Te escucho…", true);
-  // El ruido de fondo de los primeros instantes marca desde dónde es voz.
-  let fondo = 0; for (let k = 0; k < 6; k++) { await espera(50); fondo = Math.max(fondo, nivel()); }
-  const umbral = Math.max(0.015, fondo * 2.5);
-  let hablo = 0, ultimaVoz = 0; const t0 = Date.now();
-  while (CONV.on && g.state === "recording") {
-    await espera(60);
-    const v = nivel(), ahora = Date.now();
-    if (v > umbral) { if (!hablo) hablo = ahora; ultimaVoz = ahora; }
-    if (hablo && ultimaVoz - hablo > 300 && ahora - ultimaVoz > 1300) break;   // habló y se calló
-    if (hablo && ahora - hablo > 60000) break;                                  // como mucho un minuto
-    if (!hablo && ahora - t0 > 120000) { CONV.on = false; break; }              // dos minutos sin hablar: termina
-  }
-  if (g.state === "recording") g.stop();
-  await fin;
-  CONV.grab = null;
-  if (!CONV.on || !hablo || ultimaVoz - hablo < 300) return null;
-  return new Blob(trozos, { type: g.mimeType || "audio/mp4" });
-}
-async function conversar() {
-  try { CONV.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
-  catch { avisar("No pude usar el micrófono: revisá el permiso del navegador."); return; }
-  CONV.ctx = new AudioContext(); CONV.an = CONV.ctx.createAnalyser(); CONV.an.fftSize = 1024;
-  CONV.ctx.createMediaStreamSource(CONV.stream).connect(CONV.an);
-  CONV.on = true; $("chConversar").classList.add("on"); $("chConversar").innerHTML = ICO.parar + "Terminar conversación";
-  $("chVoz").checked = true;
-  while (CONV.on) {
-    const blob = await escucharTurno();
-    if (!CONV.on) break;
-    if (!blob) continue;
-    estadoConv("Pensando…");
-    const f = new FormData(); f.append("audio", blob, "voz");
-    const r = await fetch("/api/escuchar", { method: "POST", body: f });
-    const j = await r.json().catch(() => ({}));
-    if (!CONV.on) break;
-    if (!r.ok || !j.texto) { estadoConv("No te entendí, repetilo."); await espera(900); continue; }
-    CONV.respondiendo = true;
-    const conv = enviarCharla(j.texto, j.audio);
-    // Cuando empieza a sonar, se avisa que está hablando.
-    const marca = setInterval(() => { if (!chAudio.paused) estadoConv("Hablando… (tocá el botón para cortarla)"); }, 200);
-    await conv;
-    clearInterval(marca); CONV.respondiendo = false;
-  }
-  terminarConv();
-}
-function terminarConv() {
-  CONV.on = false;
-  if (CONV.grab?.state === "recording") CONV.grab.stop();
-  CONV.stream?.getTracks().forEach(t => t.stop()); CONV.stream = null;
-  CONV.ctx?.close(); CONV.ctx = null;
-  $("chConversar").classList.remove("on", "escucha"); $("chConversar").innerHTML = ICO.ondas + "Modo conversación";
-  estadoConv("");
-}
-$("chConversar").onclick = () => {
-  destrabarAudio();
-  if (!CONV.on) { conversar(); return; }
-  // Mientras responde: la corta y vuelve a escuchar. Mientras escucha: termina la conversación.
-  if (CONV.respondiendo) { chTurno++; chAudio.pause(); return; }
-  terminarConv();
-};
-
-$("chOlvidar").onclick = async () => {
-  const n = vozDe(vozChat())?.nombre || "";
-  if (!await confirmar(`¿Olvidar toda la charla con ${n}?`, "También lo que recuerda. No se puede deshacer.", "Olvidar", true)) return;
-  await fetch("/api/charla/" + encodeURIComponent(vozChat()), { method: "DELETE" });
-  chAudio.pause(); pintarCharla();
-};
-
 // ---------- Voces: tarjetas y la ficha de cada una ----------
 const oirRef = new Audio();
 const marcarOir = () => document.querySelectorAll(".vz-oir").forEach(b => {
@@ -1480,14 +981,14 @@ function avatarHtml(c, clase = "") {
   if (!c) return `<div class="avatar ${clase}">·</div>`;
   return `<div class="avatar ${clase}">${c.avatar ? `<img src="/api/voces/${encodeURIComponent(c.id)}/avatar?v=${c.avatar}" alt="">` : esc((c.nombre[0] || "·").toUpperCase())}</div>`;
 }
-const datosVoz = c => [c.tonos.length ? `${c.tonos.length + 1} tonos` : "Sin tonos", c.herramientas?.length ? `${c.herramientas.length} herramientas` : ""].filter(Boolean).join(" · ");
+const datosVoz = c => c.tonos.length ? `${c.tonos.length + 1} tonos` : "Sin tonos";
 let vozFicha = null;
 function pintarVoces() {
   const l = $("listaVoces"); if (!l) return;
   const tarjetas = clones.map(c => {
     const d = document.createElement("div"), def = c.id === $("clon").value;
     d.className = "tarjeta vz-tarjeta" + (def ? " en-uso" : ""); d.tabIndex = 0; d.setAttribute("role", "button");
-    d.innerHTML = `${avatarHtml(c, "grande")}<div class="vz-info"><b>${esc(c.nombre)}</b><span class="ayuda">${datosVoz(c)}</span><span class="ayuda">${subtituloVoz(c)}</span></div>
+    d.innerHTML = `${avatarHtml(c, "grande")}<div class="vz-info"><b>${esc(c.nombre)}</b><span class="ayuda">${datosVoz(c)}</span></div>
       ${def ? chip("acc", "Lee por defecto", "check") : ""}
       <button class="b-redondo sec vz-oir" data-solo="1" title="Escuchar" aria-label="Escuchar">${ICO.play}</button>`;
     d.onclick = e => { if (!e.target.closest(".vz-oir")) abrirFicha(c.id); };
@@ -1503,7 +1004,7 @@ function pintarVoces() {
 function abrirFicha(id) {
   vozFicha = vozTonos = id;
   $("pg-voces").classList.add("en-ficha");
-  $("evNombre").value = vozDe(id)?.nombre || ""; $("evPers").value = vozDe(id)?.personalidad || "";
+  $("evNombre").value = vozDe(id)?.nombre || "";
   $("dtLugar").append($("tonos")); pintarTonos(); pintarFicha();
   scrollTo({ top: 0 });
 }
@@ -1515,21 +1016,15 @@ function cerrarFicha() {
 async function pintarFicha() {
   const c = vozDe(vozFicha); if (!c) { cerrarFicha(); return; }
   $("dtTitulo").textContent = c.nombre;
-  $("fSub").textContent = `${subtituloVoz(c)} · ${datosVoz(c)} · grabación de ${Math.round(c.segundos || 0)} s`;
+  $("fSub").textContent = `${datosVoz(c)} · grabación de ${Math.round(c.segundos || 0)} s`;
   $("evAvatar").outerHTML = avatarHtml(c, "grande").replace('class="avatar', 'id="evAvatar" class="avatar');
   $("evSinFoto").hidden = !c.avatar;
   $("evTexto").textContent = `«${TEXTO_BASE}»`;
   const def = c.id === $("clon").value;
   $("fUsar").disabled = def; $("fUsar").innerHTML = (def ? ICO.check + "Lee por defecto" : ICO.auris + "Leer con esta voz");
-  pintarHerr();
-  const j = await fetch("/api/charla/" + encodeURIComponent(c.id)).then(r => r.json()).catch(() => ({}));
-  if (vozFicha !== c.id) return;
-  $("fMemoria").textContent = j.memoria || (j.mensajes?.length ? `Charlaron ${j.mensajes.length} mensajes; todavía no resumió nada (lo hace cuando la charla se alarga).` : "Todavía no charlaron.");
-  $("fOlvidar").hidden = !j.mensajes?.length && !j.memoria;
 }
 $("fVolver").onclick = cerrarFicha;
 $("fOir").onclick = e => oirVoz(e.currentTarget, vozFicha);
-$("fCharlar").onclick = () => { localStorage.setItem("voz-charla", vozFicha); vozCharla = vozFicha; pestana("charlar"); };
 $("fUsar").onclick = () => { usarVoz(vozFicha); avisar(`Ahora las lecturas nuevas las lee ${nombreVoz(vozFicha)}.`); };
 $("fMas").onclick = e => abrirMenu(e.currentTarget, [
   ["exportar", "Exportar (.voz)", () => location.href = "/api/voces/" + encodeURIComponent(vozFicha) + "/exportar"], "-",
@@ -1541,13 +1036,6 @@ async function eliminarVoz() {
   await cargar(); recordar(); cerrarFicha();
   avisar(r.ok ? `Voz «${c.nombre}» eliminada.` : "No se pudo eliminar.");
 }
-$("fOlvidar").onclick = async () => {
-  const c = vozDe(vozFicha);
-  if (!await confirmar(`¿Olvidar toda la charla con ${c.nombre}?`, "También lo que recuerda. No se puede deshacer.", "Olvidar", true)) return;
-  await fetch("/api/charla/" + encodeURIComponent(c.id), { method: "DELETE" });
-  if (vozCharla === c.id) chAudio.pause();
-  pintarFicha();
-};
 let vozTonos = null;  // voz cuyos tonos se están editando
 const TEXTO_BASE = $("cTexto").value;
 $("evFoto").onclick = () => $("evFotoArchivo").click();
@@ -1562,23 +1050,6 @@ $("evSinFoto").onclick = async () => {
   await fetch(`/api/voces/${encodeURIComponent(vozTonos)}/avatar`, { method: "DELETE" });
   await cargar(); abrirTonosRefrescarFoto(); pintarVoces();
 };
-let HERRAMIENTAS = {};
-function pintarHerr() {
-  const tiene = vozDe(vozTonos)?.herramientas || [];
-  $("evHerr").replaceChildren(...Object.entries(HERRAMIENTAS).map(([n, etiqueta]) => {
-    const l = document.createElement("label"); l.className = "chip" + (tiene.includes(n) ? " si" : "");
-    const c = document.createElement("input"); c.type = "checkbox"; c.value = n; c.checked = tiene.includes(n);
-    c.onchange = async () => {
-      const lista = [...$("evHerr").querySelectorAll("input:checked")].map(x => x.value);
-      const f = new FormData(); f.append("lista", lista.join(","));
-      const r = await fetch(`/api/voces/${encodeURIComponent(vozTonos)}/herramientas`, { method: "PUT", body: f });
-      if (!r.ok) { avisar("No se pudo guardar."); return; }
-      await cargar(); pintarHerr();
-      avisar(lista.length ? `Listo: en Charlar puede usar ${lista.length} herramienta${lista.length > 1 ? "s" : ""}.` : "Sin herramientas: vuelve a ser charla común.");
-    };
-    l.append(c, etiqueta); return l;
-  }));
-}
 const abrirTonosRefrescarFoto = () => pintarFicha();
 $("evGuardarNombre").onclick = async () => {
   const f = new FormData(); f.append("nuevo", $("evNombre").value);
@@ -1586,13 +1057,6 @@ $("evGuardarNombre").onclick = async () => {
   const j = await r.json();
   if (!r.ok) { avisar("Error: " + j.detail); return; }
   await cargar(); pintarFicha(); avisar("Nombre guardado.");
-};
-$("evGuardarPers").onclick = async () => {
-  const f = new FormData(); f.append("texto", $("evPers").value);
-  const r = await fetch(`/api/voces/${encodeURIComponent(vozTonos)}/personalidad`, { method: "PUT", body: f });
-  const j = await r.json();
-  if (!r.ok) { avisar("Error: " + j.detail); return; }
-  await cargar(); avisar(j.personalidad ? "Personalidad guardada. Se usa desde el próximo mensaje en Charlar." : "Personalidad borrada.");
 };
 async function subirPrincipal(archivo, grabado) {
   const f = new FormData(); f.append("texto", grabado ? TEXTO_BASE : ""); f.append("audio", archivo, archivo.name || "grabacion");
@@ -2648,57 +2112,6 @@ $("dGuardar").onclick = async () => {
   cargarDicc();
 };
 
-// ---------- Respuestas de Charlar: la Mac o Google Gemini ----------
-let GEM = {};
-async function cargarGemini() {
-  GEM = await fetch("/api/gemini").then(r => r.json()).catch(() => ({}));
-  document.querySelectorAll("#motor button").forEach(b => b.classList.toggle("on", b.dataset.m === (GEM.motor || "mac")));
-  $("gemCaja").classList.toggle("oculto", GEM.motor !== "gemini");
-  $("gemEstado").innerHTML = GEM.clave ? `Clave guardada (${esc(GEM.clave)}). <a href="#" id="gemBorrar">Borrarla</a>` : "Todavía no hay clave: mientras tanto responde la Mac.";
-  $("gemBorrar")?.addEventListener("click", async e => {
-    e.preventDefault();
-    if (!await confirmar("¿Borrar la clave de Gemini?", "Charlar vuelve a responder con la Mac.", "Borrar", true)) return;
-    await fetch("/api/gemini", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ borrar_clave: true }) });
-    cargarGemini();
-  });
-  $("gemProbar").disabled = $("gemModelo").disabled = !GEM.clave;
-  if (GEM.clave && GEM.motor === "gemini") cargarModelos();
-  pintarMotor();
-}
-async function cargarModelos() {
-  const r = await fetch("/api/gemini/modelos"); const j = await r.json();
-  if (!r.ok) { $("gemPrueba").textContent = j.detail; return; }
-  $("gemModelo").innerHTML = j.modelos.map(m => `<option value="${esc(m.id)}">${esc(m.nombre)}${m.id === j.sugerido ? " (sugerido)" : ""}</option>`).join("");
-  $("gemModelo").value = j.elegido; GEM.modelo = j.elegido; pintarMotor();
-}
-async function guardarGemini(datos) {
-  const r = await fetch("/api/gemini", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(datos) });
-  const j = await r.json();
-  if (!r.ok) { avisar("Error: " + j.detail); return false; }
-  return true;
-}
-document.querySelectorAll("#motor button").forEach(b => b.onclick = async () => { if (await guardarGemini({ motor: b.dataset.m })) cargarGemini(); });
-$("gemGuardar").onclick = async () => {
-  const k = $("gemClave").value.trim(); if (!k) { $("gemClave").focus(); return; }
-  if (!await guardarGemini({ clave: k })) return;
-  $("gemClave").value = ""; avisar("Clave guardada en esta Mac."); cargarGemini();
-};
-$("gemModelo").onchange = async () => { await guardarGemini({ modelo: $("gemModelo").value }); GEM.modelo = $("gemModelo").value; $("gemPrueba").textContent = ""; };
-$("gemProbar").onclick = async () => {
-  $("gemProbar").disabled = true; $("gemPrueba").textContent = "Preguntando…";
-  const j = await fetch("/api/gemini/probar", { method: "POST" }).then(r => r.json()).catch(() => ({ ok: false, error: "sin conexión con la Mac" }));
-  $("gemProbar").disabled = false;
-  $("gemPrueba").textContent = j.ok ? `Anda: respondió en ${String(j.segundos).replace(".", ",")} s. «${j.respuesta}»` : `No anduvo: ${j.error || j.detail}. Mientras tanto responde la Mac.`;
-};
-// En la cabecera de Charlar: quién responde.
-function pintarMotor() {
-  const g = GEM.motor === "gemini" && GEM.clave && GEM.modelo;
-  $("chMotor").classList.remove("oculto");
-  $("chMotor").textContent = g ? "Responde Gemini" : "Responde la Mac";
-  $("chMotor").title = g ? `Google ${GEM.modelo}; si falla, responde la Mac` : "Gemma, en esta Mac";
-}
-cargarGemini();
-
 // ---------- Copia de seguridad ----------
 $("bRestaurar").onclick = () => $("copiaArchivo").click();
 $("copiaArchivo").onchange = async () => {
@@ -2712,7 +2125,7 @@ $("copiaArchivo").onchange = async () => {
   const nuevas = j.voces.filter(v => !v.existe), existen = j.voces.filter(v => v.existe);
   $("cpResumen").innerHTML = `Copia del ${esc(j.fecha || "—")}: ${j.voces.length} ${j.voces.length === 1 ? "voz" : "voces"}` +
     (nuevas.length ? ` (${nuevas.length} ${nuevas.length === 1 ? "nueva" : "nuevas"}: ${nuevas.map(v => esc(v.nombre)).join(", ")})` : "") +
-    `, ${j.charlas} ${j.charlas === 1 ? "charla" : "charlas"}, ${j.libros} ${j.libros === 1 ? "texto" : "textos"} de la Biblioteca (${j.libros_nuevos} que no tenés)` + (j.diccionario ? " y la pronunciación." : ".");
+    `, ${j.libros} ${j.libros === 1 ? "texto" : "textos"} de la Biblioteca (${j.libros_nuevos} que no tenés)` + (j.diccionario ? " y la pronunciación." : ".");
   $("cpExisten").classList.toggle("oculto", !existen.length);
   $("cpExistenTxt").textContent = `Ya tenés ${existen.length === 1 ? "esta voz" : "estas voces"}: ${existen.map(v => v.nombre).join(", ")}. ¿Qué hago?`;
   const d = $("dlgCopia"); d.returnValue = "";
@@ -2781,7 +2194,7 @@ $("bLiberar").onclick = async () => {
 };
 setInterval(() => { if (seccion === "ajustes" && !document.hidden) pintarModelos(); }, 10000);
 
-// Voz actual: una sola para Escuchar y Charlar. Se ve y se cambia en la lateral (arriba en el celular) y en Escuchar.
+// Voz actual: la de «Lectura por defecto». Se ve y se cambia con «Lee:» en Escuchar.
 function pintarVozActual() {
   const c = vozDe($("clon").value);
   avatarEn($("eAvatar"), c); $("eNombre").textContent = c?.nombre || "Sin voces";
@@ -2789,16 +2202,15 @@ function pintarVozActual() {
   $("eVel").value = $("velocidad").value; $("eCal").value = $("rapido").value; $("eExp").value = $("expresion").value;
   $("eAjAyuda").textContent = `${AYUDA_CALIDAD[$("rapido").value]} ${AYUDA_EXPRESION[$("expresion").value]}`;
 }
-// Escuchar y Charlar recuerdan cada una su voz: la de leer es la «Lectura por defecto»; la de Charlar, la última charla.
 function cambiarVoz(id) {
   if (!vozDe(id)) return;
   usarVoz(id);
   if (seccion === "escuchar") listarLibros();
 }
 function menuVoces(boton) {
-  if (!clones.length) { pestana("voces"); return; }
+  if (!clones.length) { $("pestanas").querySelector("button").click(); return; }
   abrirMenu(boton, [...clones.map(c => [avatarHtml(c), c.nombre, () => cambiarVoz(c.id), false, c.id === $("clon").value]), "-",
-    ["mic", "Administrar voces", () => pestana("voces")]]);
+    ["mic", "Administrar voces", () => $("pestanas").querySelector("button").click()]]);
 }
 $("eVoz").onclick = ev => { ev.stopPropagation(); menuVoces(ev.currentTarget); };
 $("eVel").innerHTML = $("velocidad").innerHTML; $("eCal").innerHTML = $("rapido").innerHTML; $("eExp").innerHTML = $("expresion").innerHTML;
