@@ -377,9 +377,6 @@ body.en-lector #estado { bottom: calc(var(--abajo) + 84px); }
   #mini .chico { padding: 0 9px; }
   .seguir { gap: 12px; }
   .seguir .libro-tapa.grande { width: 44px; height: 58px; }
-  #chLog { max-height: calc(100dvh - 360px - var(--abajo)); min-height: 200px; }
-  #pg-charlar .cab-pagina .fila { width: 100%; }
-  #pg-charlar .cab-pagina .fila > select { flex: 1; }
 }
 @media (max-width: 340px) { .ajustes { grid-template-columns: 1fr; } }
 
@@ -397,6 +394,88 @@ body.en-lector #estado { bottom: calc(var(--abajo) + 84px); }
   #cuerpo { font-size: clamp(19px, 1.15vw, 23px); line-height: 1.75; padding: 44px 48px 35vh; }
   #lector .lec-cab { padding: 12px 24px; }
   #barra { padding: 12px 24px; }
+}
+/* Charlar: voces a la izquierda, la charla a la derecha */
+.charla-marco { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 16px; height: calc(100vh - 56px); }
+body.con-mini .charla-marco { height: calc(100vh - 56px - var(--mini)); }
+.ch-voces { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
+.ch-voz { display: flex; align-items: center; gap: 10px; background: transparent; color: var(--texto); justify-content: flex-start; padding: 8px 10px; min-height: 58px;
+  border-radius: 12px; font-weight: 400; text-align: left; border: 1px solid transparent; white-space: normal; }
+.ch-voz:hover { background: var(--acc-suave); }
+.ch-voz.on { background: var(--panel); border-color: var(--linea); box-shadow: var(--sombra); }
+.ch-voz .avatar { width: 40px; height: 40px; }
+.ch-voz-txt { min-width: 0; display: flex; flex-direction: column; }
+.ch-voz-txt b { font-size: 14px; }
+.ch-voz-txt span { font-size: 12px; color: var(--suave); }
+.ch-panel { display: flex; flex-direction: column; padding: 0; min-height: 0; overflow: hidden; }
+.ch-cab { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--linea); }
+.ch-cab .avatar { width: 42px; height: 42px; font-size: 17px; }
+.ch-quien { flex: 1; min-width: 0; }
+.ch-quien b { display: block; font-size: 15.5px; }
+.ch-quien .chips { margin-top: 3px; }
+.ch-quien .ayuda { margin: 0; }
+#chLog { flex: 1; min-height: 0; max-height: none; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.ch-pie { border-top: 1px solid var(--linea); padding: 10px 14px 12px; }
+.ch-redactar { margin-top: 0; }
+.ch-opc { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+.ch-opc .chk { margin-left: auto; }
+#chEstado { margin: 0; }
+.ch-vacio { margin: auto; text-align: center; color: var(--suave); max-width: 420px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.ch-vacio p { margin: 6px 0 4px; }
+.ch-vacio b { color: var(--texto); font-size: 16px; }
+.sugerencias { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.sugerencias button { white-space: normal; }
+.msj .fuentes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.fuente { display: inline-flex; align-items: center; gap: 5px; }
+.escuchar-esto { min-height: 22px; padding: 0 7px; font-size: 11.5px; border-radius: 6px; background: var(--acc-suave); color: var(--acc); gap: 4px; font-weight: 600; }
+.escuchar-esto:hover { background: var(--acc-medio); }
+.escuchar-esto .ico { width: 12px; height: 12px; }
+
+/* Voces: tarjetas y ficha */
+#pg-voces:not(.en-ficha) #ficha, #pg-voces.en-ficha #vocesInicio { display: none; }
+#listaVoces { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.vz-tarjeta { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; cursor: pointer; transition: border-color .15s, transform .15s; }
+.vz-tarjeta:hover { border-color: var(--acc-medio); transform: translateY(-1px); }
+.vz-tarjeta.en-uso { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc), var(--sombra); }
+.vz-tarjeta .avatar.grande { width: 64px; height: 64px; font-size: 26px; }
+.vz-info b { display: block; font-size: 16px; }
+.vz-info .ayuda { display: block; margin: 2px 0 0; }
+.vz-tarjeta .vz-oir { position: absolute; top: 14px; right: 14px; }
+.vz-nueva { border: 1.5px dashed var(--linea); background: transparent; box-shadow: none; color: var(--suave); min-height: 170px; flex-direction: column; font-weight: 600; }
+.vz-nueva:hover { background: var(--acc-suave); color: var(--acc); }
+.ficha-cab { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+.ficha-foto { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.ficha-foto .avatar.grande { width: 112px; height: 112px; font-size: 42px; }
+.ficha-foto .fila > * { flex: 0 0 auto; }
+.ficha-datos { flex: 1; min-width: 240px; }
+.ficha-acc { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.ficha-acc > button { flex: 0 0 auto; }
+.ficha-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+.ficha-grid .ancha { grid-column: 1 / -1; }
+.ficha-grid { align-items: start; }
+#fUsar:disabled { opacity: 1; background: var(--acc-suave); color: var(--acc); }
+.ficha-grid .ayuda { margin-top: 2px; }
+#tonos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
+#nvTonos #tonos { display: block; }
+#tonos .tono:nth-child(2) { border-top: 0; padding-top: 0; }
+@media (max-width: 999px) {
+  .charla-marco { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); gap: 10px; height: calc(100dvh - var(--abajo) - 64px); }
+  body.con-mini .charla-marco { height: calc(100dvh - var(--abajo) - 64px - var(--mini)); }
+  #pg-charlar { margin: 0 -4px; }
+  .ch-voces { flex-direction: row; overflow-x: auto; overflow-y: hidden; gap: 6px; padding: 2px; scrollbar-width: none; }
+  .ch-voz { flex: 0 0 auto; min-height: 0; padding: 6px 12px 6px 6px; border-radius: 30px; gap: 8px; }
+  .ch-voz .avatar { width: 32px; height: 32px; font-size: 14px; }
+  .ch-voz-txt span { display: none; }
+  .ch-cab { padding: 10px 12px; }
+  .ch-cab .et { display: none; }
+  .ch-cab button { padding: 0 9px; }
+  #chLog { padding: 12px; max-height: none; min-height: 0; }
+  .ficha-grid, #tonos { grid-template-columns: 1fr; }
+  #tonos .tono:nth-child(2) { border-top: 1px solid var(--linea); padding-top: 10px; }
+  .ficha-cab { flex-direction: column; text-align: center; }
+  .ficha-acc { justify-content: center; }
+  #listaVoces { grid-template-columns: 1fr 1fr; }
+  .vz-tarjeta .avatar.grande { width: 52px; height: 52px; }
 }
 </style>
 </head>
@@ -471,32 +550,98 @@ body.en-lector #estado { bottom: calc(var(--abajo) + 84px); }
 
 <!-- ============ CHARLAR ============ -->
 <section id="pg-charlar" class="oculto">
-  <div class="cab-pagina">
-    <div><h2 class="titulo-pagina">Charlar</h2><p class="bajada">Hablá o escribí, y te responde con la voz elegida. Se acuerda de lo que charlan.</p></div>
-    <div class="fila"><div id="chAvatar" class="avatar" aria-hidden="true"></div><select id="clonChat" aria-label="Voz para charlar" style="width:auto;min-width:140px"></select><button id="chOlvidar" class="sec">Olvidar charla</button></div>
+  <div class="charla-marco">
+    <nav id="chVoces" class="ch-voces" aria-label="Con quién charlar"></nav>
+    <div class="tarjeta ch-panel">
+      <div class="ch-cab">
+        <div id="chAvatar" class="avatar" aria-hidden="true"></div>
+        <div class="ch-quien"><b id="chNombre"></b><div id="chHerr" class="chips"></div></div>
+        <span id="chMotor" class="chip oculto"></span>
+        <button id="chMemBtn" class="sec chico" title="Lo que recuerda de charlas anteriores"><i data-i="reloj"></i><span class="et">Lo que recuerda</span></button>
+        <button id="chOlvidar" class="sec chico" title="Olvidar charla"><i data-i="basura"></i><span class="et">Olvidar charla</span></button>
+      </div>
+      <div id="chLog"></div>
+      <div class="ch-pie">
+        <div class="ch-redactar">
+          <button id="chMic" class="ch-mic" title="Hablar" aria-label="Hablar"><i data-i="mic"></i></button>
+          <textarea id="chTexto" rows="1" placeholder="Escribí o tocá el micrófono…" aria-label="Mensaje"></textarea>
+          <button id="chEnviar" title="Enviar" aria-label="Enviar"><i data-i="enviar"></i></button>
+        </div>
+        <div class="ch-opc">
+          <button id="chConversar" class="sec chico" title="Charlar sin tocar nada: te escucha, responde y vuelve a escucharte"><i data-i="ondas"></i>Modo conversación</button>
+          <span id="chEstado" class="ayuda"></span>
+          <label class="chk"><input type="checkbox" id="chVoz" checked> Responder en voz alta</label>
+        </div>
+      </div>
+    </div>
   </div>
-  <div id="chLog" class="tarjeta"></div>
-  <div class="ch-redactar">
-    <button id="chMic" class="ch-mic" title="Hablar"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></button>
-    <textarea id="chTexto" rows="1" placeholder="Escribí o tocá el micrófono…"></textarea>
-    <button id="chEnviar" title="Enviar"><svg class="ico" viewBox="0 0 24 24" fill="currentColor"><path d="M3 20.5 21 12 3 3.5 3 10l12 2-12 2z"/></svg></button>
-  </div>
-  <div class="fila" style="margin-top:10px;align-items:center;flex-wrap:wrap">
-    <button id="chConversar" class="sec" title="Charlar sin tocar nada: te escucha, responde y vuelve a escucharte"><i data-i="ondas"></i>Modo conversación</button>
-    <span id="chEstado" class="ayuda" style="margin:0"></span>
-    <label class="chk" style="margin-left:auto"><input type="checkbox" id="chVoz" checked> Responder en voz alta</label>
-  </div>
-  <details class="tarjeta" id="chMemoria" style="margin-top:12px"><summary>Lo que recuerda de charlas anteriores</summary><p id="chMemoriaTxt" class="ayuda" style="white-space:pre-line"></p></details>
 </section>
 
 <!-- ============ VOCES ============ -->
 <section id="pg-voces" class="oculto">
+ <div id="vocesInicio">
   <div class="cab-pagina">
     <div><h2 class="titulo-pagina">Voces</h2><p class="bajada">Voces clonadas a partir de una grabación. Cada una te lee y charla con vos.</p></div>
     <div class="fila"><button id="cImportar" class="sec"><i data-i="subir"></i>Importar .voz</button><button id="bNuevaVoz"><i data-i="mas1"></i>Nueva voz</button></div>
   </div>
   <input id="cArchivoVoz" type="file" accept=".voz,.zip,application/zip" class="oculto">
   <div id="listaVoces"></div>
+ </div>
+
+ <div id="ficha">
+  <button id="fVolver" class="sec chico" style="margin-bottom:14px"><i data-i="volver"></i>Voces</button>
+  <div class="tarjeta ficha-cab">
+    <div class="ficha-foto">
+      <div id="evAvatar" class="avatar grande"></div>
+      <div class="fila"><button id="evFoto" class="sec chico"><i data-i="foto"></i>Cambiar foto</button><button id="evSinFoto" class="sec chico">Quitar</button></div>
+      <input id="evFotoArchivo" type="file" accept="image/*" class="oculto">
+    </div>
+    <div class="ficha-datos">
+      <h2 class="titulo-pagina" id="dtTitulo"></h2>
+      <p class="ayuda" id="fSub" style="margin:0 0 12px"></p>
+      <div class="ficha-acc">
+        <button id="fOir" class="sec vz-oir"><i data-i="play"></i>Escuchar</button>
+        <button id="fCharlar" class="sec"><i data-i="charla"></i>Charlar</button>
+        <button id="fUsar"><i data-i="auris"></i>Leer con esta voz</button>
+        <button id="fMas" class="ico-b g" title="Más acciones" aria-label="Más acciones"><i data-i="mas"></i></button>
+      </div>
+    </div>
+  </div>
+  <div class="ficha-grid">
+    <div class="tarjeta">
+      <h3 class="tit-tarjeta">Nombre</h3>
+      <div class="fila"><input id="evNombre" aria-label="Nombre de la voz"><button id="evGuardarNombre" class="sec fijo">Guardar</button></div>
+    </div>
+    <div class="tarjeta">
+      <h3 class="tit-tarjeta">Grabación principal</h3>
+      <p class="ayuda">La que se usa para todas las frases sin un tono especial. Para regrabarla, leé este texto con la voz natural, en un lugar callado:</p>
+      <p class="cita" id="evTexto" style="margin-top:8px"></p>
+      <div class="fila"><button id="evGrabar" class="sec chico"><i data-i="grabar"></i>Grabar de nuevo</button><button id="evSubir" class="sec chico">Subir audio</button><button id="evOir" class="sec chico t-oir"><i data-i="play"></i>Escuchar</button></div>
+      <input id="evArchivo" type="file" accept="audio/*,video/*" class="oculto">
+    </div>
+    <div class="tarjeta ancha">
+      <h3 class="tit-tarjeta">Tonos</h3>
+      <p class="ayuda" style="margin-bottom:10px">Opcionales. La misma voz diciendo cada texto con esa emoción, unos 10 segundos. Con «Tono automático», cada frase se lee con el tono que le corresponde.</p>
+      <div id="dtLugar"><div id="tonos"></div></div>
+    </div>
+    <div class="tarjeta">
+      <h3 class="tit-tarjeta">Personalidad para Charlar <span class="ayuda" style="font-weight:normal">(opcional)</span></h3>
+      <p class="ayuda" style="margin-bottom:8px">Cómo es y cómo te responde: su carácter, de qué sabe, si es formal o en joda, si responde largo o corto… Vacío, es un compañero de charla amable.</p>
+      <textarea id="evPers" rows="5" maxlength="3000" placeholder="Ej.: Sos mi entrenador. Sos exigente pero con humor, me hablás de vos y me retás si no entrené. Respondé corto."></textarea>
+      <div class="fila" style="margin-top:8px;justify-content:flex-end"><button id="evGuardarPers" class="sec fijo">Guardar personalidad</button></div>
+    </div>
+    <div class="tarjeta">
+      <h3 class="tit-tarjeta">Herramientas en Charlar <span class="ayuda" style="font-weight:normal">(opcional)</span></h3>
+      <p class="ayuda" style="margin-bottom:10px">Qué puede consultar antes de responderte. Con alguna marcada se vuelve un asistente: decide sola cuándo buscar y te muestra las fuentes.</p>
+      <div id="evHerr" class="chips"></div>
+    </div>
+    <div class="tarjeta ancha">
+      <h3 class="tit-tarjeta">Lo que recuerda de charlas anteriores</h3>
+      <p id="fMemoria" class="ayuda" style="white-space:pre-line"></p>
+      <button id="fOlvidar" class="sec chico peligro" style="margin-top:10px"><i data-i="basura"></i>Olvidar charla</button>
+    </div>
+  </div>
+ </div>
 </section>
 
 <!-- ============ AJUSTES ============ -->
@@ -571,15 +716,15 @@ body.en-lector #estado { bottom: calc(var(--abajo) + 84px); }
   </form>
 </dialog>
 <dialog id="dlgIndice">
-  <form method="dialog" class="dlg-cab"><h2>Capítulos</h2><button class="ico-b" value="x" title="Cerrar">✕</button></form>
+  <form method="dialog" class="dlg-cab"><h2>Capítulos</h2><button class="ico-b" value="x" title="Cerrar" aria-label="Cerrar"><i data-i="x"></i></button></form>
   <ul id="indice" class="lista-dlg"></ul>
 </dialog>
 <dialog id="dlgDormir">
-  <form method="dialog" class="dlg-cab"><h2>Dejar de leer…</h2><button class="ico-b" value="x" title="Cerrar">✕</button></form>
+  <form method="dialog" class="dlg-cab"><h2>Dejar de leer…</h2><button class="ico-b" value="x" title="Cerrar" aria-label="Cerrar"><i data-i="x"></i></button></form>
   <ul id="dormirOpc" class="lista-dlg"></ul>
 </dialog>
 <dialog id="dlgVoz">
-  <form method="dialog" class="dlg-cab"><h2>Nueva voz</h2><button class="ico-b" value="x" title="Cerrar">✕</button></form>
+  <form method="dialog" class="dlg-cab"><h2>Nueva voz</h2><button class="ico-b" value="x" title="Cerrar" aria-label="Cerrar"><i data-i="x"></i></button></form>
   <ol class="pasos" id="nvPasos"><li class="on">Grabar</li><li>Probar</li><li>Tonos</li></ol>
 
   <section id="nv1">
@@ -592,7 +737,7 @@ body.en-lector #estado { bottom: calc(var(--abajo) + 84px); }
     <label for="cTexto">Texto para leer</label><textarea id="cTexto" rows="4">Hay historias que empiezan en los lugares más simples, casi sin hacer ruido. Solo hace falta detenerse un segundo, mirar alrededor y prestar atención, porque a veces los mejores recuerdos nacen cuando menos lo esperamos.</textarea>
     <p class="ayuda">Si subís un audio que dice otra cosa, no hace falta escribirlo: Loqtor escucha la grabación y ajusta el texto solo.</p>
     <label>Audio</label>
-    <div class="fila"><button id="cGrabar" class="sec">● Grabar ahora</button><label for="cAudio" class="boton sec" id="cAudioEt">Subir un audio…</label><input id="cAudio" type="file" accept="audio/*,video/*" class="oculto"></div>
+    <div class="fila"><button id="cGrabar" class="sec"><i data-i="grabar"></i>Grabar ahora</button><label for="cAudio" class="boton sec" id="cAudioEt">Subir un audio…</label><input id="cAudio" type="file" accept="audio/*,video/*" class="oculto"></div>
     <div id="cGrabacion" class="oculto" style="font-size:13.5px;margin-top:8px"><span id="cTiempo"></span><audio id="cOir" controls style="margin-top:6px"></audio></div>
     <button id="cSubir" class="ancho" style="margin-top:16px">Guardar y probarla →</button>
   </section>
@@ -602,7 +747,7 @@ body.en-lector #estado { bottom: calc(var(--abajo) + 84px); }
     <p class="ayuda">Escuchá cómo lee la voz nueva. Podés cambiar el texto de prueba. Si no se parece, volvé a grabar.</p>
     <label for="nvPrueba">Texto de prueba</label>
     <textarea id="nvPrueba" rows="3">Hola, soy tu nueva voz. ¿Qué tal sueno? Si te gusta, la podés usar para leer libros, artículos o lo que quieras.</textarea>
-    <button id="nvOir" class="sec ancho" style="margin-top:10px">▶ Escuchar</button>
+    <button id="nvOir" class="sec ancho" style="margin-top:10px"><i data-i="play"></i>Escuchar</button>
     <audio id="nvAudio" controls class="oculto" style="margin-top:10px"></audio>
     <div class="fila" style="margin-top:16px"><button id="nvRegrabar" class="sec">← Volver a grabar</button><button id="nvAtonos">Me gusta: seguir →</button></div>
   </section>
@@ -614,32 +759,9 @@ body.en-lector #estado { bottom: calc(var(--abajo) + 84px); }
   </section>
 </dialog>
 
-<dialog id="dlgTonos">
-  <form method="dialog" class="dlg-cab"><h2 id="dtTitulo">Editar voz</h2><button class="ico-b" value="x" title="Cerrar">✕</button></form>
-  <div class="fila" style="align-items:center;gap:14px;margin-bottom:12px"><div id="evAvatar" class="avatar grande"></div>
-    <div class="fila" style="flex-wrap:wrap"><button id="evFoto" class="sec chico">Cambiar foto</button><button id="evSinFoto" class="sec chico">Quitar foto</button></div></div>
-  <input id="evFotoArchivo" type="file" accept="image/*" class="oculto">
-  <label for="evNombre">Nombre</label>
-  <div class="fila"><input id="evNombre"><button id="evGuardarNombre" class="sec fijo">Guardar</button></div>
-
-  <h3 class="sub">Personalidad para Charlar <span class="ayuda" style="font-weight:normal">(opcional)</span></h3>
-  <p class="ayuda" style="margin:0 0 8px">Cómo es y cómo te responde en «Charlar»: su carácter, de qué sabe, si es formal o en joda, si responde largo o corto… Vacío, es un compañero de charla amable.</p>
-  <textarea id="evPers" rows="4" maxlength="3000" placeholder="Ej.: Sos mi entrenador. Sos exigente pero con humor, me hablás de vos y me retás si no entrené. Respondé corto."></textarea>
-  <div class="fila" style="margin-top:8px;justify-content:flex-end"><button id="evGuardarPers" class="sec fijo">Guardar personalidad</button></div>
-
-  <h3 class="sub">Herramientas en Charlar <span class="ayuda" style="font-weight:normal">(opcional)</span></h3>
-  <p class="ayuda" style="margin:0 0 8px">Qué puede consultar esta voz antes de responderte. Con alguna marcada, se vuelve un asistente: decide sola cuándo buscar y te muestra las fuentes.</p>
-  <div id="evHerr" class="chips"></div>
-
-  <h3 class="sub">Grabación principal</h3>
-  <p class="ayuda" style="margin:0 0 8px">La que se usa para todas las frases sin un tono especial. Para regrabarla, leé este texto con la voz natural, en un lugar callado:</p>
-  <p class="cita" id="evTexto"></p>
-  <div class="fila"><button id="evGrabar" class="sec chico">● Grabar de nuevo</button><button id="evSubir" class="sec chico">Subir audio</button><button id="evOir" class="sec chico t-oir">▶ Escuchar</button></div>
-  <input id="evArchivo" type="file" accept="audio/*,video/*" class="oculto">
-
-  <h3 class="sub">Tonos</h3>
-  <p class="ayuda" style="margin:0 0 10px">Opcionales. La misma voz diciendo cada texto con esa emoción, unos 10 segundos. Con «Tono automático», cada frase se lee con el tono que le corresponde. Se pueden grabar, regrabar o quitar cuando quieras.</p>
-  <div id="dtLugar"><div id="tonos"></div></div>
+<dialog id="dlgMemoria">
+  <form method="dialog" class="dlg-cab"><h2>Lo que recuerda</h2><button class="ico-b" value="x" title="Cerrar" aria-label="Cerrar"><i data-i="x"></i></button></form>
+  <p id="chMemoriaTxt" class="ayuda" style="white-space:pre-line;font-size:14px"></p>
 </dialog>
 <div id="estado"></div>
 <script>
@@ -874,18 +996,23 @@ for (const id of ["lVoz", "lVel", "lCal", "lExp", "lAuto"]) $(id).addEventListen
 const chAudio = new Audio();
 let chBurbuja = null;
 for (const ev of ["ended", "pause"]) chAudio.addEventListener(ev, () => { if (!chBurbuja?._generando) chBurbuja?.classList.remove("sonando"); });
-const vozChat = () => $("clonChat").value;
+let vozCharla = "";
+const vozChat = () => vozCharla;
 // De dónde sacó el dato el Asistente: links chicos debajo de la respuesta (no se leen en voz alta).
 function ponerFuentes(d, fuentes) {
   if (!fuentes?.length || d._fuentes) return;
   d._fuentes = true;
   const f = document.createElement("div"); f.className = "fuentes";
   f.append("Fuentes: ");
-  fuentes.forEach((u, i) => {
+  fuentes.forEach(u => {
+    const s = document.createElement("span"); s.className = "fuente";
     const a = document.createElement("a"); a.href = u; a.target = "_blank"; a.rel = "noopener";
     try { a.textContent = new URL(u).hostname.replace(/^www\./, ""); } catch { a.textContent = u; }
     a.onclick = e => e.stopPropagation();
-    if (i) f.append(" · "); f.append(a);
+    // «Escuchar esto»: trae la página, la guarda en la Biblioteca y la lee con la voz de siempre.
+    const b = document.createElement("button"); b.className = "escuchar-esto"; b.title = "Traer la página y leerla en voz alta";
+    b.innerHTML = ICO.auris + "Escuchar esto"; b.onclick = e => { e.stopPropagation(); escucharLink(u, b); };
+    s.append(a, b); f.append(s);
   });
   d.append(f);
 }
@@ -909,22 +1036,68 @@ function burbuja(m) {
   return d;
 }
 let cargado = Promise.resolve();  // se completa cuando llegan las voces (al abrir la página)
+async function escucharLink(u, boton) {
+  desbloquear(); chTurno++; chAudio.pause(); if (CONV.on) terminarConv();
+  if (boton) boton.disabled = true;
+  avisar("Trayendo la página…");
+  const f = new FormData(); f.append("url", u);
+  const r = await fetch("/api/extraer", { method: "POST", body: f });
+  const j = await r.json();
+  if (boton) boton.disabled = false;
+  if (!r.ok) { avisar("No pude traer esa página: " + j.detail); return; }
+  const b = await guardarLibro(j.titulo, "link", j.texto, j.original); if (!b) return;
+  avisar(`«${j.titulo}» quedó en la Biblioteca.`);
+  ponerLector(b.ajustes); await leer(false);
+}
+// Una charla por voz: la lista de voces a la izquierda (arriba en el celular).
+const subtituloVoz = c => c?.herramientas?.length ? "Asistente · con herramientas" : c?.personalidad ? "Con personalidad" : "Para charlar";
 async function abrirCharla() {
   await cargado;
-  $("clonChat").innerHTML = $("clon").innerHTML;
-  $("clonChat").value = localStorage.getItem("voz-charla") && vozDe(localStorage.getItem("voz-charla")) ? localStorage.getItem("voz-charla") : $("clon").value;
+  const g = localStorage.getItem("voz-charla");
+  vozCharla = vozDe(vozCharla) ? vozCharla : vozDe(g) ? g : $("clon").value;
+  pintarVocesCharla();
   await pintarCharla();
 }
+function pintarVocesCharla() {
+  $("chVoces").replaceChildren(...clones.map(c => {
+    const b = document.createElement("button"); b.className = "ch-voz" + (c.id === vozCharla ? " on" : "");
+    b.innerHTML = avatarHtml(c) + `<span class="ch-voz-txt"><b>${esc(c.nombre)}</b><span>${subtituloVoz(c)}</span></span>`;
+    b.onclick = () => elegirCharla(c.id); return b;
+  }));
+}
+function elegirCharla(id) {
+  if (id === vozCharla) return;
+  if (CONV.on) terminarConv();
+  vozCharla = id; localStorage.setItem("voz-charla", id); chTurno++; chAudio.pause();
+  pintarVocesCharla(); pintarCharla();
+}
+// Charla vacía: quién es y unas preguntas para arrancar (para un asistente, según sus herramientas).
+function vacioCharla(c) {
+  const h = c.herramientas || [], sug = [];
+  if (h.includes("dolar")) sug.push("¿Cómo está el dólar hoy?");
+  if (h.includes("clima")) sug.push("¿Qué tiempo hace mañana?");
+  if (h.includes("noticias")) sug.push("¿Qué noticias hay hoy?");
+  if (h.includes("wikipedia")) sug.push("¿Quién fue Alfonsina Storni?");
+  if (h.includes("web") && sug.length < 4) sug.push("Buscá qué películas se estrenan esta semana");
+  if (!h.length) sug.push("Hola, ¿cómo andás?", "Contame algo lindo", "¿Qué me recomendás leer?");
+  const d = document.createElement("div"); d.className = "ch-vacio";
+  d.innerHTML = `${avatarHtml(c, "grande")}<p><b>${esc(c.nombre)}</b><br>${h.length ? "Preguntale lo que quieras: busca los datos antes de responder y te muestra de dónde los sacó." : "Escribí o tocá el micrófono para hablar. Se acuerda de lo que charlan."}</p><div class="sugerencias"></div>`;
+  for (const t of sug) { const b = document.createElement("button"); b.className = "sec chico"; b.textContent = t; b.onclick = () => { destrabarAudio(); enviarCharla(t); }; d.querySelector(".sugerencias").append(b); }
+  $("chLog").replaceChildren(d);
+}
 async function pintarCharla() {
-  const v = vozChat();
-  $("chAvatar").outerHTML = avatarHtml(vozDe(v)).replace('class="avatar', 'id="chAvatar" class="avatar'); if (!v) { $("chLog").innerHTML = "<p class='ch-vacio'>Primero creá una voz en «Voces».</p>"; return; }
+  const v = vozChat(), c = vozDe(v);
+  avatarEn($("chAvatar"), c); $("chNombre").textContent = c?.nombre || "";
+  $("chHerr").innerHTML = (c?.herramientas || []).map(h => chip("acc", HERRAMIENTAS[h] || h)).join("") || `<span class="ayuda">${subtituloVoz(c)}</span>`;
+  if (!c) { $("chLog").innerHTML = "<p class='ch-vacio'>Primero creá una voz en «Voces».</p>"; return; }
   const j = await (await fetch("/api/charla/" + encodeURIComponent(v))).json();
+  if (v !== vozCharla) return;
   $("chLog").replaceChildren(...j.mensajes.map(burbuja));
-  if (!j.mensajes.length) $("chLog").innerHTML = `<p class="ch-vacio">Saludá a ${esc(vozDe(v)?.nombre || "")} para empezar.<br>Podés escribir o tocar el micrófono y hablar.</p>`;
+  if (!j.mensajes.length) vacioCharla(c);
   $("chMemoriaTxt").textContent = j.memoria || "Todavía nada. Cuando la charla se hace larga, lo más viejo se resume acá.";
   $("chLog").scrollTop = $("chLog").scrollHeight;
 }
-$("clonChat").onchange = () => { localStorage.setItem("voz-charla", vozChat()); chAudio.pause(); pintarCharla(); };
+$("chMemBtn").onclick = () => $("dlgMemoria").showModal();
 // Dice la respuesta frase por frase a medida que se genera: la primera suena a los pocos segundos.
 let chTurno = 0;
 // iPhone y Safari solo dejan sonar un audio si se empezó con un toque. Con cada toque (enviar, micrófono,
@@ -1119,59 +1292,92 @@ $("chOlvidar").onclick = async () => {
   chAudio.pause(); pintarCharla();
 };
 
-// ---------- Voces (tarjetas) ----------
+// ---------- Voces: tarjetas y la ficha de cada una ----------
 const oirRef = new Audio();
-["play", "pause", "ended"].forEach(ev => oirRef.addEventListener(ev, () => document.querySelectorAll(".vz-oir").forEach(b =>
-  b.textContent = b === oirRef.boton && !oirRef.paused ? "■ Detener" : "▶ Escuchar")));
+const marcarOir = () => document.querySelectorAll(".vz-oir").forEach(b => {
+  const suena = b === oirRef.boton && !oirRef.paused;
+  b.innerHTML = (suena ? ICO.parar : ICO.play) + (b.dataset.solo ? "" : suena ? "Detener" : "Escuchar");
+});
+["play", "pause", "ended"].forEach(ev => oirRef.addEventListener(ev, marcarOir));
+function oirVoz(b, id) {
+  if (oirRef.boton === b && !oirRef.paused) { oirRef.pause(); return; }
+  oirRef.src = `/api/voces/${encodeURIComponent(id)}/tonos/neutral?t=${Date.now()}`; oirRef.boton = b; oirRef.play();
+}
 // La foto de la voz o, si no tiene, su inicial.
 function avatarHtml(c, clase = "") {
   if (!c) return `<div class="avatar ${clase}">·</div>`;
   return `<div class="avatar ${clase}">${c.avatar ? `<img src="/api/voces/${encodeURIComponent(c.id)}/avatar?v=${c.avatar}" alt="">` : esc((c.nombre[0] || "·").toUpperCase())}</div>`;
 }
+const datosVoz = c => [c.tonos.length ? `${c.tonos.length + 1} tonos` : "Sin tonos", c.herramientas?.length ? `${c.herramientas.length} herramientas` : ""].filter(Boolean).join(" · ");
+let vozFicha = null;
 function pintarVoces() {
   const l = $("listaVoces"); if (!l) return;
-  l.innerHTML = "";
-  for (const c of clones) {
-    const enUso = c.id === $("clon").value;
-    const d = document.createElement("div");
-    d.className = "tarjeta voz" + (enUso ? " en-uso" : "");
-    d.innerHTML = `<div class="voz-cab">${avatarHtml(c)}
-        <div class="quien"><b>${esc(c.nombre)}</b><p class="ayuda">Grabación de ${Math.round(c.segundos || 0)} s · ${c.tonos.length ? c.tonos.length + 1 + " tonos" : "sin tonos"}</p></div>
-        <button class="ico-b vz-exp" title="Exportar (.voz)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/></svg></button>
-        <button class="ico-b vz-borrar" title="Eliminar">✕</button></div>
-      <div class="chips"><span class="chip si">Normal</span>${Object.entries(TONOS).map(([e, [n]]) => `<span class="chip ${c.tonos.includes(e) ? "si" : "apagado"}">${n.split(",")[0]}</span>`).join("")}</div>
-      <div class="fila"><button class="sec chico vz-oir">▶ Escuchar</button><button class="sec chico vz-tonos">Editar</button>
-        <button class="chico vz-usar" ${enUso ? "disabled" : ""}>${enUso ? "✓ En uso" : "Usar"}</button></div>`;
-    d.querySelector(".vz-usar").onclick = () => { usarVoz(c.id); avisar(`Ahora lee «${c.nombre}».`); };
-    d.querySelector(".vz-oir").onclick = ev => {
-      const b = ev.currentTarget;
-      if (oirRef.boton === b && !oirRef.paused) { oirRef.pause(); return; }
-      oirRef.src = `/api/voces/${encodeURIComponent(c.id)}/tonos/neutral?t=${Date.now()}`; oirRef.boton = b; oirRef.play();
-    };
-    d.querySelector(".vz-tonos").onclick = () => abrirTonos(c.id);
-    d.querySelector(".vz-exp").onclick = () => location.href = "/api/voces/" + encodeURIComponent(c.id) + "/exportar";
-    d.querySelector(".vz-borrar").onclick = async () => {
-      if (!confirm(`¿Eliminar la voz «${c.nombre}»? No se puede deshacer.\n\nSi querés tener una copia, tocá Cancelar y después el botón de exportar.`)) return;
-      const r = await fetch("/api/voces/" + encodeURIComponent(c.id), { method: "DELETE" });
-      await cargar(); recordar(); pintarVoces();
-      avisar(r.ok ? `Voz «${c.nombre}» eliminada.` : "No se pudo eliminar.");
-    };
-    l.append(d);
-  }
+  const tarjetas = clones.map(c => {
+    const d = document.createElement("div"), def = c.id === $("clon").value;
+    d.className = "tarjeta vz-tarjeta" + (def ? " en-uso" : ""); d.tabIndex = 0; d.setAttribute("role", "button");
+    d.innerHTML = `${avatarHtml(c, "grande")}<div class="vz-info"><b>${esc(c.nombre)}</b><span class="ayuda">${datosVoz(c)}</span><span class="ayuda">${subtituloVoz(c)}</span></div>
+      ${def ? chip("acc", "Lee por defecto", "check") : ""}
+      <button class="b-redondo sec vz-oir" data-solo="1" title="Escuchar" aria-label="Escuchar">${ICO.play}</button>`;
+    d.onclick = e => { if (!e.target.closest(".vz-oir")) abrirFicha(c.id); };
+    d.onkeydown = e => { if (e.key === "Enter") abrirFicha(c.id); };
+    d.querySelector(".vz-oir").onclick = e => oirVoz(e.currentTarget, c.id);
+    return d;
+  });
   const n = document.createElement("button");
-  n.className = "tarjeta voz voz-nueva"; n.innerHTML = '<span class="mas">+</span>Nueva voz';
-  n.onclick = abrirNuevaVoz; l.append(n);
+  n.className = "tarjeta vz-nueva"; n.innerHTML = ICO.mas1 + "Nueva voz"; n.onclick = abrirNuevaVoz;
+  l.replaceChildren(...tarjetas, n);
+  if (vozFicha) pintarFicha();
 }
+function abrirFicha(id) {
+  vozFicha = vozTonos = id;
+  $("pg-voces").classList.add("en-ficha");
+  $("evNombre").value = vozDe(id)?.nombre || ""; $("evPers").value = vozDe(id)?.personalidad || "";
+  $("dtLugar").append($("tonos")); pintarTonos(); pintarFicha();
+  scrollTo({ top: 0 });
+}
+function cerrarFicha() {
+  oirTono.pause(); vozFicha = vozTonos = null;
+  $("pg-voces").classList.remove("en-ficha");
+  pintarVoces(); ajustarAuto();
+}
+async function pintarFicha() {
+  const c = vozDe(vozFicha); if (!c) { cerrarFicha(); return; }
+  $("dtTitulo").textContent = c.nombre;
+  $("fSub").textContent = `${subtituloVoz(c)} · ${datosVoz(c)} · grabación de ${Math.round(c.segundos || 0)} s`;
+  $("evAvatar").outerHTML = avatarHtml(c, "grande").replace('class="avatar', 'id="evAvatar" class="avatar');
+  $("evSinFoto").hidden = !c.avatar;
+  $("evTexto").textContent = `«${TEXTO_BASE}»`;
+  const def = c.id === $("clon").value;
+  $("fUsar").disabled = def; $("fUsar").innerHTML = (def ? ICO.check + "Lee por defecto" : ICO.auris + "Leer con esta voz");
+  pintarHerr();
+  const j = await fetch("/api/charla/" + encodeURIComponent(c.id)).then(r => r.json()).catch(() => ({}));
+  if (vozFicha !== c.id) return;
+  $("fMemoria").textContent = j.memoria || (j.mensajes?.length ? `Charlaron ${j.mensajes.length} mensajes; todavía no resumió nada (lo hace cuando la charla se alarga).` : "Todavía no charlaron.");
+  $("fOlvidar").hidden = !j.mensajes?.length && !j.memoria;
+}
+$("fVolver").onclick = cerrarFicha;
+$("fOir").onclick = e => oirVoz(e.currentTarget, vozFicha);
+$("fCharlar").onclick = () => { localStorage.setItem("voz-charla", vozFicha); vozCharla = vozFicha; pestana("charlar"); };
+$("fUsar").onclick = () => { usarVoz(vozFicha); avisar(`Ahora las lecturas nuevas las lee ${nombreVoz(vozFicha)}.`); };
+$("fMas").onclick = e => abrirMenu(e.currentTarget, [
+  ["exportar", "Exportar (.voz)", () => location.href = "/api/voces/" + encodeURIComponent(vozFicha) + "/exportar"], "-",
+  ["basura", "Eliminar la voz", eliminarVoz, true]]);
+async function eliminarVoz() {
+  const c = vozDe(vozFicha); if (!c) return;
+  if (!await confirmar(`¿Eliminar la voz «${c.nombre}»?`, "No se puede deshacer. Si querés guardar una copia, cancelá y usá «Exportar (.voz)».", "Eliminar", true)) return;
+  const r = await fetch("/api/voces/" + encodeURIComponent(c.id), { method: "DELETE" });
+  await cargar(); recordar(); cerrarFicha();
+  avisar(r.ok ? `Voz «${c.nombre}» eliminada.` : "No se pudo eliminar.");
+}
+$("fOlvidar").onclick = async () => {
+  const c = vozDe(vozFicha);
+  if (!await confirmar(`¿Olvidar toda la charla con ${c.nombre}?`, "También lo que recuerda. No se puede deshacer.", "Olvidar", true)) return;
+  await fetch("/api/charla/" + encodeURIComponent(c.id), { method: "DELETE" });
+  if (vozCharla === c.id) chAudio.pause();
+  pintarFicha();
+};
 let vozTonos = null;  // voz cuyos tonos se están editando
 const TEXTO_BASE = $("cTexto").value;
-function abrirTonos(id) {
-  vozTonos = id; $("dtTitulo").textContent = `Editar «${vozDe(id)?.nombre || ""}»`;
-  $("evAvatar").outerHTML = avatarHtml(vozDe(id), "grande").replace('class="avatar', 'id="evAvatar" class="avatar');
-  $("evSinFoto").hidden = !vozDe(id)?.avatar;
-  pintarHerr();
-  $("evNombre").value = vozDe(id)?.nombre || ""; $("evPers").value = vozDe(id)?.personalidad || ""; $("evTexto").textContent = `«${TEXTO_BASE}»`;
-  $("dtLugar").append($("tonos")); pintarTonos(); $("dlgTonos").showModal();
-}
 $("evFoto").onclick = () => $("evFotoArchivo").click();
 $("evFotoArchivo").onchange = async e => {
   const a = e.target.files[0]; e.target.value = ""; if (!a) return;
@@ -1201,16 +1407,13 @@ function pintarHerr() {
     l.append(c, etiqueta); return l;
   }));
 }
-function abrirTonosRefrescarFoto() {
-  $("evAvatar").outerHTML = avatarHtml(vozDe(vozTonos), "grande").replace('class="avatar', 'id="evAvatar" class="avatar');
-  $("evSinFoto").hidden = !vozDe(vozTonos)?.avatar;
-}
+const abrirTonosRefrescarFoto = () => pintarFicha();
 $("evGuardarNombre").onclick = async () => {
   const f = new FormData(); f.append("nuevo", $("evNombre").value);
   const r = await fetch(`/api/voces/${encodeURIComponent(vozTonos)}/nombre`, { method: "PUT", body: f });
   const j = await r.json();
   if (!r.ok) { avisar("Error: " + j.detail); return; }
-  await cargar(); $("dtTitulo").textContent = `Editar «${j.nombre}»`; avisar("Nombre guardado.");
+  await cargar(); pintarFicha(); avisar("Nombre guardado.");
 };
 $("evGuardarPers").onclick = async () => {
   const f = new FormData(); f.append("texto", $("evPers").value);
@@ -1236,7 +1439,6 @@ $("evOir").onclick = ev => {
   if (oirTono.boton === b && !oirTono.paused) { oirTono.pause(); return; }
   oirTono.src = `/api/voces/${encodeURIComponent(vozTonos)}/tonos/neutral?t=${Date.now()}`; oirTono.boton = b; oirTono.play();
 };
-$("dlgTonos").addEventListener("close", () => { oirTono.pause(); vozTonos = null; pintarVoces(); ajustarAuto(); });
 
 // ---------- Tonos de una voz guardada ----------
 async function grabarCon(boton, listo, aviso) {
@@ -1249,13 +1451,13 @@ async function grabarCon(boton, listo, aviso) {
   const trozos = [], g = new MediaRecorder(stream), t0 = Date.now(), texto = boton.innerHTML;
   boton._grabador = g;
   g.ondataavailable = e => e.data.size && trozos.push(e.data);
-  const reloj = icono ? 0 : setInterval(() => { boton.textContent = `■ Parar (${Math.round((Date.now() - t0) / 1000)} s)`; }, 250);
+  const reloj = icono ? 0 : setInterval(() => { boton.innerHTML = ICO.parar + `Parar (${Math.round((Date.now() - t0) / 1000)} s)`; }, 250);
   g.onstop = () => {
     stream.getTracks().forEach(t => t.stop()); clearInterval(reloj); boton.innerHTML = texto; boton.classList.remove("grabando");
     listo(new Blob(trozos, { type: g.mimeType || "audio/mp4" }));
   };
   g.start();
-  if (icono) boton.classList.add("grabando"); else boton.textContent = "■ Parar";
+  if (icono) boton.classList.add("grabando"); else boton.innerHTML = ICO.parar + "Parar";
   if (aviso) aviso();
 }
 async function subirTono(e, archivo) {
@@ -1272,7 +1474,7 @@ async function subirTono(e, archivo) {
 }
 const oirTono = new Audio();
 // El botón que lo hizo sonar muestra «Detener» mientras suena.
-const marcarTono = () => document.querySelectorAll(".t-oir").forEach(x => x.textContent = x === oirTono.boton && !oirTono.paused ? "■ Detener" : "▶ Escuchar");
+const marcarTono = () => document.querySelectorAll(".t-oir").forEach(x => x.innerHTML = x === oirTono.boton && !oirTono.paused ? ICO.parar + "Detener" : ICO.play + "Escuchar");
 ["play", "pause", "ended"].forEach(ev => oirTono.addEventListener(ev, marcarTono));
 function pintarTonos() {
   const v = vozTonos || $("clon").value, tiene = tonosVoz(v);
@@ -1281,11 +1483,11 @@ function pintarTonos() {
     const ok = tiene.includes(e);
     const d = document.createElement("div");
     d.className = "tono";
-    d.innerHTML = `<div class="tono-cab"><b>${nombre}</b><span class="chip ${ok ? "si" : "apagado"}">${ok ? "✓ grabado" : "sin grabar"}</span></div>
+    d.innerHTML = `<div class="tono-cab"><b>${nombre}</b><span class="chip ${ok ? "si" : "apagado"}">${ok ? "Grabado" : "Sin grabar"}</span></div>
       <p>«${texto}»</p>
-      <div class="fila"><button class="sec chico t-grabar">● ${ok ? "Grabar de nuevo" : "Grabar"}</button>
+      <div class="fila"><button class="sec chico t-grabar">${ICO.grabar}${ok ? "Grabar de nuevo" : "Grabar"}</button>
         <button class="sec chico t-subir">Subir audio</button>
-        ${ok ? '<button class="sec chico t-oir">▶ Escuchar</button><button class="sec chico t-quitar">Quitar</button>' : ""}</div>
+        ${ok ? '<button class="sec chico t-oir">' + ICO.play + 'Escuchar</button><button class="sec chico t-quitar">Quitar</button>' : ""}</div>
       <input type="file" accept="audio/*,video/*" class="oculto">`;
     const archivo = d.querySelector("input");
     d.querySelector(".t-grabar").onclick = ev => grabarCon(ev.currentTarget, b => subirTono(e, b),
@@ -2118,7 +2320,7 @@ async function listoTodo() {
 let versiones = [];
 const MAX_VERSIONES = 5;
 let proxima = 0;
-// Un solo reproductor para todas las versiones: cada fila tiene su ▶ / ❚❚.
+// Un solo reproductor para todas las versiones: cada fila tiene su play / pausa.
 const oirVersion = new Audio();
 const marcarVersiones = () => document.querySelectorAll("#versiones .v-play").forEach(b => {
   const suena = oirVersion.dataset.n === b.dataset.n && !oirVersion.paused;
@@ -2177,7 +2379,7 @@ $("cGrabar").onclick = ev => grabarCon(ev.currentTarget, b => {
   grabado = b;
   $("cGrabacion").classList.remove("oculto");
   $("cOir").src = URL.createObjectURL(b);
-  $("cGrabar").textContent = "● Grabar de nuevo";
+  $("cGrabar").innerHTML = ICO.grabar + "Grabar de nuevo";
   $("cTiempo").textContent = "Grabación lista. Escuchala y, si está bien, tocá «Guardar y probarla».";
 }, () => { $("cGrabacion").classList.remove("oculto"); $("cTiempo").textContent = "Grabando… leé el texto de abajo y tocá Parar."; });
 let nvVoz = null;
@@ -2208,7 +2410,7 @@ $("nvOir").onclick = async () => {
   $("nvOir").disabled = true; $("nvOir").textContent = "Generando… (la primera vez tarda un poco)";
   const r = await fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ texto: $("nvPrueba").value, modo: "clon", voz: nvVoz, auto: false, rapido: $("rapido").value === "max" ? "max" : !!$("rapido").value, expresion: $("expresion").value }) });
-  $("nvOir").disabled = false; $("nvOir").textContent = "▶ Escuchar de nuevo";
+  $("nvOir").disabled = false; $("nvOir").innerHTML = ICO.play + "Escuchar de nuevo";
   if (!r.ok) { avisar("No se pudo generar: " + (await r.json()).detail); return; }
   $("nvAudio").src = URL.createObjectURL(await r.blob()); $("nvAudio").classList.remove("oculto"); $("nvAudio").play();
 };
@@ -2222,7 +2424,7 @@ $("dlgVoz").addEventListener("close", () => {
   $("dtLugar").append($("tonos"));  // los tonos vuelven a su lugar
   $("nvAudio").pause();
   if (nvVoz) avisar(`Voz «${$("cNombre").value.trim()}» lista. Ya la estás usando.`);
-  nvVoz = null; vozTonos = null; pintarVoces();
+  nvVoz = null; vozTonos = vozFicha; pintarVoces();
 });
 $("cImportar").onclick = () => $("cArchivoVoz").click();
 $("cArchivoVoz").onchange = async () => {
@@ -2238,7 +2440,7 @@ $("cArchivoVoz").onchange = async () => {
 // ---------- Pronunciación ----------
 function filaDicc(de = "", a = "") {
   const d = document.createElement("div"); d.className = "fila"; d.style.marginTop = "6px";
-  d.innerHTML = '<input placeholder="Palabra"><span style="flex:0">→</span><input placeholder="Cómo decirla"><button class="sec chico" title="Escuchar cómo queda" style="flex:0">▶</button><button class="sec chico" title="Quitar" style="flex:0">✕</button>';
+  d.innerHTML = '<input placeholder="Palabra"><span style="flex:0">→</span><input placeholder="Cómo decirla"><button class="sec chico" title="Escuchar cómo queda" aria-label="Escuchar cómo queda" style="flex:0">' + ICO.play + '</button><button class="sec chico" title="Quitar" aria-label="Quitar" style="flex:0">' + ICO.x + '</button>';
   const [i1, i2] = d.querySelectorAll("input"); i1.value = de; i2.value = a;
   const [bOir, bQuitar] = d.querySelectorAll("button");
   bQuitar.onclick = () => d.remove();
@@ -2256,7 +2458,7 @@ async function probarPalabra(texto, boton) {
     if (!r.ok) throw new Error((await r.json()).detail || r.status);
     oirPalabra.src = URL.createObjectURL(await r.blob()); oirPalabra.play();
   } catch (e) { avisar("Error: " + e.message); }
-  boton.disabled = false; boton.textContent = "▶";
+  boton.disabled = false; boton.innerHTML = ICO.play;
 }
 async function cargarDicc() {
   $("dicc").innerHTML = "";
@@ -2299,8 +2501,8 @@ async function abrirLibro(id, desdeCero, sonar = true) {
 $("cAudio").onchange = () => { const f = $("cAudio").files[0]; $("cAudioEt").textContent = f ? f.name : "Subir un audio…"; };
 function abrirNuevaVoz() {
   $("cNombre").value = ""; $("cAudio").value = ""; $("cAudioEt").textContent = "Subir un audio…"; grabado = null;
-  $("cGrabacion").classList.add("oculto"); $("cGrabar").textContent = "● Grabar ahora"; $("nvAudio").classList.add("oculto");
-  $("nvOir").textContent = "Escuchar"; $("nvAvisos").innerHTML = ""; nvPaso(1); $("dlgVoz").showModal();
+  $("cGrabacion").classList.add("oculto"); $("cGrabar").innerHTML = ICO.grabar + "Grabar ahora"; $("nvAudio").classList.add("oculto");
+  $("nvOir").innerHTML = ICO.play + "Escuchar"; $("nvAvisos").innerHTML = ""; nvPaso(1); $("dlgVoz").showModal();
 }
 $("bNuevaVoz").onclick = abrirNuevaVoz;
 cargado = cargar(true).then(() => { pestana(location.hash.slice(1), true); listarLibros(); });
