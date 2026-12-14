@@ -1401,37 +1401,86 @@ def _soltar_traductor():
             mx.clear_cache()
 
 
+# Las traducciones largas (un libro tarda horas) se guardan en disco a medida que avanzan: si se reinicia el
+# servicio, siguen desde donde quedaron. Al terminar, si es largo o vino de la Biblioteca, queda guardado ahí
+# como «… (en español)», aunque nadie tenga la página abierta.
+TRADUCCIONES = BASE / "data" / "traducciones"
+TRADUCCIONES.mkdir(parents=True, exist_ok=True)
+
+
+def _guardar_traduccion(tid: str):
+    t = _traducciones[tid]
+    (TRADUCCIONES / f"{tid}.json").write_text(json.dumps(
+        {k: t[k] for k in ("pedazos", "partes", "titulo", "origen", "guardar")}, ensure_ascii=False))
+
+
 def _traducir(tid: str, pedazos: list[str]):
     t = _traducciones[tid]
     try:
-        for p in pedazos:
+        for p in pedazos[len(t["partes"]):]:
             if t.get("cancelar"):
+                (TRADUCCIONES / f"{tid}.json").unlink(missing_ok=True)
+                _soltar_traductor()
                 return
             r = _traducir_pedazo(p)
             t["partes"].append(r.strip() or p)
             t["hechas"] = len(t["partes"])
             t["letras"] += len(p)
+            _guardar_traduccion(tid)
         t["texto"] = "\n".join(t["partes"])
+        if t["guardar"]:
+            t["libro"] = guardar_libro({"titulo": t["titulo"] + " (en español)", "origen": t["origen"], "texto": t["texto"]})
+        (TRADUCCIONES / f"{tid}.json").unlink(missing_ok=True)
         t["listo"] = True
         _soltar_traductor()
     except Exception as e:  # noqa: BLE001
         t["error"] = str(e)
 
 
+def _empezar_traduccion(tid: str, pedazos: list[str], partes: list[str], titulo: str, origen: str, guardar: bool):
+    _traducciones[tid] = {"total": len(pedazos), "hechas": len(partes), "letras": sum(map(len, pedazos[:len(partes)])),
+                          "letras_total": sum(map(len, pedazos)), "pedazos": pedazos, "partes": list(partes),
+                          "titulo": titulo, "origen": origen, "guardar": guardar, "listo": False, "error": None}
+    _guardar_traduccion(tid)
+    threading.Thread(target=_traducir, args=(tid, pedazos), daemon=True).start()
+
+
 @app.post("/api/traducir")
 def traducir(payload: dict):
-    """Empieza a traducir al español. Devuelve un id: GET /api/traducir/{id} dice cuánto va y, al final, el texto."""
+    """Empieza a traducir al español. JSON: {texto, titulo?, origen?}. Devuelve un id: GET /api/traducir/{id}
+    dice cuánto va y, al final, el texto."""
     texto = str(payload.get("texto", "")).strip()
     if not texto:
         raise HTTPException(400, "No hay texto para traducir")
+    if len(texto) > MAX_LECTURA:
+        raise HTTPException(400, f"Máximo {MAX_LECTURA:,} caracteres".replace(",", "."))
     for k in [k for k, v in _traducciones.items() if v.get("listo") or v.get("error") or v.get("cancelar")]:
         _traducciones.pop(k, None)
-    pedazos = _pedazos(texto)
+    titulo = str(payload.get("titulo") or "").strip()
     tid = uuid.uuid4().hex
-    _traducciones[tid] = {"total": len(pedazos), "hechas": 0, "letras": 0, "letras_total": sum(map(len, pedazos)),
-                          "partes": [], "listo": False, "error": None}
-    threading.Thread(target=_traducir, args=(tid, pedazos), daemon=True).start()
-    return {"id": tid, "total": len(pedazos)}
+    _empezar_traduccion(tid, _pedazos(texto), [], titulo or texto[:50].strip() + "…",
+                        str(payload.get("origen") or "texto"), bool(titulo) or len(texto) > 15000)
+    return {"id": tid, "total": _traducciones[tid]["total"]}
+
+
+def _retomar_traducciones():
+    for f in TRADUCCIONES.glob("*.json"):
+        try:
+            d = json.loads(f.read_text())
+            _empezar_traduccion(f.stem, d["pedazos"], d["partes"], d["titulo"], d["origen"], d["guardar"])
+        except (ValueError, KeyError):
+            f.unlink(missing_ok=True)
+
+
+threading.Thread(target=_retomar_traducciones, daemon=True).start()
+
+
+@app.get("/api/traducciones")
+def traducciones_en_curso():
+    """Las que siguen traduciendo (para mostrarlas en la Biblioteca)."""
+    return [{"id": k, "titulo": v["titulo"], "hechas": v["hechas"], "total": v["total"],
+             "letras": v["letras"], "letras_total": v["letras_total"]}
+            for k, v in _traducciones.items() if not (v.get("listo") or v.get("error") or v.get("cancelar"))]
 
 
 @app.get("/api/traducir/{tid}")
@@ -1440,7 +1489,7 @@ def estado_traduccion(tid: str, desde: int | None = None):
     t = _traducciones.get(tid)
     if not t:
         raise HTTPException(404, "No existe esa traducción")
-    r = {k: v for k, v in t.items() if k != "partes"}
+    r = {k: v for k, v in t.items() if k not in ("partes", "pedazos")}
     if desde is not None:
         r["partes"] = t["partes"][desde:]
     return r

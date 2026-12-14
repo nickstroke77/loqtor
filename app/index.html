@@ -928,7 +928,7 @@ $("bBajarTexto").onclick = () => {
 };
 $("bTraducir").onclick = async () => {
   const texto = $("texto").value.trim(); if (!texto) return;
-  const r = await fetch("/api/traducir", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto }) });
+  const r = await fetch("/api/traducir", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto, titulo: libro?.titulo || "", origen: libro?.origen || "" }) });
   const j = await r.json();
   if (!r.ok) { avisar("Error: " + j.detail); return; }
   trabajoTr = j.id; verTraducir();
@@ -996,8 +996,24 @@ async function abrirLibro(id, desdeCero) {
   leer(false, true);
 }
 async function listarLibros() {
-  const l = await (await fetch("/api/libros")).json();
-  $("libros").innerHTML = l.length ? "" : "<div class='vacio'>Todavía no hay nada.<br>Traé un archivo o un link en «Leer», o guardá un texto con «Guardar en Biblioteca».</div>";
+  const [l, tr] = await Promise.all([fetch("/api/libros").then(r => r.json()), fetch("/api/traducciones").then(r => r.json()).catch(() => [])]);
+  $("libros").innerHTML = l.length || tr.length ? "" : "<div class='vacio'>Todavía no hay nada.<br>Traé un archivo o un link en «Leer», o guardá un texto con «Guardar en Biblioteca».</div>";
+  // Traducciones en curso: siguen en la Mac aunque se cierre la página, y al terminar aparecen acá como libro.
+  for (const t of tr) {
+    const d = document.createElement("div"); d.className = "tarjeta";
+    const pct = Math.floor(100 * t.letras / Math.max(1, t.letras_total)), horas = (t.letras_total - t.letras) / 30 / 3600;
+    d.innerHTML = `<div class="libro-cab"><div class="libro-tapa texto">ES</div>
+      <div style="min-width:0;flex:1"><div class="libro-tit">${esc(t.titulo)} (en español)</div>
+      <div class="ayuda" style="margin-top:4px">Traduciendo · ${pct}&nbsp;% · falta${horas < 1 ? " menos de una hora" : `n unas ${Math.round(horas)} horas`}. Cuando termine, aparece acá.</div></div>
+      <button class="b-quitar quitar-x" title="Cancelar la traducción" aria-label="Cancelar la traducción">✕</button></div>
+      <div class="barrita"><i style="width:${pct}%"></i></div>`;
+    d.querySelector(".b-quitar").onclick = async () => {
+      if (!confirm(`¿Cancelar la traducción de «${t.titulo}»?`)) return;
+      await fetch("/api/traducir/" + t.id, { method: "DELETE" });
+      listarLibros();
+    };
+    $("libros").append(d);
+  }
   for (const b of l) {
     const d = document.createElement("div"); d.className = "tarjeta";
     const fin = b.pos >= b.total, pct = b.total ? Math.round(100 * b.pos / b.total) : 0;
@@ -1099,20 +1115,21 @@ async function leer(nueva) {
 }
 
 // Un texto en otro idioma: se traduce por partes y se va leyendo en español mientras sigue traduciendo.
-function cortarTraduccion() { if (L.tr) { fetch("/api/traducir/" + L.tr, { method: "DELETE" }); L.tr = null; } }
+// Al cerrar el lector se corta la traducción, salvo la de un libro: esa sigue en la Mac y queda en la Biblioteca.
+function cortarTraduccion() { if (L.tr) { if (!L.trSigue) fetch("/api/traducir/" + L.tr, { method: "DELETE" }); L.tr = null; } }
 async function leerTraduciendo(texto) {
   document.querySelectorAll("#versiones audio").forEach(x => x.pause());
   recordar();
   versiones = []; proxima = 0; mostrarVersiones();
   semilla = proxima++;
   preparando = true; botonLeer();
-  const r = await fetch("/api/traducir", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto }) });
+  const r = await fetch("/api/traducir", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto, titulo: libro?.titulo || "", origen: libro?.origen || "" }) });
   const j = await r.json();
   preparando = false;
   if (!r.ok) { botonLeer(); avisar("Error: " + j.detail); return; }
   if (L.trabajo) fetch("/api/trabajos/" + L.trabajo.id, { method: "DELETE" });
   Object.assign(L, { texto, frases: [], cur: 0, sonando: true, esperando: true, trabajo: null, pedido: { ...pedidoVoz(), semilla },
-    t0: Date.now(), guardada: false, sesion: L.sesion + 1, completo: false, tr: j.id, trTotal: j.total, trHechas: 0, trEspera: j.total > 1, trFalta: null, genT: 0, genA: 0, falta: null });
+    t0: Date.now(), guardada: false, sesion: L.sesion + 1, completo: false, tr: j.id, trSigue: !!libro || texto.length > 15000, trTotal: j.total, trHechas: 0, trEspera: j.total > 1, trFalta: null, genT: 0, genA: 0, falta: null });
   const sesion = L.sesion, antes = libro, partes = [];
   $("cuerpo").innerHTML = "";
   $("lector").classList.remove("oculto");

@@ -37,7 +37,10 @@ avance y las partes nuevas; `DELETE` cancela. Se compararon TranslateGemma 12B (
 (rápido pero erra tiempos verbales): el 12B fue el mejor. Unas 30 letras por segundo (una página por minuto).
 No se traduce mientras se lee: en la Mac mini (M4, 24 GB) la voz sola ya sale más lenta de lo que se escucha
 y las dos cosas juntas cortaban la lectura. Al terminar, el modelo se descarga para dejarle la memoria a la voz.
-Si venía de la Biblioteca o es largo (más de 15.000 letras), la traducción se guarda como otro libro, «… (en español)».
+Si venía de la Biblioteca o es largo (más de 15.000 letras), la traducción la guarda el servidor como otro libro,
+«… (en español)», aunque nadie tenga la página abierta. Mientras traduce, el avance se guarda en `data/traducciones/`
+y, si se reinicia el servicio, sigue desde ahí; la Biblioteca muestra las traducciones en curso (`GET /api/traducciones`).
+Cerrar el lector no corta la traducción de un libro. Un libro de 300 páginas tarda unas 5 o 6 horas.
 Después de traducir aparece «Bajar traducción» (un .txt con el texto en español), y con textos de hasta 80 frases
 queda también el audio entero de la lectura traducida, como siempre («Guardar» lo pasa a MP3 en Mis audios).
 
