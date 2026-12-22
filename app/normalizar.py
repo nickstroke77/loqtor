@@ -155,8 +155,8 @@ _UNIDAD = {"km/h": ("kilómetro por hora", "kilómetros por hora"), "km": ("kil�
            "m³": ("metro cúbico", "metros cúbicos"), "km²": ("kilómetro cuadrado", "kilómetros cuadrados"),
            "ha": ("hectárea", "hectáreas"), "m": ("metro", "metros"), "g": ("gramo", "gramos"),
            "mg": ("miligramo", "miligramos"), "l": ("litro", "litros"), "ml": ("mililitro", "mililitros"),
-           "°C": ("grado", "grados"), "ºC": ("grado", "grados"), "°": ("grado", "grados"), "GB": ("gigabyte", "gigabytes"),
-           "MB": ("megabyte", "megabytes"), "TB": ("terabyte", "terabytes"), "kW": ("kilovatio", "kilovatios"),
+           "°C": ("grado", "grados"), "ºC": ("grado", "grados"), "°": ("grado", "grados"), "GB": ("gigabáit", "gigabáits"),
+           "MB": ("megabáit", "megabáits"), "TB": ("terabáit", "terabáits"), "kW": ("kilovatio", "kilovatios"),
            "kWh": ("kilovatio hora", "kilovatios hora"), "min": ("minuto", "minutos"), "seg": ("segundo", "segundos"),
            "hs": ("hora", "horas"), "h": ("hora", "horas")}
 _FEM_UNIDAD = {"ha"}

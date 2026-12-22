@@ -606,6 +606,7 @@ def sintetizar(*args, **kw) -> tuple[np.ndarray, int]:
     return np.concatenate([a for a, _ in partes]), partes[0][1]
 
 
+import ingles  # noqa: E402
 import normalizar  # noqa: E402
 
 
@@ -618,9 +619,9 @@ def pronunciar(texto: str) -> str:
     for e in diccionario():
         if e.get("de", "").strip():
             texto = re.sub(r"(?<!\w)" + re.escape(e["de"].strip()) + r"(?!\w)", e.get("a", ""), texto, flags=re.I)
-    # Números, fechas, siglas, links… dichos como se dicen (normalizar.py). Después del diccionario: lo que la
-    # persona definió ahí manda.
-    return enlazar_s(sheismo(normalizar.normalizar(texto)))
+    # Palabras en inglés como suenan (ingles.py) y números, fechas, siglas, links… dichos como se dicen
+    # (normalizar.py). Después del diccionario: lo que la persona definió ahí manda.
+    return enlazar_s(sheismo(normalizar.normalizar(ingles.ingles(texto))))
 
 
 # Una «s» final antes de una palabra que empieza con vocal se pronuncia unida a esa vocal («la-ses-ca-le-ras»).

@@ -277,6 +277,11 @@ de 5 MB, queda su último MB. Lo que se quita de Loqtor se borra, no se archiva.
   abreviaturas, números romanos, siglas, links y mails se dicen como se dicen en rioplatense. Se aplica solo a lo
   que va a la voz (la pantalla muestra el texto original), después del diccionario de pronunciación, que manda.
   Las abreviaturas («Dr.», «p. ej.») no cortan la frase. Prueba: `tests/test_normalizar.py` (47 casos).
+- **Palabras en inglés** (`app/ingles.py`): unas 300 palabras en inglés de uso común se reescriben como suenan
+  en el Río de la Plata, solo para la voz («online» → «onlain», «email» → «imeil», «OK» → «okéi»), con su plural.
+  Va después del diccionario de pronunciación (que manda) y antes de la normalización. No incluye palabras que
+  también son españolas («real», «sale», «red»). Una palabra que falte se agrega en Pronunciación. Prueba:
+  `tests/test_ingles.py`.
 - **Arranque inmediato**: `POST /api/libros/{id}/preparar` genera las primeras 3 frases desde donde quedó, con la
   voz y los ajustes del texto, y quedan en `tmp/frases`. La página lo pide al mostrar «Seguir escuchando» y al pasar
   el dedo o el mouse por el botón de escuchar de un texto. Si alguien pide la voz mientras tanto, se corta. Medido:
