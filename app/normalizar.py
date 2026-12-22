@@ -58,12 +58,17 @@ def cardinal(n: int) -> str:
     return " ".join(_UNIDADES[int(d)] for d in str(n))  # números enormes: dígito por dígito
 
 
+# Palabras que no son sustantivos: delante de ellas el número va entero («veintiuno de diciembre», «uno y dos»).
+_NO_SUSTANTIVO = {"de", "del", "y", "e", "o", "u", "a", "al", "en", "por", "para", "con", "sin", "que", "entre",
+                  "hasta", "desde", "sobre", "contra", "según", "es", "son", "fue", "más", "menos"}
+
+
 def _con_genero(n: int, siguiente: str) -> str:
     """Delante de una palabra: «un libro», «una casa», «veintiún años», «doscientas personas»."""
     t = cardinal(n)
     s = siguiente.lower()
-    if not re.match(r"[a-záéíóúñ]", s):
-        return t
+    if not re.match(r"[a-záéíóúñ]", s) or s in _NO_SUSTANTIVO:
+        return t  # «el 21 de diciembre», «21 y 22»: «veintiuno», sin acortar
     fem = bool(re.match(r"[a-záéíóúñ]+as?\b", s)) and not re.match(
         r"(d[ií]as?|mapas?|problemas?|temas?|programas?|sistemas?|idiomas?|planetas?|climas?|poemas?)\b", s)
     if fem:
