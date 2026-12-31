@@ -221,7 +221,7 @@ def transcribir(f: Path) -> str:
         if _asr["obj"] is None:
             _asr["obj"] = _cronometrar("asr", lambda: en_mlx(cargar_asr, ASR))
         _asr["last"] = time.time()
-        return en_mlx(lambda: _asr["obj"].generate(str(f), language="Spanish").text.strip())
+        return en_mlx(lambda: _asr["obj"].generate(str(f), language="Spanish", system_prompt=PISTA_ASR).text.strip())
 
 
 _cargas: dict[str, float] = {}  # cuántos segundos tardó en cargar cada modelo la última vez
@@ -331,6 +331,9 @@ def slug(s: str) -> str:
 SIN_SILENCIO = "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.15"
 EMPAREJAR = f"{SIN_SILENCIO},areverse,{SIN_SILENCIO},areverse,afftdn=nf=-25,highpass=f=80,loudnorm=I=-23:TP=-3:LRA=11"
 ASR = "mlx-community/Qwen3-ASR-1.7B-8bit"
+# Pista para que transcriba con voseo («entendés», no «entiendes»). Con las muestras de voces lo corrigió en
+# parte (no siempre «sabés» ni «escuchás»); igual lo escrito manda en texto_de_grabacion.
+PISTA_ASR = "Español rioplatense de Argentina, con voseo: vos sabés, entendés, escuchás, respirá, pará, querés, tenés."
 
 
 def _palabras(t: str) -> list[str]:
